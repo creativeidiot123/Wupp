@@ -2273,9 +2273,5 @@
     <string name="call_full_screen_allow">Allow</string>
     <string name="call_full_screen_not_now">Not now</string>
     <string name="call_full_screen_badge_on">On</string>
-    <plurals name="home_unread_status">
-        <item quantity="one">%d unread</item>
-        <item quantity="other">%d unread</item>
-    </plurals>
     <string name="home_pinned_section">Pinned</string>
 </resources>

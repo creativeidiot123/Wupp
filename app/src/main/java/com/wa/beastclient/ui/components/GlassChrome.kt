@@ -1630,10 +1630,10 @@ private fun NavTabLongPressMenu(
 
 
 /**
- * The Material 3 Expressive floating navigation bar: an opaque full pill 56 dp tall on
- * surfaceContainerHigh with a level-3 shadow, 8 dp around its 40 dp tabs. The selected tab is a
- * tinted pill on secondaryContainer with its icon and label; the others show their label (or
- * their icon when labels would not fit) in onSurfaceVariant.
+ * The Material 3 Expressive floating navigation bar: an opaque full pill 64 dp tall across the
+ * width, on surfaceContainerHigh with a level-3 shadow, holding 44 dp tabs spread evenly. The
+ * selected tab is a tinted pill on secondaryContainer with its icon and label; the others show
+ * only their icon in onSurfaceVariant (screen readers still read their label).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1661,12 +1661,12 @@ private fun MaterialFloatingNavBar(
     val motion = MaterialTheme.motionScheme
     // Labels on the tabs that are not selected only while they fit; with many tabs those show
     // their icon instead and screen readers still read the label.
-    val othersShowLabel = showLabels && !compactIcons && tabs.size <= 4
+    val othersShowLabel = false
     val selectedShowsLabel = showLabels && !compactIcons
-    val tabPadding = when {
+    val selectedTabPadding = when {
         tabs.size >= 6 -> 10.dp
         tabs.size == 5 -> 12.dp
-        else -> 16.dp
+        else -> 14.dp
     }
     Row(
         modifier = modifier
@@ -1678,13 +1678,13 @@ private fun MaterialFloatingNavBar(
     ) {
         Row(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
                 .shadow(6.dp, CircleShape, clip = false)
                 .clip(CircleShape)
                 .background(scheme.surfaceContainerHigh)
-                .height(56.dp)
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .height(64.dp)
+                .padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEach { tab ->
@@ -1700,7 +1700,8 @@ private fun MaterialFloatingNavBar(
                 Box {
                     Row(
                         modifier = Modifier
-                            .height(40.dp)
+                            .height(44.dp)
+                            .widthIn(min = 44.dp)
                             .clip(CircleShape)
                             .background(bg)
                             .combinedClickable(
@@ -1716,8 +1717,8 @@ private fun MaterialFloatingNavBar(
                                 this.selected = selected
                             }
                             .animateContentSize(motion.fastSpatialSpec())
-                            .padding(horizontal = tabPadding),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(horizontal = if (showLabel) selectedTabPadding else 11.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (showIcon) {
@@ -1771,7 +1772,7 @@ private fun MaterialFloatingNavBar(
         if (onTrailingActionClick != null && (trailingActionIcon != null || trailingActionDrawableRes != null)) {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(64.dp)
                     .shadow(6.dp, CircleShape, clip = false)
                     .clip(CircleShape)
                     .background(scheme.surfaceContainerHigh)

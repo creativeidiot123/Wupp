@@ -607,14 +607,18 @@ fun rememberExpressiveMorphShape(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun rememberAvatarSelectionMorphShape(selected: Boolean): Shape {
+fun rememberAvatarSelectionMorphShape(
+    selected: Boolean,
+    /** Groups rest as a rounded square, people as a circle. */
+    isGroup: Boolean = false
+): Shape {
     val progress by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "avatar_selection_morph"
     )
     return rememberExpressiveMorphShape(
-        start = MaterialShapes.Circle,
+        start = if (isGroup) MaterialShapes.Square else MaterialShapes.Circle,
         end = MaterialShapes.Cookie9Sided,
         progress = progress
     )

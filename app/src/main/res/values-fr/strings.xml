@@ -2175,10 +2175,5 @@
     <string name="call_full_screen_allow">Autoriser</string>
     <string name="call_full_screen_not_now">Pas maintenant</string>
     <string name="call_full_screen_badge_on">Activé</string>
-    <plurals name="home_unread_status">
-        <item quantity="one">%d non lu</item>
-        <item quantity="many">%d non lus</item>
-        <item quantity="other">%d non lus</item>
-    </plurals>
     <string name="home_pinned_section">Épinglés</string>
 </resources>

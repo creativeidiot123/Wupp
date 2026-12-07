@@ -2161,13 +2161,5 @@
     <string name="call_full_screen_allow">سماح</string>
     <string name="call_full_screen_not_now">ليس الآن</string>
     <string name="call_full_screen_badge_on">مفعّل</string>
-    <plurals name="home_unread_status">
-        <item quantity="zero">%d غير مقروءة</item>
-        <item quantity="one">محادثة واحدة غير مقروءة</item>
-        <item quantity="two">محادثتان غير مقروءتين</item>
-        <item quantity="few">%d غير مقروءة</item>
-        <item quantity="many">%d غير مقروءة</item>
-        <item quantity="other">%d غير مقروءة</item>
-    </plurals>
     <string name="home_pinned_section">المثبتة</string>
 </resources>

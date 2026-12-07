@@ -421,7 +421,7 @@ private fun HomeAppearanceLivePreview(cfg: HomeAppearanceConfig) {
             // Dynamic Section Order preview
             cfg.sectionOrder.forEach { sec ->
                 when (sec) {
-                    HomeSectionKind.SEARCH_BAR -> if (cfg.showSearchBar) {
+                    HomeSectionKind.SEARCH_BAR -> if (false) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -976,13 +976,7 @@ private fun SectionOrderControls(cfg: HomeAppearanceConfig) {
         }
     }
 
-    ToggleRow(
-        title = appString(R.string.home_appearance_show_search_bar),
-        subtitle = appString(R.string.home_appearance_keep_inline_search_visible_at_the),
-        checked = cfg.showSearchBar,
-        accent = accent,
-        onCheckedChange = { checked -> HomeAppearanceManager.update { it.copy(showSearchBar = checked) } }
-    )
+    // Search now opens from the header's search button, so there is no search bar switch.
     ToggleRow(
         title = appString(R.string.home_appearance_show_filter_chips),
         subtitle = appString(R.string.home_appearance_all_unread_favorites_and_groups),

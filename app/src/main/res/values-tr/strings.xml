@@ -2170,9 +2170,5 @@
     <string name="call_full_screen_allow">İzin ver</string>
     <string name="call_full_screen_not_now">Şimdi değil</string>
     <string name="call_full_screen_badge_on">Açık</string>
-    <plurals name="home_unread_status">
-        <item quantity="one">%d okunmamış</item>
-        <item quantity="other">%d okunmamış</item>
-    </plurals>
     <string name="home_pinned_section">Sabitlenenler</string>
 </resources>

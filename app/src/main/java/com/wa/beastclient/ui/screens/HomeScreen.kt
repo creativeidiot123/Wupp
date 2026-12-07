@@ -243,6 +243,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
@@ -576,6 +578,8 @@ fun HomeScreen(
     // Open "Find by username" dialog (#98), holding what to search for; null = closed.
     var usernameLookupQuery by remember { mutableStateOf<String?>(null) }
     val searchQuery by viewModel.homeSearchQuery.collectAsStateWithLifecycle()
+    // Search opens from the header's search button; the header turns into a search field.
+    var homeSearchOpen by rememberSaveable { mutableStateOf(false) }
     val ftsHits by viewModel.ftsSearchResults.collectAsStateWithLifecycle()
     val stealth by viewModel.stealthConfig.collectAsStateWithLifecycle()
     val appLockConfig by viewModel.appLockConfig.collectAsStateWithLifecycle()
@@ -879,8 +883,9 @@ fun HomeScreen(
     BackHandler(enabled = currentTab != 0 && !archivedScreenOpen) {
         onSelectTab(0)
     }
-    BackHandler(enabled = searchQuery.isNotEmpty() && !archivedScreenOpen) {
+    BackHandler(enabled = (searchQuery.isNotEmpty() || homeSearchOpen) && !archivedScreenOpen) {
         viewModel.updateHomeSearch("")
+        homeSearchOpen = false
     }
 
     BackHandler(enabled = archivedScreenOpen) {
@@ -1011,6 +1016,13 @@ fun HomeScreen(
     var showHomeAppearanceSheet by remember { mutableStateOf(false) }
     // With a Home wallpaper the picture runs under the top bar too, so the bar goes see-through (#461).
     val homeWallpaperOn = stealth.homeWallpaperUri.startsWith("file:")
+    val homeSheetModifier = if (homeWallpaperOn) {
+        Modifier
+    } else {
+        Modifier
+            .clip(RoundedCornerShape(topStart = WuppRadius.Sheet, topEnd = WuppRadius.Sheet))
+            .background(homeSheetSurface)
+    }
 
     val wuppAccounts by com.wa.beastclient.domain.accounts.AccountManager.accounts.collectAsStateWithLifecycle()
     val activeWuppAccountId by com.wa.beastclient.domain.accounts.AccountManager.activeAccountId.collectAsStateWithLifecycle()
@@ -1317,22 +1329,50 @@ fun HomeScreen(
                         .statusBarsPadding()
                         .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp)
                 ) {
+                    val searchingHere = homeSearchOpen && (chromeTab == 0 || chromeTab == 4)
+                    if (searchingHere) {
+                        // Search mode: a back button and the search field fill the header.
+                        val searchFocus = remember { FocusRequester() }
+                        LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() } }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(64.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            HomeHeaderButton(
+                                onClick = {
+                                    viewModel.updateHomeSearch("")
+                                    homeSearchOpen = false
+                                },
+                                contentDescription = appString(R.string.ui_home_clear_search)
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(22.dp))
+                            }
+                            IosInlineSearchBar(
+                                query = searchQuery,
+                                onQueryChange = { viewModel.updateHomeSearch(it) },
+                                placeholder = stringResource(R.string.home_search_placeholder),
+                                focusRequester = searchFocus,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    } else {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(56.dp),
+                            .height(52.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         when (chromeTab) {
                             0, 4 -> {
-                                if (!stealth.hideHomeCameraShortcut) {
-                                    HomeHeaderButton(
-                                        onClick = { showPairingDialog = true },
-                                        contentDescription = appString(R.string.chat_camera)
-                                    ) {
-                                        Icon(painterResource(R.drawable.ic_camera_reply), contentDescription = null, modifier = Modifier.size(22.dp))
-                                    }
+                                HomeHeaderButton(
+                                    onClick = { homeSearchOpen = true },
+                                    contentDescription = appString(R.string.ui_home_appearance_search)
+                                ) {
+                                    Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.size(22.dp))
                                 }
                                 if (showTopBarNewChat) {
                                     HomeHeaderButton(
@@ -1525,8 +1565,8 @@ fun HomeScreen(
                         }
                     }
 
-                    // The tab's title and its status line. Every tab keeps the status line's height,
-                    // so the header never changes height while swiping between tabs.
+                    // The tab's big title. Under it on Chats, only when they apply: the Offline
+                    // chip (tap to go back online) and the Ghost/Visible profile chip.
                     AnimatedContent(
                         targetState = chromeTab,
                         transitionSpec = {
@@ -1566,29 +1606,17 @@ fun HomeScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Row(
-                                modifier = Modifier
-                                    .padding(top = 2.dp)
-                                    .heightIn(min = 22.dp),
+                            val badge = resolveTopBarConnectionBadge(
+                                connectionState = bridgeStatus.connectionState,
+                                offlineMode = stealth.offlineMode
+                            )
+                            val showOfflineChip = badge.tone == TopBarStatusTone.OFFLINE
+                            val showGhostChip = stealth.ghostProfilesEnabled && bridgeStatus.isLoggedIn
+                            if (titleTab == 0 && (showOfflineChip || showGhostChip)) Row(
+                                modifier = Modifier.padding(top = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                if (titleTab == 0 || titleTab == 4) {
-                                    val unreadForTab = if (titleTab == 4) unreadGroupsCount else unreadChatsCount
-                                    if (unreadForTab > 0) {
-                                        Text(
-                                            text = pluralStringResource(R.plurals.home_unread_status, unreadForTab, unreadForTab),
-                                            style = MaterialTheme.typography.bodyMediumEmphasized,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                                if (titleTab == 0) {
-                                val badge = resolveTopBarConnectionBadge(
-                                    connectionState = bridgeStatus.connectionState,
-                                    offlineMode = stealth.offlineMode
-                                )
                                 val statusColor by animateColorAsState(
                                     targetValue = when (badge.tone) {
                                         TopBarStatusTone.LIVE -> colors.brightGreen
@@ -1599,9 +1627,7 @@ fun HomeScreen(
                                     animationSpec = motionScheme.fastEffectsSpec(),
                                     label = "top_bar_status_dot"
                                 )
-                                val showBadge = !stealth.hideStealthStatusBadges ||
-                                    badge.tone == TopBarStatusTone.OFFLINE
-                                if (showBadge) {
+                                if (showOfflineChip) {
                                     Row(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(999.dp))
@@ -1642,7 +1668,7 @@ fun HomeScreen(
                                     }
                                 }
                                 // #315: one tap flips between the saved Ghost and Visible profiles.
-                                if (stealth.ghostProfilesEnabled && bridgeStatus.isLoggedIn) {
+                                if (showGhostChip) {
                                     val visibleLive = stealth.ghostProfileVisibleActive
                                     val chipTint = if (visibleLive) colors.brightGreen else colors.textSecondary
                                     Row(
@@ -1669,9 +1695,9 @@ fun HomeScreen(
                                         )
                                     }
                                 }
-                                }
                             }
                         }
+                    }
                     }
                 }
                 }
@@ -1914,17 +1940,16 @@ fun HomeScreen(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .then(
-                                if (homeWallpaperOn) {
-                                    Modifier
-                                } else {
-                                    Modifier
-                                        .clip(RoundedCornerShape(topStart = WuppRadius.Sheet, topEnd = WuppRadius.Sheet))
-                                        .background(homeSheetSurface)
-                                }
-                            )
                     ) { pageIndex ->
-                        when (resolveTabIdForPagerIndex(tabOrder, pageIndex)) {
+                        // Each page draws the rounded list sheet itself, so Chats can keep its
+                        // filter chips above it on the page color.
+                        val pageTab = resolveTabIdForPagerIndex(tabOrder, pageIndex)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(if (pageTab == 0 || pageTab == 4) Modifier else homeSheetModifier)
+                        ) {
+                        when (pageTab) {
                             0, 4 -> {
                                 val tabIndex = resolveTabIdForPagerIndex(tabOrder, pageIndex)
                                 val isGroupsTab = tabIndex == 4 && stealth.separateGroupsAndChats
@@ -1979,7 +2004,8 @@ fun HomeScreen(
                                     onSeedShowcase = { viewModel.seedShowcaseData() },
                                     onAvatarClick = handleAvatarClick,
                                     onChatClick = handleChatClick,
-                                    onChatLongClick = handleLongClick
+                                    onChatLongClick = handleLongClick,
+                                    sheetModifier = homeSheetModifier
                                 )
                             }
 
@@ -2060,6 +2086,7 @@ fun HomeScreen(
                             )
 
                             else -> settingsPage(pagerState.settledPage == pageIndex)
+                        }
                         }
                     }
                 }
@@ -3023,7 +3050,8 @@ private fun IosInlineSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String = appString(R.string.ui_home_appearance_search),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null
 ) {
     val colors = LocalWaColors.current
     // Material 3 search bar: a 56 dp full pill on surfaceContainerHigh, inset like the rows.
@@ -3063,7 +3091,9 @@ private fun IosInlineSearchBar(
                 }
                 innerTextField()
             },
-            modifier = Modifier.weight(1f)
+            modifier = Modifier
+                .weight(1f)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
         )
         if (query.isNotEmpty()) {
             Box(
@@ -3647,10 +3677,12 @@ internal fun ContactAvatar(
         pairs[abs(jid.substringBefore("@").hashCode()) % pairs.size]
     }
     val showsDefaultPerson = avatarBmp == null && !isGroup && (hideAvatar || initialChar.isNullOrBlank())
+    // People are circles; groups are rounded squares, so a group stands out at a glance.
+    val avatarShape = if (isGroup) RoundedCornerShape(size * 0.3f) else CircleShape
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(avatarShape)
             .background(
                 when {
                     // A real picture draws its own background. Pictures with see-through parts
@@ -3745,7 +3777,9 @@ private fun ChatsTabContent(
     onSeedShowcase: () -> Unit,
     onAvatarClick: (ChatEntity) -> Unit,
     onChatClick: (ChatEntity) -> Unit,
-    onChatLongClick: (ChatEntity) -> Unit
+    onChatLongClick: (ChatEntity) -> Unit,
+    /** Clips and fills the list's rounded sheet (none over a Home wallpaper). */
+    sheetModifier: Modifier = Modifier
 ) {
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
@@ -3773,6 +3807,133 @@ private fun ChatsTabContent(
         else nonCommunityChats.count { it.isLocked }
     }
 
+    // Material 3 Expressive, as in the mockup: the filter chips on the page color, then the
+    // list on its rounded sheet below them.
+    val filterChipsBar: @Composable () -> Unit = {
+                    val hasLockedChats = remember(nonCommunityChats, hideLockedCurrently) {
+                        !hideLockedCurrently && nonCommunityChats.any { it.isLocked }
+                    }
+                    val visibleChips = remember(showExtraFilters, hasLockedChats, groupFilterMode) {
+                        buildList {
+                            add(HomeFilterChip.ALL)
+                            add(HomeFilterChip.UNREAD)
+                            add(HomeFilterChip.FAVORITES)
+                            if (groupFilterMode == null) add(HomeFilterChip.GROUPS)
+                            if (hasLockedChats) add(HomeFilterChip.LOCKED)
+                            if (showExtraFilters) {
+                                add(HomeFilterChip.DELETED)
+                                add(HomeFilterChip.EDITED)
+                            }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 14.dp)
+                    ) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            items(visibleChips) { chip ->
+                                val count = when (chip) {
+                                    HomeFilterChip.ALL -> visibleChatsForCounts.size
+                                    HomeFilterChip.UNREAD -> unreadChipCount
+                                    HomeFilterChip.FAVORITES -> visibleChatsForCounts.count { it.isFavorite }
+                                    HomeFilterChip.GROUPS -> visibleChatsForCounts.count { it.isGroup }
+                                    HomeFilterChip.LOCKED -> nonCommunityChats.count { it.isLocked }
+                                    HomeFilterChip.DELETED -> visibleChatsForCounts.count { it.hasDeletedMessages || it.lastMessageIsDeleted }
+                                    HomeFilterChip.EDITED -> visibleChatsForCounts.count { it.hasEditedMessages }
+                                }
+                                val baseLabel = when (chip) {
+                                    HomeFilterChip.ALL -> stringResource(R.string.home_filter_all)
+                                    HomeFilterChip.UNREAD -> stringResource(R.string.home_filter_unread)
+                                    HomeFilterChip.FAVORITES -> stringResource(R.string.home_filter_favorites)
+                                    HomeFilterChip.GROUPS -> stringResource(R.string.home_filter_groups)
+                                    HomeFilterChip.LOCKED -> stringResource(R.string.home_filter_locked)
+                                    HomeFilterChip.DELETED -> chip.label
+                                    HomeFilterChip.EDITED -> chip.label
+                                }
+                                val showCount = count > 0 && (
+                                    chip == HomeFilterChip.UNREAD ||
+                                        chip == HomeFilterChip.GROUPS ||
+                                        chip == HomeFilterChip.LOCKED
+                                    )
+                                HomeFolderChip(
+                                    label = baseLabel,
+                                    count = if (showCount) count else 0,
+                                    active = chip == selectedChip && selectedListId == null,
+                                    reducedMotion = reducedMotion,
+                                    onClick = { onSelectChip(chip) }
+                                )
+                            }
+                            // Your own lists (#279). Tap to show one; tap it again or long-press to edit.
+                            items(chatLists, key = { "chat_list_${it.id}" }) { list ->
+                                val active = list.id == selectedListId
+                                HomeFolderChip(
+                                    label = list.name,
+                                    count = 0,
+                                    active = active,
+                                    reducedMotion = reducedMotion,
+                                    onClick = { if (active) onEditList(list) else onSelectList(list.id) },
+                                    onLongClick = { onEditList(list) },
+                                    onLongClickLabel = appString(R.string.chat_lists_edit_title)
+                                )
+                            }
+                            if (showExtraFilters) {
+                                item(key = "new_chat_list_chip") {
+                                    HomeFolderChip(
+                                        label = stringResource(R.string.chat_lists_new_chip),
+                                        count = 0,
+                                        active = false,
+                                        reducedMotion = reducedMotion,
+                                        leadingIcon = Icons.Rounded.Add,
+                                        onClick = { onEditList(null) }
+                                    )
+                                }
+                            }
+                            item(key = "filter_plus_chip") {
+                                val plusBg by animateColorAsState(
+                                    targetValue = if (showExtraFilters) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                                    animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
+                                    label = "filter_plus_bg"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(plusBg)
+                                        .then(
+                                            if (showExtraFilters) Modifier
+                                            else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+                                        )
+                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { showExtraFilters = !showExtraFilters },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (showExtraFilters) Icons.Rounded.Close else Icons.Rounded.Tune,
+                                        contentDescription = appString(R.string.home_more_filters),
+                                        tint = if (showExtraFilters) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+    }
+    Column(modifier = Modifier.fillMaxSize()) {
+    if (homeAppearance.showFilterChips) filterChipsBar()
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .then(sheetModifier)
+    ) {
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = {
@@ -3851,140 +4012,10 @@ private fun ChatsTabContent(
         // Customizable Section Order: Search bar, Filter chips, Archived row
         homeAppearance.sectionOrder.forEach { sectionKind ->
             when (sectionKind) {
-                HomeSectionKind.SEARCH_BAR -> {
-                    if (homeAppearance.showSearchBar) {
-                        item(key = "inline_search_bar") {
-                            IosInlineSearchBar(
-                                query = searchQuery,
-                                onQueryChange = onSearchChange,
-                                placeholder = stringResource(R.string.home_search_placeholder)
-                            )
-                        }
-                    }
-                }
-                HomeSectionKind.FILTER_CHIPS -> {
-                    if (homeAppearance.showFilterChips) {
-                        // The folder bar floats over the top of the list's sheet and the rows scroll
-                        // under it: one full pill holding the chips, as Material 3 Expressive apps do.
-                        stickyHeader(key = "filter_chips") {
-                            val hasLockedChats = remember(nonCommunityChats, hideLockedCurrently) {
-                                !hideLockedCurrently && nonCommunityChats.any { it.isLocked }
-                            }
-                            val visibleChips = remember(showExtraFilters, hasLockedChats, groupFilterMode) {
-                                buildList {
-                                    add(HomeFilterChip.ALL)
-                                    add(HomeFilterChip.UNREAD)
-                                    add(HomeFilterChip.FAVORITES)
-                                    if (groupFilterMode == null) add(HomeFilterChip.GROUPS)
-                                    if (hasLockedChats) add(HomeFilterChip.LOCKED)
-                                    if (showExtraFilters) {
-                                        add(HomeFilterChip.DELETED)
-                                        add(HomeFilterChip.EDITED)
-                                    }
-                                }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 8.dp)
-                            ) {
-                                LazyRow(
-                                    modifier = Modifier
-                                        .shadow(6.dp, CircleShape, clip = false)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                    contentPadding = PaddingValues(4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    items(visibleChips) { chip ->
-                                        val count = when (chip) {
-                                            HomeFilterChip.ALL -> visibleChatsForCounts.size
-                                            HomeFilterChip.UNREAD -> unreadChipCount
-                                            HomeFilterChip.FAVORITES -> visibleChatsForCounts.count { it.isFavorite }
-                                            HomeFilterChip.GROUPS -> visibleChatsForCounts.count { it.isGroup }
-                                            HomeFilterChip.LOCKED -> nonCommunityChats.count { it.isLocked }
-                                            HomeFilterChip.DELETED -> visibleChatsForCounts.count { it.hasDeletedMessages || it.lastMessageIsDeleted }
-                                            HomeFilterChip.EDITED -> visibleChatsForCounts.count { it.hasEditedMessages }
-                                        }
-                                        val baseLabel = when (chip) {
-                                            HomeFilterChip.ALL -> stringResource(R.string.home_filter_all)
-                                            HomeFilterChip.UNREAD -> stringResource(R.string.home_filter_unread)
-                                            HomeFilterChip.FAVORITES -> stringResource(R.string.home_filter_favorites)
-                                            HomeFilterChip.GROUPS -> stringResource(R.string.home_filter_groups)
-                                            HomeFilterChip.LOCKED -> stringResource(R.string.home_filter_locked)
-                                            HomeFilterChip.DELETED -> chip.label
-                                            HomeFilterChip.EDITED -> chip.label
-                                        }
-                                        val showCount = count > 0 && (
-                                            chip == HomeFilterChip.UNREAD ||
-                                                chip == HomeFilterChip.GROUPS ||
-                                                chip == HomeFilterChip.LOCKED
-                                            )
-                                        HomeFolderChip(
-                                            label = baseLabel,
-                                            count = if (showCount) count else 0,
-                                            active = chip == selectedChip && selectedListId == null,
-                                            reducedMotion = reducedMotion,
-                                            onClick = { onSelectChip(chip) }
-                                        )
-                                    }
-                                    // Your own lists (#279). Tap to show one; tap it again or long-press to edit.
-                                    items(chatLists, key = { "chat_list_${it.id}" }) { list ->
-                                        val active = list.id == selectedListId
-                                        HomeFolderChip(
-                                            label = list.name,
-                                            count = 0,
-                                            active = active,
-                                            reducedMotion = reducedMotion,
-                                            onClick = { if (active) onEditList(list) else onSelectList(list.id) },
-                                            onLongClick = { onEditList(list) },
-                                            onLongClickLabel = appString(R.string.chat_lists_edit_title)
-                                        )
-                                    }
-                                    if (showExtraFilters) {
-                                        item(key = "new_chat_list_chip") {
-                                            HomeFolderChip(
-                                                label = stringResource(R.string.chat_lists_new_chip),
-                                                count = 0,
-                                                active = false,
-                                                reducedMotion = reducedMotion,
-                                                leadingIcon = Icons.Rounded.Add,
-                                                onClick = { onEditList(null) }
-                                            )
-                                        }
-                                    }
-                                    item(key = "filter_plus_chip") {
-                                        val plusBg by animateColorAsState(
-                                            targetValue = if (showExtraFilters) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                                            animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
-                                            label = "filter_plus_bg"
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(CircleShape)
-                                                .background(plusBg)
-                                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { showExtraFilters = !showExtraFilters },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = if (showExtraFilters) Icons.Rounded.Close else Icons.Rounded.Tune,
-                                                contentDescription = appString(R.string.home_more_filters),
-                                                tint = if (showExtraFilters) {
-                                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                // Search opens from the header's search button instead of a bar in the list.
+                HomeSectionKind.SEARCH_BAR -> Unit
+                // The filter chips sit above the list's sheet, on the page color (see filterChipsBar).
+                HomeSectionKind.FILTER_CHIPS -> Unit
                 HomeSectionKind.ARCHIVED_BANNER -> {
                     if (archivedCount > 0) {
                         item(key = "archived_banner_row") {
@@ -4306,6 +4337,8 @@ private fun ChatsTabContent(
             }
         }
 
+    }
+    }
     }
     }
 }
@@ -4702,7 +4735,10 @@ internal fun ChatListRow(
                     .background(if (chat.unreadCount > 0 || selected) homeAccent else Color.Transparent)
             )
         }
-        val avatarMorphShape = com.wa.beastclient.ui.components.rememberAvatarSelectionMorphShape(selected = selected)
+        val avatarMorphShape = com.wa.beastclient.ui.components.rememberAvatarSelectionMorphShape(
+            selected = selected,
+            isGroup = chat.isGroup
+        )
         if (!editorialRows) Box(
             modifier = Modifier
                 .size(avatarSize)
@@ -4770,8 +4806,9 @@ internal fun ChatListRow(
                     Text(
                         text = if (isSelfChat) selfChatTitle(chat, selfChat) else chatListTitle(chat),
                         color = scheme.onSurface,
+                        // Unread: a bold name, a darker preview and the time in the accent color.
                         style = if (chat.unreadCount > 0 && homeAppearance.boldUnreadTitles) {
-                            MaterialTheme.typography.titleMediumEmphasized
+                            MaterialTheme.typography.titleMediumEmphasized.copy(fontWeight = FontWeight.Bold)
                         } else {
                             MaterialTheme.typography.titleMedium
                         },
@@ -4920,6 +4957,7 @@ internal fun ChatListRow(
                         color = when {
                             chat.chatPresence.isNotBlank() -> homeAccent
                             chat.lastMessageIsDeleted -> colors.antiDeleteRed
+                            chat.unreadCount > 0 && !chat.isMuted -> scheme.onSurface
                             else -> scheme.onSurfaceVariant
                         },
                         fontSize = (14f * homeAppearance.subtitleScale).sp,
@@ -9796,8 +9834,9 @@ private fun HomeHeaderButton(
 
 
 /**
- * One chip of the floating folder bar: 40 dp tall, a full pill. The selected one is filled with
- * secondaryContainer and its label set in the emphasized style; a count sits in a small badge.
+ * One filter chip above the chat list: 36 dp tall with 12 dp corners. The selected one is filled
+ * with secondaryContainer and its label set in the emphasized style; the others are outlined in
+ * outlineVariant. A count sits in a small primary badge.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -9818,11 +9857,18 @@ private fun HomeFolderChip(
         label = "folder_chip_bg"
     )
     val fg = if (active) scheme.onSecondaryContainer else scheme.onSurfaceVariant
+    val chipShape = RoundedCornerShape(12.dp)
+    val border by animateColorAsState(
+        targetValue = if (active) Color.Transparent else scheme.outlineVariant,
+        animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "folder_chip_border"
+    )
     Row(
         modifier = Modifier
-            .height(40.dp)
-            .clip(CircleShape)
+            .height(36.dp)
+            .clip(chipShape)
             .background(bg)
+            .border(1.dp, border, chipShape)
             .combinedClickable(
                 role = androidx.compose.ui.semantics.Role.Tab,
                 onLongClick = onLongClick,
@@ -9830,9 +9876,9 @@ private fun HomeFolderChip(
                 onClick = onClick
             )
             .semantics { selected = active }
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (leadingIcon != null) {
             Icon(leadingIcon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
@@ -9848,8 +9894,8 @@ private fun HomeFolderChip(
         if (count > 0) {
             Box(
                 modifier = Modifier
-                    .heightIn(min = 20.dp)
-                    .widthIn(min = 20.dp)
+                    .heightIn(min = 18.dp)
+                    .widthIn(min = 18.dp)
                     .clip(CircleShape)
                     .background(scheme.primary)
                     .padding(horizontal = 6.dp),
@@ -9857,7 +9903,7 @@ private fun HomeFolderChip(
             ) {
                 Text(
                     text = if (count > 999) "999+" else count.toString(),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMediumEmphasized,
                     color = scheme.onPrimary,
                     maxLines = 1
                 )

@@ -2175,10 +2175,5 @@
     <string name="call_full_screen_allow">Consenti</string>
     <string name="call_full_screen_not_now">Non ora</string>
     <string name="call_full_screen_badge_on">Attivo</string>
-    <plurals name="home_unread_status">
-        <item quantity="one">%d non letta</item>
-        <item quantity="many">%d non lette</item>
-        <item quantity="other">%d non lette</item>
-    </plurals>
     <string name="home_pinned_section">Fissati</string>
 </resources>
