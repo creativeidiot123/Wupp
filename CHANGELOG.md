@@ -13,6 +13,7 @@
 - Chats home: a search button replaces the camera, a shorter header, filter chips above the list, rounded-square group pictures, bolder unread chats and a bigger nav bar.
 - The big Chats title folds into the top bar as you scroll, and chat pictures get their own shapes: circles for contacts, rounded squares for groups, wavy shapes for unread chats, and colorful initials or a dial pad when there's no photo.
 - Tidier spacing that follows Material 3: even 16 dp side margins in the chat list, slimmer filter chips, a roomier chat header, and the + button now lines up with the message box.
+- The typing bubble in chats now springs in with a little bounce.
 - More color across the app: header buttons, filter chips, the nav bar and chat buttons each use a different shade from your theme.
 - If WhatsApp is also on your phone, Wupp now helps you turn off its message and call alerts too, so you don't get everything twice.
 - The lock-screen call permission prompt no longer opens on top of other prompts.

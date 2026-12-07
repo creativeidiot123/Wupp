@@ -3,10 +3,11 @@ package com.wa.beastclient.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -19,17 +20,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.R
@@ -37,7 +42,6 @@ import com.wa.beastclient.core.i18n.appString
 import com.wa.beastclient.core.service.WaRealtimeService
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.ui.icons.Icon
-import com.wa.beastclient.ui.motion.WuppMotion
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.LocalWuppBubbleRadiusDp
 import com.wa.beastclient.ui.theme.LocalWuppBubbleStyle
@@ -75,8 +79,9 @@ fun typingStatusLabel(presence: String?, senderName: String = ""): String {
  * person types, like the official app. It stays until they stop, their message arrives,
  * or the safety timeout passes. In groups it shows who is typing.
  *
- * Grows in smoothly and pushes the chat up; when their message lands, the bubble goes and
- * the message takes its place.
+ * Springs in (Material 3 Expressive motion): the row opens with a spatial spring while the
+ * bubble pops up from its bottom corner with a little bounce, and the color fades in without
+ * overshooting. When their message lands, the bubble shrinks back and the message takes its place.
  */
 @Composable
 fun TypingBubble(
@@ -108,16 +113,28 @@ fun TypingBubble(
         cornerRadiusDp = LocalWuppBubbleRadiusDp.current
     )
 
+    val motion = MaterialTheme.motionScheme
+    // Grow from the bubble's bottom start corner, the side incoming messages sit on.
+    val origin = if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
+        TransformOrigin(1f, 1f)
+    } else {
+        TransformOrigin(0f, 1f)
+    }
+
     AnimatedVisibility(
         visible = visible,
         modifier = modifier.fillMaxWidth(),
         enter = if (reducedMotion) EnterTransition.None else {
-            fadeIn(tween(TYPING_BUBBLE_FADE_MS)) +
-                expandVertically(tween(TYPING_BUBBLE_GROW_MS, easing = WuppMotion.ScreenEasing), expandFrom = Alignment.Top)
+            // Spatial springs move and resize (they may bounce); the fade uses an effects spring.
+            expandVertically(motion.defaultSpatialSpec(), expandFrom = Alignment.Top) +
+                scaleIn(motion.defaultSpatialSpec(), initialScale = 0.6f, transformOrigin = origin) +
+                fadeIn(motion.fastEffectsSpec())
         },
         exit = if (reducedMotion) ExitTransition.None else {
-            fadeOut(tween(TYPING_BUBBLE_FADE_MS)) +
-                shrinkVertically(tween(TYPING_BUBBLE_GROW_MS, easing = WuppMotion.ScreenEasing), shrinkTowards = Alignment.Top)
+            // Leaving is quicker and doesn't bounce, so the arriving message isn't pushed around.
+            shrinkVertically(motion.fastEffectsSpec(), shrinkTowards = Alignment.Top) +
+                scaleOut(motion.fastEffectsSpec(), targetScale = 0.8f, transformOrigin = origin) +
+                fadeOut(motion.fastEffectsSpec())
         },
         label = "typing_bubble"
     ) {
@@ -158,9 +175,6 @@ fun TypingBubble(
         }
     }
 }
-
-const val TYPING_BUBBLE_GROW_MS = 220
-const val TYPING_BUBBLE_FADE_MS = 160
 
 /** Plain holder (no recomposition on write): the kind to keep drawing while the bubble leaves. */
 private class KindHolder(var value: TypingKind)
