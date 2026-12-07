@@ -31,6 +31,8 @@ enum class HomeLayoutPreset(val key: String, @androidx.annotation.StringRes val 
 }
 
 enum class HomeAccentStyle(val key: String, @androidx.annotation.StringRes val labelRes: Int, val darkColor: Color, val lightColor: Color) {
+    /** Follows the app theme's own color (Material primary); see [resolveWithTheme]. */
+    THEME("theme", R.string.home_accent_style_theme_label, Color(0xFF2BC46D), Color(0xFF128C4A)),
     EMERALD("emerald", R.string.home_accent_style_emerald_label, Color(0xFF2BC46D), Color(0xFF128C4A)),
     OCEAN("ocean", R.string.home_accent_style_ocean_label, Color(0xFF38BDF8), Color(0xFF0284C7)),
     VIOLET("violet", R.string.home_accent_style_violet_label, Color(0xFFA78BFA), Color(0xFF7C3AED)),
@@ -43,7 +45,7 @@ enum class HomeAccentStyle(val key: String, @androidx.annotation.StringRes val l
 
     companion object {
         fun fromKey(raw: String?): HomeAccentStyle =
-            entries.firstOrNull { it.key.equals(raw, ignoreCase = true) } ?: EMERALD
+            entries.firstOrNull { it.key.equals(raw, ignoreCase = true) } ?: THEME
     }
 }
 
@@ -105,7 +107,8 @@ enum class HomeSectionKind(val key: String, @androidx.annotation.StringRes val l
 enum class HomeNavStyle(val key: String, @androidx.annotation.StringRes val labelRes: Int) {
     FLOATING_PILL("floating_pill", R.string.home_nav_style_floating_pill_label),
     DOCKED_BAR("docked_bar", R.string.home_nav_style_docked_bar_label),
-    COMPACT_ICONS("compact_icons", R.string.home_nav_style_compact_icons_label);
+    COMPACT_ICONS("compact_icons", R.string.home_nav_style_compact_icons_label),
+    LIQUID_GLASS("liquid_glass", R.string.home_nav_style_liquid_glass_label);
 
     val label: String get() = appString(labelRes)
 
@@ -131,7 +134,7 @@ enum class HomeNewChatStyle(val key: String, @androidx.annotation.StringRes val 
 
 data class HomeAppearanceConfig(
     val layoutPreset: HomeLayoutPreset = HomeLayoutPreset.IOS_INSPIRED,
-    val accentStyle: HomeAccentStyle = HomeAccentStyle.EMERALD,
+    val accentStyle: HomeAccentStyle = HomeAccentStyle.THEME,
     val unreadBadgeStyle: HomeBadgeStyle = HomeBadgeStyle.SOLID_PILL,
     val surfaceTone: HomeSurfaceTone = HomeSurfaceTone.ADAPTIVE,
     val titleScale: Float = 1.0f,
@@ -155,7 +158,7 @@ data class HomeAppearanceConfig(
 fun presetDefaultsFor(layout: HomeLayoutPreset): HomeAppearanceConfig = when (layout) {
     HomeLayoutPreset.CLASSIC -> HomeAppearanceConfig(
         layoutPreset = HomeLayoutPreset.CLASSIC,
-        accentStyle = HomeAccentStyle.EMERALD,
+        accentStyle = HomeAccentStyle.THEME,
         unreadBadgeStyle = HomeBadgeStyle.SOLID_PILL,
         surfaceTone = HomeSurfaceTone.ADAPTIVE,
         titleScale = 1.0f,
@@ -180,7 +183,7 @@ fun presetDefaultsFor(layout: HomeLayoutPreset): HomeAppearanceConfig = when (la
 
     HomeLayoutPreset.IOS_INSPIRED -> HomeAppearanceConfig(
         layoutPreset = HomeLayoutPreset.IOS_INSPIRED,
-        accentStyle = HomeAccentStyle.EMERALD,
+        accentStyle = HomeAccentStyle.THEME,
         unreadBadgeStyle = HomeBadgeStyle.SOLID_PILL,
         surfaceTone = HomeSurfaceTone.ADAPTIVE,
         titleScale = 1.0f,
@@ -205,7 +208,7 @@ fun presetDefaultsFor(layout: HomeLayoutPreset): HomeAppearanceConfig = when (la
 
     HomeLayoutPreset.COMPACT -> HomeAppearanceConfig(
         layoutPreset = HomeLayoutPreset.COMPACT,
-        accentStyle = HomeAccentStyle.EMERALD,
+        accentStyle = HomeAccentStyle.THEME,
         unreadBadgeStyle = HomeBadgeStyle.SOFT_TINT,
         surfaceTone = HomeSurfaceTone.OLED_PURE,
         titleScale = 0.92f,
@@ -342,6 +345,25 @@ internal fun sanitizeHiddenNavTabs(raw: Set<Int>): Set<Int> {
     return filtered
 }
 
+/** Marks a saved layout written after Home's accent started following the theme. */
+private const val ACCENT_THEME_MIGRATED_KEY = "accentV2"
+
+/**
+ * Wupp Mint used to be the default accent, so layouts saved before the theme accent existed move
+ * to it once; any other accent someone picked stays.
+ */
+internal fun accentStyleAfterThemeMigration(stored: String?, migrated: Boolean): HomeAccentStyle? = when {
+    stored == null -> null
+    !migrated && stored.equals(HomeAccentStyle.EMERALD.key, ignoreCase = true) -> HomeAccentStyle.THEME
+    else -> HomeAccentStyle.fromKey(stored)
+}
+
+/** The accent's color: the theme's primary for [HomeAccentStyle.THEME], else the fixed color. */
+@androidx.compose.runtime.Composable
+@androidx.compose.runtime.ReadOnlyComposable
+fun HomeAccentStyle.resolveWithTheme(isDark: Boolean): Color =
+    if (this == HomeAccentStyle.THEME) androidx.compose.material3.MaterialTheme.colorScheme.primary else resolve(isDark)
+
 internal fun serializeHomeAppearance(config: HomeAppearanceConfig): String {
     val orderStr = sanitizeSectionOrder(config.sectionOrder).joinToString(",") { it.key }
     val hiddenTabsStr = sanitizeHiddenNavTabs(config.hiddenNavTabs).sorted().joinToString(",")
@@ -349,6 +371,7 @@ internal fun serializeHomeAppearance(config: HomeAppearanceConfig): String {
     return buildString {
         appendLine("layoutPreset=${config.layoutPreset.key}")
         appendLine("accentStyle=${config.accentStyle.key}")
+        appendLine("$ACCENT_THEME_MIGRATED_KEY=1")
         appendLine("unreadBadgeStyle=${config.unreadBadgeStyle.key}")
         appendLine("surfaceTone=${config.surfaceTone.key}")
         appendLine("titleScale=${config.titleScale}")
@@ -412,7 +435,8 @@ internal fun deserializeHomeAppearance(raw: String?): HomeAppearanceConfig {
             ?.mapNotNull { it.trim().toIntOrNull() }
             .orEmpty()
         base.copy(
-            accentStyle = HomeAccentStyle.fromKey(map["accentStyle"] ?: base.accentStyle.key),
+            accentStyle = accentStyleAfterThemeMigration(map["accentStyle"], map[ACCENT_THEME_MIGRATED_KEY] != null)
+                ?: base.accentStyle,
             unreadBadgeStyle = HomeBadgeStyle.fromKey(map["unreadBadgeStyle"] ?: base.unreadBadgeStyle.key),
             surfaceTone = HomeSurfaceTone.fromKey(map["surfaceTone"] ?: base.surfaceTone.key),
             titleScale = map["titleScale"]?.toFloatOrNull()?.coerceIn(0.85f, 1.20f) ?: base.titleScale,

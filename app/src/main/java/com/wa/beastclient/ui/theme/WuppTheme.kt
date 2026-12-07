@@ -168,45 +168,6 @@ fun resolvePlatformDynamicColorScheme(context: Context, isDark: Boolean): ColorS
     return if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
 }
 
-/** Maps a Material 3 [ColorScheme] (including Material You wallpaper palettes) across backgrounds, buttons, bubbles, and pills. */
-internal fun applyDynamicColorSchemeToWaColors(
-    base: WaColors,
-    scheme: ColorScheme
-): WaColors {
-    val richButtonAccent = if (base.isDark) {
-        val raw = blendRgb(scheme.primary, scheme.onPrimary, 0.38f)
-        if (raw.luminance() > 0.30f) blendRgb(raw, scheme.onPrimary, 0.25f) else raw
-    } else {
-        scheme.primary
-    }
-    return base.copy(
-        chatCanvas = if (base.isDark) {
-            blendRgb(scheme.surfaceContainerLowest, scheme.primaryContainer, 0.08f)
-        } else {
-            blendRgb(scheme.surfaceContainerLow, scheme.primaryContainer, 0.20f)
-        },
-        appSurface = scheme.background,
-        elevatedBar = scheme.surfaceContainerHigh,
-        outgoingBubble = if (base.isDark) {
-            blendRgb(scheme.primaryContainer, scheme.surfaceContainerLow, 0.12f)
-        } else {
-            blendRgb(scheme.primaryContainer, Color.White, 0.08f)
-        },
-        incomingBubble = if (base.isDark) scheme.surfaceContainer else scheme.surface,
-        accentGreen = richButtonAccent,
-        brightGreen = scheme.primary,
-        blueTick = scheme.tertiary,
-        textPrimary = scheme.onSurface,
-        textSecondary = scheme.onSurfaceVariant,
-        pillActiveBg = scheme.primaryContainer,
-        pillActiveText = scheme.onPrimaryContainer,
-        pillInactiveBg = scheme.surfaceContainer,
-        antiDeleteRed = scheme.error,
-        divider = scheme.outlineVariant,
-        doodleColor = scheme.onSurface
-    )
-}
-
 @Immutable
 data class WaColors(
     val themeMode: WuppThemeMode,
@@ -439,6 +400,90 @@ val WaEmberColors = WaColors(
 
 
 
+/** The hand-made preset a theme mode starts from: its seed accent, light or dark, and a few extras. */
+internal fun presetFor(mode: WuppThemeMode): WaColors = when (mode) {
+    WuppThemeMode.LIGHT -> WaLightColors
+    WuppThemeMode.AMOLED -> WaAmoledColors
+    WuppThemeMode.SYNTHWAVE -> WaSynthwaveColors
+    WuppThemeMode.SAKURA -> WaSakuraColors
+    WuppThemeMode.NOIR_GOLD -> WaNoirGoldColors
+    WuppThemeMode.PAPER_INK -> WaPaperInkColors
+    WuppThemeMode.GLACIER -> WaGlacierColors
+    WuppThemeMode.EMBER -> WaEmberColors
+}
+
+private data class SchemeKey(
+    val mode: WuppThemeMode,
+    val accent: WuppAccentColor,
+    val pureBlack: Boolean,
+    val dynamic: ColorScheme?
+)
+
+private val schemeCache = object : LinkedHashMap<SchemeKey, ColorScheme>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<SchemeKey, ColorScheme>?) = size > 24
+}
+
+/**
+ * The Material color scheme for a theme: generated from the theme's seed color the way Material
+ * Theme Builder does (Material You uses the wallpaper's scheme instead). Every color in Wupp
+ * comes from this one scheme, so backgrounds, bubbles, chips and buttons always belong together.
+ */
+fun wuppColorScheme(
+    mode: WuppThemeMode,
+    accent: WuppAccentColor = WuppAccentColor.DEFAULT,
+    pureBlackOled: Boolean = false,
+    dynamicScheme: ColorScheme? = null
+): ColorScheme = synchronized(schemeCache) {
+    schemeCache.getOrPut(SchemeKey(mode, accent, pureBlackOled, dynamicScheme)) {
+        val preset = presetFor(mode)
+        val isDark = pureBlackOled || preset.isDark
+        val amoled = isDark && (pureBlackOled || mode == WuppThemeMode.AMOLED)
+        val generated = dynamicScheme ?: com.materialkolor.material3.dynamicColorScheme(
+            seedColor = if (accent == WuppAccentColor.DEFAULT) preset.accentGreen else Color(accent.accentArgb),
+            isDark = isDark,
+            isAmoled = amoled,
+            style = resolvePaletteStyleForTheme(mode),
+            specVersion = com.materialkolor.dynamiccolor.ColorSpec.SpecVersion.SPEC_2025
+        )
+        if (amoled && dynamicScheme != null) {
+            generated.copy(background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black)
+        } else {
+            generated
+        }
+    }
+}
+
+/**
+ * Wupp's own color names, read off the Material scheme with the roles a Material 3 Expressive
+ * chat app gives each part: outgoing bubbles on primaryContainer, incoming ones a step off the
+ * background, selected chips on secondaryContainer, dividers on outlineVariant.
+ */
+internal fun waColorsFromScheme(preset: WaColors, mode: WuppThemeMode, scheme: ColorScheme, isDark: Boolean, amoled: Boolean): WaColors =
+    preset.copy(
+        themeMode = mode,
+        isDark = isDark,
+        chatCanvas = scheme.surface,
+        appSurface = scheme.surface,
+        elevatedBar = scheme.surfaceContainerHigh,
+        outgoingBubble = scheme.primaryContainer,
+        incomingBubble = when {
+            amoled -> scheme.surfaceContainer
+            isDark -> scheme.surfaceContainerLow
+            else -> scheme.surfaceContainerHigh
+        },
+        accentGreen = scheme.primary,
+        brightGreen = scheme.primary,
+        blueTick = scheme.primary,
+        textPrimary = scheme.onSurface,
+        textSecondary = scheme.onSurfaceVariant,
+        pillActiveBg = scheme.secondaryContainer,
+        pillActiveText = scheme.onSecondaryContainer,
+        pillInactiveBg = scheme.surfaceContainerHigh,
+        antiDeleteRed = scheme.error,
+        divider = scheme.outlineVariant,
+        doodleColor = scheme.onSurfaceVariant
+    )
+
 fun colorsForTheme(
     mode: WuppThemeMode,
     accent: WuppAccentColor = WuppAccentColor.DEFAULT,
@@ -447,62 +492,14 @@ fun colorsForTheme(
     customIncomingBubbleArgb: Long = 0L,
     dynamicScheme: ColorScheme? = null
 ): WaColors {
-    val base = when (mode) {
-        WuppThemeMode.LIGHT -> WaLightColors
-        WuppThemeMode.AMOLED -> WaAmoledColors
-        WuppThemeMode.SYNTHWAVE -> WaSynthwaveColors
-        WuppThemeMode.SAKURA -> WaSakuraColors
-        WuppThemeMode.NOIR_GOLD -> WaNoirGoldColors
-        WuppThemeMode.PAPER_INK -> WaPaperInkColors
-        WuppThemeMode.GLACIER -> WaGlacierColors
-        WuppThemeMode.EMBER -> WaEmberColors
-    }
-    var resolved = when {
-        dynamicScheme != null -> applyDynamicColorSchemeToWaColors(base, dynamicScheme)
-        accent == WuppAccentColor.DEFAULT -> base
-        else -> {
-            val accentColor = Color(accent.accentArgb)
-            val brightColor = Color(accent.brightArgb)
-            val outgoing = if (base.isDark) {
-                blendRgb(base.appSurface, accentColor, 0.36f)
-            } else {
-                blendRgb(Color.White, brightColor, 0.22f)
-            }
-            val pillBg = if (base.isDark) {
-                blendRgb(base.appSurface, accentColor, 0.24f)
-            } else {
-                blendRgb(Color.White, brightColor, 0.20f)
-            }
-            val pillText = if (base.isDark) brightColor else accentColor
-            base.copy(
-                accentGreen = accentColor,
-                brightGreen = brightColor,
-                outgoingBubble = outgoing,
-                pillActiveBg = pillBg,
-                pillActiveText = pillText
-            )
-        }
-    }
-
+    val preset = presetFor(mode)
+    val isDark = pureBlackOled || preset.isDark
+    val amoled = isDark && (pureBlackOled || mode == WuppThemeMode.AMOLED)
+    val scheme = wuppColorScheme(mode, accent, pureBlackOled, dynamicScheme)
+    var resolved = waColorsFromScheme(preset, mode, scheme, isDark, amoled)
     if (pureBlackOled) {
-        // Pure Black OLED forces true #000000 canvases/bars and crisp high-contrast dark surfaces
-        resolved = resolved.copy(
-            isDark = true,
-            chatCanvas = Color.Black,
-            appSurface = Color.Black,
-            elevatedBar = Color(0xFF07090B),
-            incomingBubble = if (resolved.isDark) Color(0xFF101317) else Color(0xFF12161A),
-            outgoingBubble = if (resolved.isDark) resolved.outgoingBubble else blendRgb(Color.Black, resolved.accentGreen, 0.38f),
-            textPrimary = Color(0xFFF5F7F9),
-            textSecondary = Color(0xFF8C98A4),
-            pillActiveBg = blendRgb(Color.Black, resolved.accentGreen, 0.22f),
-            pillActiveText = resolved.brightGreen,
-            pillInactiveBg = Color(0xFF12161B),
-            divider = Color(0xFF161B20),
-            doodleTintAlpha = 0.045f
-        )
+        resolved = resolved.copy(doodleTintAlpha = 0.045f)
     }
-
     if (customOutgoingBubbleArgb != 0L) {
         resolved = resolved.copy(outgoingBubble = Color(customOutgoingBubbleArgb))
     }
@@ -555,18 +552,20 @@ fun WuppTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val baseIsDark = pureBlackOled || colorsForTheme(themeMode).isDark
+    val baseIsDark = pureBlackOled || presetFor(themeMode).isDark
     val dynamicScheme = remember(dynamicColors, baseIsDark, context) {
         if (dynamicColors) resolvePlatformDynamicColorScheme(context, baseIsDark) else null
     }
-    val waColors = colorsForTheme(
-        mode = themeMode,
-        accent = accentColor,
-        pureBlackOled = pureBlackOled,
-        customOutgoingBubbleArgb = customOutgoingBubbleArgb,
-        customIncomingBubbleArgb = customIncomingBubbleArgb,
-        dynamicScheme = dynamicScheme
-    )
+    val waColors = remember(themeMode, accentColor, pureBlackOled, customOutgoingBubbleArgb, customIncomingBubbleArgb, dynamicScheme) {
+        colorsForTheme(
+            mode = themeMode,
+            accent = accentColor,
+            pureBlackOled = pureBlackOled,
+            customOutgoingBubbleArgb = customOutgoingBubbleArgb,
+            customIncomingBubbleArgb = customIncomingBubbleArgb,
+            dynamicScheme = dynamicScheme
+        )
+    }
     val look = resolveThemeLook(themeMode, iconPack, tickStyle, bubbleStyle)
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -602,15 +601,16 @@ fun WuppTheme(
             }.getOrDefault(FontFamily.SansSerif)
         }
     }
-    // Emphasized styles take Flex's rounded letter ends; other fonts have no such axis.
-    val emphasizedFamily: FontFamily =
-        if (effectiveFontStyle == WuppFontStyle.FLEX) WuppTypeScale.FlexRoundedFamily else sansFamily
+    // Flex gets its rounded emphasized and display-size families; other fonts have no such axes.
+    val families = remember(sansFamily, effectiveFontStyle) {
+        if (effectiveFontStyle == WuppFontStyle.FLEX) WuppTypeScale.Families.Flex else WuppTypeScale.Families.single(sansFamily)
+    }
 
     // Tight letter spacing splits joined letters (Arabic titles wrapped their last letter), so
     // use normal spacing when the app runs right to left.
     val rtlUi = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val typography = remember(sansFamily, emphasizedFamily, rtlUi) {
-        WuppTypeScale.build(family = sansFamily, emphasizedFamily = emphasizedFamily, rtl = rtlUi)
+    val typography = remember(families, rtlUi) {
+        WuppTypeScale.build(families = families, rtl = rtlUi)
     }
 
     // The Material 3 Expressive corner scale (4 / 8 / 12 / 16 / 20 / 28 / 32 / 48 dp).
@@ -627,13 +627,8 @@ fun WuppTheme(
         )
     }
 
-    val m3Scheme = remember(waColors, themeMode, pureBlackOled, dynamicScheme) {
-        buildWuppMaterialColorScheme(
-            waColors = waColors,
-            themeMode = themeMode,
-            pureBlackOled = pureBlackOled,
-            dynamicScheme = dynamicScheme
-        )
+    val m3Scheme = remember(themeMode, accentColor, pureBlackOled, dynamicScheme) {
+        wuppColorScheme(themeMode, accentColor, pureBlackOled, dynamicScheme)
     }
 
     // #497: the picked emoji font, used only on emoji in chat text. A file Android can't open
@@ -674,146 +669,17 @@ fun WuppTheme(
     }
 }
 
+/**
+ * How colorful each theme's generated scheme is. Tonal Spot is Material's (and Android's) default
+ * and suits most themes; the louder themes get Vibrant so their accent still pops.
+ */
 internal fun resolvePaletteStyleForTheme(themeMode: WuppThemeMode): com.materialkolor.PaletteStyle {
     return when (themeMode) {
         WuppThemeMode.SYNTHWAVE,
         WuppThemeMode.EMBER,
-        WuppThemeMode.SAKURA -> com.materialkolor.PaletteStyle.Vibrant
+        WuppThemeMode.SAKURA,
+        WuppThemeMode.NOIR_GOLD -> com.materialkolor.PaletteStyle.Vibrant
 
-        WuppThemeMode.PAPER_INK,
-        WuppThemeMode.NOIR_GOLD -> com.materialkolor.PaletteStyle.Neutral
-
-        else -> com.materialkolor.PaletteStyle.Expressive
+        else -> com.materialkolor.PaletteStyle.TonalSpot
     }
-}
-
-/**
- * The surface layers Material components sit on, lowest to highest. Material 3 steps them by
- * tone, so each layer reads a little further from the background than the one below.
- */
-internal data class WuppSurfaceLadder(
-    val lowest: Color,
-    val low: Color,
-    val container: Color,
-    val high: Color,
-    val highest: Color,
-    val dim: Color,
-    val bright: Color
-)
-
-/**
- * Builds the ladder from a theme preset: the background blended toward its text color in even
- * steps, with a faint touch of the accent so the layers belong to the theme. Dark themes step
- * lighter, light themes step darker.
- */
-internal fun surfaceLadderFor(waColors: WaColors, pureBlack: Boolean): WuppSurfaceLadder {
-    val base = waColors.appSurface
-    fun layer(ratio: Float) = blendRgb(blendRgb(base, waColors.textPrimary, ratio), waColors.accentGreen, 0.02f)
-    return if (waColors.isDark) {
-        WuppSurfaceLadder(
-            lowest = if (pureBlack) Color.Black else blendRgb(base, Color.Black, 0.4f),
-            low = layer(0.04f),
-            container = layer(0.07f),
-            high = layer(0.11f),
-            highest = layer(0.15f),
-            dim = base,
-            bright = layer(0.19f)
-        )
-    } else {
-        WuppSurfaceLadder(
-            lowest = Color.White,
-            low = layer(0.03f),
-            container = layer(0.05f),
-            high = layer(0.075f),
-            highest = layer(0.10f),
-            dim = layer(0.13f),
-            bright = base
-        )
-    }
-}
-
-private fun contrastRatio(a: Color, b: Color): Float {
-    val hi = maxOf(a.luminance(), b.luminance())
-    val lo = minOf(a.luminance(), b.luminance())
-    return (hi + 0.05f) / (lo + 0.05f)
-}
-
-/**
- * Outline: the secondary text color, softened toward the background as far as it can go while
- * still keeping the 3:1 contrast Material asks of a control's edge.
- */
-internal fun outlineFor(textSecondary: Color, background: Color): Color {
-    for (soften in floatArrayOf(0.25f, 0.15f, 0.08f)) {
-        val candidate = blendRgb(textSecondary, background, soften)
-        if (contrastRatio(candidate, background) >= 3f) return candidate
-    }
-    return textSecondary
-}
-
-internal fun buildWuppMaterialColorScheme(
-    waColors: WaColors,
-    themeMode: WuppThemeMode,
-    pureBlackOled: Boolean,
-    dynamicScheme: ColorScheme?
-): ColorScheme {
-    val base = dynamicScheme ?: com.materialkolor.material3.dynamicColorScheme(
-        seedColor = waColors.accentGreen,
-        isDark = waColors.isDark,
-        isAmoled = waColors.isDark && (pureBlackOled || themeMode == WuppThemeMode.AMOLED),
-        style = resolvePaletteStyleForTheme(themeMode)
-    )
-    // Material You already ships a correct ladder; Pure Black needs one that starts at black.
-    val ladder = if (dynamicScheme != null && !pureBlackOled) {
-        WuppSurfaceLadder(
-            lowest = dynamicScheme.surfaceContainerLowest,
-            low = dynamicScheme.surfaceContainerLow,
-            container = dynamicScheme.surfaceContainer,
-            high = dynamicScheme.surfaceContainerHigh,
-            highest = dynamicScheme.surfaceContainerHighest,
-            dim = dynamicScheme.surfaceDim,
-            bright = dynamicScheme.surfaceBright
-        )
-    } else {
-        surfaceLadderFor(waColors, pureBlack = pureBlackOled)
-    }
-    val tonalBlend = if (waColors.isDark) 0.24f else 0.16f
-    val secondaryContainer = blendRgb(ladder.high, waColors.accentGreen, tonalBlend)
-    val tertiaryContainer = blendRgb(ladder.high, waColors.blueTick, tonalBlend)
-    return base.copy(
-        primary = waColors.accentGreen,
-        onPrimary = waColors.accentGreen.contrastingContentColor(),
-        primaryContainer = waColors.pillActiveBg,
-        onPrimaryContainer = waColors.pillActiveText,
-        secondary = waColors.brightGreen,
-        onSecondary = waColors.brightGreen.contrastingContentColor(),
-        // Selected nav items, tonal buttons and selected chips: tinted, not plain grey.
-        secondaryContainer = secondaryContainer,
-        onSecondaryContainer = waColors.textPrimary,
-        tertiary = waColors.blueTick,
-        onTertiary = waColors.blueTick.contrastingContentColor(),
-        tertiaryContainer = tertiaryContainer,
-        onTertiaryContainer = waColors.textPrimary,
-        background = waColors.appSurface,
-        onBackground = waColors.textPrimary,
-        surface = waColors.appSurface,
-        onSurface = waColors.textPrimary,
-        surfaceVariant = ladder.highest,
-        onSurfaceVariant = waColors.textSecondary,
-        surfaceTint = waColors.accentGreen,
-        surfaceContainerLowest = ladder.lowest,
-        surfaceContainerLow = ladder.low,
-        surfaceContainer = ladder.container,
-        surfaceContainerHigh = ladder.high,
-        surfaceContainerHighest = ladder.highest,
-        surfaceDim = ladder.dim,
-        surfaceBright = ladder.bright,
-        // Outline marks the edge of a control (text fields, outlined buttons), so it must stand
-        // out from the background; outlineVariant is for dividers and stays quiet.
-        outline = outlineFor(waColors.textSecondary, waColors.appSurface),
-        outlineVariant = waColors.divider,
-        inverseSurface = waColors.textPrimary,
-        inverseOnSurface = waColors.appSurface,
-        error = waColors.antiDeleteRed,
-        onError = waColors.antiDeleteRed.contrastingContentColor()
-    )
 }

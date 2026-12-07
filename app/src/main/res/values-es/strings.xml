@@ -1637,6 +1637,7 @@
     <string name="home_layout_preset_classic_label">Clásico</string>
     <string name="home_layout_preset_ios_inspired_label">Estilo iOS</string>
     <string name="home_layout_preset_compact_label">Compacto</string>
+    <string name="home_accent_style_theme_label">Color del tema</string>
     <string name="home_accent_style_emerald_label">Menta Wupp</string>
     <string name="home_accent_style_ocean_label">Océano</string>
     <string name="home_accent_style_violet_label">Iris</string>
@@ -1654,6 +1655,7 @@
     <string name="home_section_kind_search_bar_label">Barra de búsqueda</string>
     <string name="home_section_kind_filter_chips_label">Filtros</string>
     <string name="home_section_kind_archived_banner_label">Fila de archivados</string>
+    <string name="home_nav_style_liquid_glass_label">Píldora de cristal</string>
     <string name="home_nav_style_floating_pill_label">Píldora flotante</string>
     <string name="home_nav_style_docked_bar_label">Barra fija</string>
     <string name="home_nav_style_compact_icons_label">Iconos finos</string>
@@ -1855,6 +1857,7 @@
     <string name="tick_style_rings">Anillos</string>
     <string name="tick_style_diamonds">Rombos</string>
     <string name="tick_style_bars">Barras</string>
+    <string name="bubble_style_expressive">Expresiva</string>
     <string name="bubble_style_classic">Clásico</string>
     <string name="bubble_style_round">Redondo</string>
     <string name="bubble_style_stack">Apilado</string>
@@ -2177,4 +2180,10 @@
     <string name="call_full_screen_allow">Permitir</string>
     <string name="call_full_screen_not_now">Ahora no</string>
     <string name="call_full_screen_badge_on">Activo</string>
+    <plurals name="home_unread_status">
+        <item quantity="one">%d sin leer</item>
+        <item quantity="many">%d sin leer</item>
+        <item quantity="other">%d sin leer</item>
+    </plurals>
+    <string name="home_pinned_section">Fijados</string>
 </resources>

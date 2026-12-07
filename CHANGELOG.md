@@ -4,6 +4,9 @@
 
 ### ⚡ Improvements
 - New look, step one: a new rounded default font, springier animations, and dialogs, sheets and menus that match your theme better. Prefer the old font? Pick Clean Sans in Appearance.
+- New Material 3 Expressive look for the chat list and chats: a big header, rounded list sheet, floating folder bar and nav bar, and tail-free bubbles in your theme's colors.
+- Theme colors are now generated from each theme's accent, so every screen matches.
+- The old see-through nav bar is still there as "Glass pill" in Home appearance.
 - If WhatsApp is also on your phone, Wupp now helps you turn off its message and call alerts too, so you don't get everything twice.
 - The lock-screen call permission prompt no longer opens on top of other prompts.
 

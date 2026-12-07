@@ -1,5 +1,6 @@
 package com.wa.beastclient.ui.screens
 
+import com.wa.beastclient.domain.appearance.resolveWithTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.core.i18n.appString
 
@@ -40,7 +41,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -66,6 +73,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -246,6 +254,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -972,12 +981,19 @@ fun HomeScreen(
     val isReducedMotion = remember(homeAppearance.reducedMotion, context) {
         HomeAppearanceManager.isReducedMotionEffective(context, homeAppearance)
     }
-    val homeAccent = homeAppearance.accentStyle.resolve(colors.isDark)
+    val homeAccent = homeAppearance.accentStyle.resolveWithTheme(colors.isDark)
+    // Material 3 Expressive layout: the page (header, nav bar area) on surfaceContainer and the
+    // lists on a rounded surface sheet above it.
     val effectiveAppSurface = when (homeAppearance.surfaceTone) {
-        HomeSurfaceTone.OLED_PURE -> if (colors.isDark) Color(0xFF000000) else colors.appSurface
-        HomeSurfaceTone.ELEVATED_CARDS -> if (colors.isDark) Color(0xFF101318) else Color(0xFFF6F7FA)
-        HomeSurfaceTone.ADAPTIVE -> colors.appSurface
-        HomeSurfaceTone.GRADIENT -> colors.appSurface
+        HomeSurfaceTone.OLED_PURE -> if (colors.isDark) Color(0xFF000000) else MaterialTheme.colorScheme.surfaceContainer
+        HomeSurfaceTone.ELEVATED_CARDS -> MaterialTheme.colorScheme.surfaceContainerHigh
+        HomeSurfaceTone.ADAPTIVE -> MaterialTheme.colorScheme.surfaceContainer
+        HomeSurfaceTone.GRADIENT -> MaterialTheme.colorScheme.surfaceContainer
+    }
+    val homeSheetSurface = if (homeAppearance.surfaceTone == HomeSurfaceTone.OLED_PURE && colors.isDark) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        MaterialTheme.colorScheme.surface
     }
     val useSurfaceGradient = homeAppearance.surfaceTone == HomeSurfaceTone.GRADIENT
     // Subtle, theme-derived vertical gradient for the Home background: a light accent wash at the
@@ -1290,58 +1306,80 @@ fun HomeScreen(
                     )
                 }
                 else -> {
-                val iosCircleBg = if (colors.isDark) Color(0xFF1F2024) else Color(0xFFEBEBF0)
                 val showTopBarNewChat = homeAppearance.newChatButtonStyle == HomeNewChatStyle.TOP_BAR_ONLY ||
                     homeAppearance.newChatButtonStyle == HomeNewChatStyle.BOTH
+                // Tab header in the Material 3 Expressive style: round tonal buttons at the end, then the
+                // tab's big title and a status line, all on the page color above the list's sheet.
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(if (homeWallpaperOn) Color.Transparent else effectiveAppSurface)
                         .statusBarsPadding()
-                        .padding(
-                            horizontal = 16.dp,
-                            vertical = if (homeAppearance.layoutPreset == HomeLayoutPreset.COMPACT) 4.dp else 6.dp
-                        )
+                        .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp)
                 ) {
-                    // Row 1: iOS circular utility bar
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(42.dp)
+                            .height(56.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Left circular control
-                        Box(modifier = Modifier.align(Alignment.CenterStart)) {
-                            if (chromeTab == 3) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(iosCircleBg)
-                                        .clickable { showThemePickerDialog = true },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Palette,
-                                        contentDescription = appString(R.string.theme_picker_theme),
-                                        tint = colors.textPrimary,
-                                        modifier = Modifier.size(19.dp)
-                                    )
+                        when (chromeTab) {
+                            0, 4 -> {
+                                if (!stealth.hideHomeCameraShortcut) {
+                                    HomeHeaderButton(
+                                        onClick = { showPairingDialog = true },
+                                        contentDescription = appString(R.string.chat_camera)
+                                    ) {
+                                        Icon(painterResource(R.drawable.ic_camera_reply), contentDescription = null, modifier = Modifier.size(22.dp))
+                                    }
                                 }
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(iosCircleBg)
-                                        .clickable { overflowExpanded = true },
-                                    contentAlignment = Alignment.Center
+                                if (showTopBarNewChat) {
+                                    HomeHeaderButton(
+                                        onClick = { showQuickContactPicker = true },
+                                        contentDescription = appString(R.string.home_new_chat),
+                                        highlighted = true,
+                                        onLongClick = openLockedChatsFromNewChat,
+                                        onLongClickLabel = appString(R.string.home_open_locked_chats)
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(24.dp))
+                                    }
+                                }
+                            }
+                            5 -> HomeHeaderButton(
+                                onClick = { showQuickContactPicker = true },
+                                contentDescription = appString(R.string.home_new_call)
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(24.dp))
+                            }
+                            3 -> {
+                                HomeHeaderButton(
+                                    onClick = { showThemePickerDialog = true },
+                                    contentDescription = appString(R.string.theme_picker_theme)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MoreHoriz,
-                                        contentDescription = appString(R.string.home_menu),
-                                        tint = colors.textPrimary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                                    Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(22.dp))
+                                }
+                                HomeHeaderButton(
+                                    onClick = { showAccountSwitcherSheet = true },
+                                    contentDescription = appString(R.string.ui_home_switch_account)
+                                ) {
+                                    Icon(Icons.Rounded.ManageAccounts, contentDescription = null, modifier = Modifier.size(22.dp))
+                                }
+                                HomeHeaderButton(
+                                    onClick = { editProfileRequestNonce++ },
+                                    contentDescription = appString(R.string.home_edit_profile)
+                                ) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(22.dp))
+                                }
+                            }
+                        }
+                        if (chromeTab != 3) {
+                            Box {
+                                HomeHeaderButton(
+                                    onClick = { overflowExpanded = true },
+                                    contentDescription = appString(R.string.home_menu)
+                                ) {
+                                    Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(24.dp))
                                 }
                                 DropdownMenu(
                                     expanded = overflowExpanded,
@@ -1485,112 +1523,10 @@ fun HomeScreen(
                                 }
                             }
                         }
-
-
-                        // Right circular controls
-                        Row(
-                            modifier = Modifier.align(Alignment.CenterEnd),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            when (chromeTab) {
-                                0, 4 -> {
-                                    if (!stealth.hideHomeCameraShortcut) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .background(iosCircleBg)
-                                                .clickable { showPairingDialog = true },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_camera_reply),
-                                                contentDescription = appString(R.string.chat_camera),
-                                                tint = colors.textPrimary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                    if (showTopBarNewChat) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .background(homeAccent)
-                                                .combinedClickable(
-                                                    onClick = { showQuickContactPicker = true },
-                                                    onLongClick = openLockedChatsFromNewChat,
-                                                    onLongClickLabel = appString(R.string.home_open_locked_chats)
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Add,
-                                                contentDescription = appString(R.string.home_new_chat),
-                                                tint = homeAccent.contrastingContentColor(),
-                                                modifier = Modifier.size(22.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                                5 -> {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(iosCircleBg)
-                                            .clickable { showQuickContactPicker = true },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Add,
-                                            contentDescription = appString(R.string.home_new_call),
-                                            tint = colors.textPrimary,
-                                            modifier = Modifier.size(21.dp)
-                                        )
-                                    }
-                                }
-                                3 -> {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(iosCircleBg)
-                                            .clickable { showAccountSwitcherSheet = true },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Add,
-                                            contentDescription = appString(R.string.ui_home_switch_account),
-                                            tint = colors.textPrimary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(iosCircleBg)
-                                            .clickable { editProfileRequestNonce++ },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Edit,
-                                            contentDescription = appString(R.string.home_edit_profile),
-                                            tint = colors.textPrimary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
 
-                    // Row 2: Section title — large editorial for iOS-inspired, sleek branded bar for Classic, slim for Compact.
-                    // Every tab has this row, Settings too, so the bar keeps one height while swiping.
-                    // Settings used to drop it, and the height change shoved the whole page up or down.
-                    Spacer(modifier = Modifier.height(if (homeAppearance.layoutPreset == HomeLayoutPreset.COMPACT) 2.dp else 6.dp))
+                    // The tab's title and its status line. Every tab keeps the status line's height,
+                    // so the header never changes height while swiping between tabs.
                     AnimatedContent(
                         targetState = chromeTab,
                         transitionSpec = {
@@ -1610,39 +1546,45 @@ fun HomeScreen(
                             3 -> stringResource(R.string.nav_settings)
                             else -> stringResource(R.string.nav_calls)
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            if (homeAppearance.layoutPreset == HomeLayoutPreset.CLASSIC) {
-                                WuppBrandMark(accent = homeAccent, size = 26.dp)
+                        Column(modifier = Modifier.fillMaxWidth().padding(end = 8.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (homeAppearance.layoutPreset == HomeLayoutPreset.CLASSIC) {
+                                    WuppBrandMark(accent = MaterialTheme.colorScheme.primary, size = 30.dp)
+                                }
+                                Text(
+                                    text = titleText,
+                                    style = if (homeAppearance.layoutPreset == HomeLayoutPreset.COMPACT) {
+                                        MaterialTheme.typography.headlineMediumEmphasized
+                                    } else {
+                                        MaterialTheme.typography.displaySmallEmphasized
+                                    },
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            Text(
-                                text = titleText,
-                                color = colors.textPrimary,
-                                fontSize = when (homeAppearance.layoutPreset) {
-                                    HomeLayoutPreset.IOS_INSPIRED -> 32.sp
-                                    HomeLayoutPreset.CLASSIC -> 24.sp
-                                    HomeLayoutPreset.COMPACT -> 21.sp
-                                    HomeLayoutPreset.AIRY -> 28.sp
-                                    HomeLayoutPreset.CARDS -> 26.sp
-                                    HomeLayoutPreset.EDITORIAL -> 34.sp
-                                },
-                                fontWeight = when (homeAppearance.layoutPreset) {
-                                    HomeLayoutPreset.AIRY -> FontWeight.Light
-                                    HomeLayoutPreset.EDITORIAL -> FontWeight.Black
-                                    else -> FontWeight.ExtraBold
-                                },
-                                fontFamily = if (homeAppearance.layoutPreset == HomeLayoutPreset.EDITORIAL) {
-                                    androidx.compose.ui.text.font.FontFamily.Serif
-                                } else {
-                                    null
-                                },
-                                letterSpacing = tightLetterSpacing(titleText, (-0.5).sp),
-                                maxLines = 1
-                            )
-                            if (titleTab == 0) {
+                            Row(
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .heightIn(min = 22.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (titleTab == 0 || titleTab == 4) {
+                                    val unreadForTab = if (titleTab == 4) unreadGroupsCount else unreadChatsCount
+                                    if (unreadForTab > 0) {
+                                        Text(
+                                            text = pluralStringResource(R.plurals.home_unread_status, unreadForTab, unreadForTab),
+                                            style = MaterialTheme.typography.bodyMediumEmphasized,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                if (titleTab == 0) {
                                 val badge = resolveTopBarConnectionBadge(
                                     connectionState = bridgeStatus.connectionState,
                                     offlineMode = stealth.offlineMode
@@ -1727,6 +1669,7 @@ fun HomeScreen(
                                         )
                                     }
                                 }
+                                }
                             }
                         }
                     }
@@ -1755,9 +1698,9 @@ fun HomeScreen(
                     ExtendedFloatingActionButton(
                         onClick = onNewChatFabClick,
                         interactionSource = newChatFabInteraction,
-                        containerColor = homeAccent,
-                        contentColor = homeAccent.contrastingContentColor(),
-                        shape = RoundedCornerShape(WuppRadius.XLarge),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        shape = RoundedCornerShape(WuppRadius.Large),
                         icon = { Icon(Icons.Rounded.Edit, contentDescription = appString(R.string.ui_home_appearance_new_chat)) },
                         text = { Text(stringResource(R.string.ui_home_appearance_new_chat), fontWeight = FontWeight.SemiBold) }
                     )
@@ -1770,9 +1713,9 @@ fun HomeScreen(
                         if (!stealth.hideHomeCameraShortcut && bridgeStatus.isLoggedIn) {
                             androidx.compose.material3.SmallFloatingActionButton(
                                 onClick = { openCameraToChat() },
-                                containerColor = colors.elevatedBar,
-                                contentColor = colors.textPrimary,
-                                shape = RoundedCornerShape(WuppRadius.Large)
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                shape = RoundedCornerShape(WuppRadius.Medium)
                             ) {
                                 Icon(
                                     imageVector = WuppGlyphs.AttachCamera,
@@ -1784,9 +1727,9 @@ fun HomeScreen(
                         FloatingActionButton(
                             onClick = onNewChatFabClick,
                             interactionSource = newChatFabInteraction,
-                            containerColor = homeAccent,
-                            contentColor = homeAccent.contrastingContentColor(),
-                            shape = RoundedCornerShape(WuppRadius.XLarge)
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            shape = RoundedCornerShape(WuppRadius.Large)
                         ) {
                             Icon(Icons.Rounded.Edit, contentDescription = appString(R.string.ui_home_appearance_new_chat))
                         }
@@ -1827,7 +1770,8 @@ fun HomeScreen(
                 callsLabel = stringResource(R.string.nav_calls),
                 youLabel = stringResource(R.string.nav_you),
                 livePagerPosition = livePagerPosition,
-                pagerTabOrder = activeTabOrder
+                pagerTabOrder = activeTabOrder,
+                liquidGlass = homeAppearance.navBarStyle == HomeNavStyle.LIQUID_GLASS
             )
         }
     ) { innerPadding ->
@@ -1970,6 +1914,15 @@ fun HomeScreen(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
+                            .then(
+                                if (homeWallpaperOn) {
+                                    Modifier
+                                } else {
+                                    Modifier
+                                        .clip(RoundedCornerShape(topStart = WuppRadius.Sheet, topEnd = WuppRadius.Sheet))
+                                        .background(homeSheetSurface)
+                                }
+                            )
                     ) { pageIndex ->
                         when (resolveTabIdForPagerIndex(tabOrder, pageIndex)) {
                             0, 4 -> {
@@ -3073,38 +3026,39 @@ private fun IosInlineSearchBar(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalWaColors.current
-    val solidFill = if (colors.isDark) Color(0xFF1C1C1E) else Color(0xFFEBEBF0)
+    // Material 3 search bar: a 56 dp full pill on surfaceContainerHigh, inset like the rows.
+    val solidFill = MaterialTheme.colorScheme.surfaceContainerHigh
     // Let the Home wallpaper show through instead of a solid block (#461).
     val fill = if (LocalHomeWallpaperOn.current) solidFill.copy(alpha = HOME_WALLPAPER_SURFACE_ALPHA) else solidFill
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .height(40.dp)
-            .clip(RoundedCornerShape(WuppRadius.Medium))
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .height(56.dp)
+            .clip(CircleShape)
             .background(fill)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_search),
             contentDescription = appString(R.string.ui_home_appearance_search),
-            tint = colors.textSecondary,
-            modifier = Modifier.size(18.dp)
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(24.dp)
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(16.dp))
         BasicTextField(
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
-            textStyle = TextStyle(color = colors.textPrimary, fontSize = WuppTextSize.Title),
-            cursorBrush = SolidColor(colors.brightGreen),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             decorationBox = { innerTextField ->
                 if (query.isEmpty()) {
                     Text(
                         text = placeholder,
-                        color = colors.textSecondary,
-                        fontSize = WuppTextSize.Title
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyLarge
                     )
                 }
                 innerTextField()
@@ -3682,17 +3636,16 @@ internal fun ContactAvatar(
             WaRealtimeService.requestAvatarIfNeeded(jid)
         }
     }
-    val palette = remember(jid, isGroup) {
+    // Avatars without a picture use the theme's tonal containers, so they match every theme.
+    val scheme = MaterialTheme.colorScheme
+    val palette = remember(jid, scheme) {
         val pairs = listOf(
-            Color(0xFF4A2E2B) to Color(0xFFF2998E), // Warm terracotta brown / peach (e.g. Mom)
-            Color(0xFF1E3A5F) to Color(0xFF78A9FF), // Deep slate blue / sky blue (e.g. Talha)
-            Color(0xFF3E2742) to Color(0xFFD7AEFB), // Plum / lavender
-            Color(0xFF1B3B36) to Color(0xFF81C995), // Deep teal / sage
-            Color(0xFF423824) to Color(0xFFFDD663)  // Charcoal olive / warm amber
+            scheme.primaryContainer to scheme.onPrimaryContainer,
+            scheme.secondaryContainer to scheme.onSecondaryContainer,
+            scheme.tertiaryContainer to scheme.onTertiaryContainer
         )
         pairs[abs(jid.substringBefore("@").hashCode()) % pairs.size]
     }
-    val isDarkAvatar = LocalWaColors.current.isDark
     val showsDefaultPerson = avatarBmp == null && !isGroup && (hideAvatar || initialChar.isNullOrBlank())
     Box(
         modifier = modifier
@@ -3703,8 +3656,8 @@ internal fun ContactAvatar(
                     // A real picture draws its own background. Pictures with see-through parts
                     // (Meta AI's ring) no longer sit on a coloured disc.
                     avatarBmp != null -> Color.Transparent
-                    isGroup -> Color(0xFF1F353D)
-                    showsDefaultPerson -> if (isDarkAvatar) DEFAULT_AVATAR_BG_DARK else DEFAULT_AVATAR_BG_LIGHT
+                    isGroup -> scheme.tertiaryContainer
+                    showsDefaultPerson -> scheme.secondaryContainer
                     else -> palette.first
                 }
             ),
@@ -3721,7 +3674,7 @@ internal fun ContactAvatar(
             Icon(
                 painter = painterResource(R.drawable.ic_avatar_community),
                 contentDescription = null,
-                tint = Color(0xFF99B2BD),
+                tint = scheme.onTertiaryContainer,
                 modifier = Modifier.size(size * 0.54f)
             )
         } else if (!hideAvatar && !initialChar.isNullOrBlank()) {
@@ -3738,7 +3691,7 @@ internal fun ContactAvatar(
             androidx.compose.material3.Icon(
                 imageVector = Icons.Rounded.Person,
                 contentDescription = null,
-                tint = if (isDarkAvatar) DEFAULT_AVATAR_FG_DARK else DEFAULT_AVATAR_FG_LIGHT,
+                tint = scheme.onSecondaryContainer.copy(alpha = 0.72f),
                 modifier = Modifier
                     .requiredSize(size * 1.2f)
                     .offset(y = size * 0.12f)
@@ -3747,11 +3700,8 @@ internal fun ContactAvatar(
     }
 }
 
-private val DEFAULT_AVATAR_BG_DARK = Color(0xFF3B4A54)
-private val DEFAULT_AVATAR_FG_DARK = Color(0xFF8696A0)
-private val DEFAULT_AVATAR_BG_LIGHT = Color(0xFFDFE5E7)
-private val DEFAULT_AVATAR_FG_LIGHT = Color(0xFFFFFFFF)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatsTabContent(
     chats: List<ChatEntity>,
@@ -3914,7 +3864,9 @@ private fun ChatsTabContent(
                 }
                 HomeSectionKind.FILTER_CHIPS -> {
                     if (homeAppearance.showFilterChips) {
-                        item(key = "filter_chips") {
+                        // The folder bar floats over the top of the list's sheet and the rows scroll
+                        // under it: one full pill holding the chips, as Material 3 Expressive apps do.
+                        stickyHeader(key = "filter_chips") {
                             val hasLockedChats = remember(nonCommunityChats, hideLockedCurrently) {
                                 !hideLockedCurrently && nonCommunityChats.any { it.isLocked }
                             }
@@ -3931,51 +3883,30 @@ private fun ChatsTabContent(
                                     }
                                 }
                             }
-                            val chipAccent = homeAppearance.accentStyle.resolve(colors.isDark)
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 8.dp)
                             ) {
-                                items(visibleChips) { chip ->
-                                    val count = when (chip) {
-                                        HomeFilterChip.ALL -> visibleChatsForCounts.size
-                                        HomeFilterChip.UNREAD -> unreadChipCount
-                                        HomeFilterChip.FAVORITES -> visibleChatsForCounts.count { it.isFavorite }
-                                        HomeFilterChip.GROUPS -> visibleChatsForCounts.count { it.isGroup }
-                                        HomeFilterChip.LOCKED -> nonCommunityChats.count { it.isLocked }
-                                        HomeFilterChip.DELETED -> visibleChatsForCounts.count { it.hasDeletedMessages || it.lastMessageIsDeleted }
-                                        HomeFilterChip.EDITED -> visibleChatsForCounts.count { it.hasEditedMessages }
-                                    }
-                                    val active = chip == selectedChip && selectedListId == null
-                                    val isClassicUi = com.wa.beastclient.ui.theme.LocalWuppClassicUi.current
-                                    val chipRadius by animateDpAsState(
-                                        targetValue = if (isClassicUi) 20.dp else if (active) 12.dp else 20.dp,
-                                        animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastSpatialSpec(),
-                                        label = "filter_chip_radius_${chip.name}"
-                                    )
-                                    val chipBg by animateColorAsState(
-                                        targetValue = if (active) chipAccent.copy(alpha = 0.18f) else Color.Transparent,
-                                        animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
-                                        label = "filter_chip_bg_${chip.name}"
-                                    )
-                                    val borderColor by animateColorAsState(
-                                        targetValue = if (active) {
-                                            chipAccent.copy(alpha = 0.55f)
-                                        } else {
-                                            colors.textSecondary.copy(alpha = 0.28f)
-                                        },
-                                        animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
-                                        label = "filter_chip_border_${chip.name}"
-                                    )
-                                    val chipShape = RoundedCornerShape(chipRadius)
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(chipShape)
-                                            .background(chipBg)
-                                            .border(1.dp, borderColor, chipShape)
-                                            .clickable { onSelectChip(chip) }
-                                            .padding(horizontal = 14.dp, vertical = 7.dp)
-                                    ) {
+                                LazyRow(
+                                    modifier = Modifier
+                                        .shadow(6.dp, CircleShape, clip = false)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                    contentPadding = PaddingValues(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    items(visibleChips) { chip ->
+                                        val count = when (chip) {
+                                            HomeFilterChip.ALL -> visibleChatsForCounts.size
+                                            HomeFilterChip.UNREAD -> unreadChipCount
+                                            HomeFilterChip.FAVORITES -> visibleChatsForCounts.count { it.isFavorite }
+                                            HomeFilterChip.GROUPS -> visibleChatsForCounts.count { it.isGroup }
+                                            HomeFilterChip.LOCKED -> nonCommunityChats.count { it.isLocked }
+                                            HomeFilterChip.DELETED -> visibleChatsForCounts.count { it.hasDeletedMessages || it.lastMessageIsDeleted }
+                                            HomeFilterChip.EDITED -> visibleChatsForCounts.count { it.hasEditedMessages }
+                                        }
                                         val baseLabel = when (chip) {
                                             HomeFilterChip.ALL -> stringResource(R.string.home_filter_all)
                                             HomeFilterChip.UNREAD -> stringResource(R.string.home_filter_unread)
@@ -3985,97 +3916,69 @@ private fun ChatsTabContent(
                                             HomeFilterChip.DELETED -> chip.label
                                             HomeFilterChip.EDITED -> chip.label
                                         }
-                                        // Word/number order comes from the translation (Arabic puts the number first).
                                         val showCount = count > 0 && (
                                             chip == HomeFilterChip.UNREAD ||
                                                 chip == HomeFilterChip.GROUPS ||
                                                 chip == HomeFilterChip.LOCKED
                                             )
-                                        val chipLabel = if (showCount) {
-                                            stringResource(R.string.home_filter_with_count, baseLabel, count)
-                                        } else {
-                                            baseLabel
+                                        HomeFolderChip(
+                                            label = baseLabel,
+                                            count = if (showCount) count else 0,
+                                            active = chip == selectedChip && selectedListId == null,
+                                            reducedMotion = reducedMotion,
+                                            onClick = { onSelectChip(chip) }
+                                        )
+                                    }
+                                    // Your own lists (#279). Tap to show one; tap it again or long-press to edit.
+                                    items(chatLists, key = { "chat_list_${it.id}" }) { list ->
+                                        val active = list.id == selectedListId
+                                        HomeFolderChip(
+                                            label = list.name,
+                                            count = 0,
+                                            active = active,
+                                            reducedMotion = reducedMotion,
+                                            onClick = { if (active) onEditList(list) else onSelectList(list.id) },
+                                            onLongClick = { onEditList(list) },
+                                            onLongClickLabel = appString(R.string.chat_lists_edit_title)
+                                        )
+                                    }
+                                    if (showExtraFilters) {
+                                        item(key = "new_chat_list_chip") {
+                                            HomeFolderChip(
+                                                label = stringResource(R.string.chat_lists_new_chip),
+                                                count = 0,
+                                                active = false,
+                                                reducedMotion = reducedMotion,
+                                                leadingIcon = Icons.Rounded.Add,
+                                                onClick = { onEditList(null) }
+                                            )
                                         }
-                                        Text(
-                                            text = chipLabel,
-                                            fontSize = WuppTextSize.BodySmall,
-                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (active) chipAccent else colors.textSecondary
-                                        )
                                     }
-                                }
-                                // Your own lists (#279). Tap to show one; tap it again or long-press to edit.
-                                items(chatLists, key = { "chat_list_${it.id}" }) { list ->
-                                    val active = list.id == selectedListId
-                                    val listShape = RoundedCornerShape(if (active) 12.dp else 20.dp)
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(listShape)
-                                            .background(if (active) chipAccent.copy(alpha = 0.18f) else Color.Transparent)
-                                            .border(
-                                                1.dp,
-                                                if (active) chipAccent.copy(alpha = 0.55f) else colors.textSecondary.copy(alpha = 0.28f),
-                                                listShape
-                                            )
-                                            .combinedClickable(
-                                                onClick = { if (active) onEditList(list) else onSelectList(list.id) },
-                                                onLongClick = { onEditList(list) },
-                                                onLongClickLabel = appString(R.string.chat_lists_edit_title)
-                                            )
-                                            .padding(horizontal = 14.dp, vertical = 7.dp)
-                                    ) {
-                                        Text(
-                                            text = list.name,
-                                            fontSize = WuppTextSize.BodySmall,
-                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (active) chipAccent else colors.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.widthIn(max = 160.dp)
+                                    item(key = "filter_plus_chip") {
+                                        val plusBg by animateColorAsState(
+                                            targetValue = if (showExtraFilters) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                                            animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
+                                            label = "filter_plus_bg"
                                         )
-                                    }
-                                }
-                                if (showExtraFilters) {
-                                    item(key = "new_chat_list_chip") {
-                                        Row(
+                                        Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(WuppRadius.XLarge))
-                                                .border(1.dp, chipAccent.copy(alpha = 0.45f), RoundedCornerShape(WuppRadius.XLarge))
-                                                .clickable { onEditList(null) }
-                                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                                .size(40.dp)
+                                                .clip(CircleShape)
+                                                .background(plusBg)
+                                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { showExtraFilters = !showExtraFilters },
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(Icons.Rounded.Add, null, tint = chipAccent, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(
-                                                text = stringResource(R.string.chat_lists_new_chip),
-                                                fontSize = WuppTextSize.BodySmall,
-                                                fontWeight = FontWeight.Medium,
-                                                color = chipAccent
+                                            Icon(
+                                                imageVector = if (showExtraFilters) Icons.Rounded.Close else Icons.Rounded.Tune,
+                                                contentDescription = appString(R.string.home_more_filters),
+                                                tint = if (showExtraFilters) {
+                                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier.size(20.dp)
                                             )
                                         }
-                                    }
-                                }
-                                item(key = "filter_plus_chip") {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(WuppRadius.XLarge))
-                                            .background(if (showExtraFilters) chipAccent.copy(alpha = 0.18f) else Color.Transparent)
-                                            .border(
-                                                1.dp,
-                                                if (showExtraFilters) chipAccent.copy(alpha = 0.45f) else colors.textSecondary.copy(alpha = 0.28f),
-                                                RoundedCornerShape(WuppRadius.XLarge)
-                                            )
-                                            .clickable { showExtraFilters = !showExtraFilters }
-                                            .padding(horizontal = 13.dp, vertical = 6.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = if (showExtraFilters) Icons.Rounded.Close else Icons.Rounded.Add,
-                                            contentDescription = appString(R.string.home_more_filters),
-                                            tint = if (showExtraFilters) chipAccent else colors.textSecondary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
                                     }
                                 }
                             }
@@ -4085,7 +3988,7 @@ private fun ChatsTabContent(
                 HomeSectionKind.ARCHIVED_BANNER -> {
                     if (archivedCount > 0) {
                         item(key = "archived_banner_row") {
-                            val archAccent = homeAppearance.accentStyle.resolve(colors.isDark)
+                            val archAccent = homeAppearance.accentStyle.resolveWithTheme(colors.isDark)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -4259,10 +4162,29 @@ private fun ChatsTabContent(
                 }
             }
         } else {
-            items(chats, key = { it.jid }) { chat ->
+            if (chats.firstOrNull()?.isPinned == true) {
+                item(key = "pinned_header") {
+                    Text(
+                        text = stringResource(R.string.home_pinned_section),
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp)
+                    )
+                }
+            }
+            itemsIndexed(chats, key = { _, chat -> chat.jid }) { index, chat ->
                 // A chat that gets a new message glides to the top instead of jumping there.
-                Column(modifier = Modifier.then(if (reducedMotion) Modifier else Modifier.animateItem(placementSpec = homeRowPlacementSpec()))) {
+                Column(
+                    modifier = Modifier
+                        .then(if (reducedMotion) Modifier else Modifier.animateItem(placementSpec = homeRowPlacementSpec()))
+                        .then(
+                            // A gap after the pinned group, before the other chats.
+                            if (chat.isPinned && chats.getOrNull(index + 1)?.isPinned == false) Modifier.padding(bottom = 8.dp) else Modifier
+                        )
+                ) {
                     ChatListRow(
+                        pinnedGroupTop = chats.getOrNull(index - 1)?.isPinned != true,
+                        pinnedGroupBottom = chats.getOrNull(index + 1)?.isPinned != true,
                         chat = chat,
                         selected = chat.jid == singleSelectedChatJid || chat.jid in selectedChatJids,
                         compactRows = compactRows,
@@ -4686,7 +4608,10 @@ internal fun ChatListRow(
     onAvatarClick: () -> Unit,
     onRowClick: () -> Unit,
     onRowLongClick: () -> Unit = {},
-    onBoundsChanged: (Rect) -> Unit = {}
+    onBoundsChanged: (Rect) -> Unit = {},
+    /** In the pinned group: whether this row starts it and whether it ends it (segmented corners). */
+    pinnedGroupTop: Boolean = true,
+    pinnedGroupBottom: Boolean = true
 ) {
     val chatDrafts by ChatDraftManager.drafts.collectAsStateWithLifecycle()
     val draftText = chatDrafts[chat.jid].orEmpty()
@@ -4694,7 +4619,7 @@ internal fun ChatListRow(
     val hasUnreadMention = chat.isGroup && !unreadMentionsByChat[chat.jid].isNullOrEmpty()
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
-    val homeAccent = homeAppearance.accentStyle.resolve(colors.isDark)
+    val homeAccent = homeAppearance.accentStyle.resolveWithTheme(colors.isDark)
     val selfChat = LocalSelfChatIdentity.current
     val isSelfChat = !chat.isGroup && selfChat.isSelfChat(chat.jid)
     val rowInteraction = remember { MutableInteractionSource() }
@@ -4707,20 +4632,41 @@ internal fun ChatListRow(
             }
         }
     }
-    val cardBaseBg = if (homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) {
-        if (colors.isDark) Color(0xFF191E26) else Color.White
-    } else {
-        Color.Transparent
+    // Material 3 Expressive list rows: inset from the sheet's sides, small corners at rest that
+    // grow while pressed or selected, the selected row on secondaryContainer and the pinned group
+    // on surfaceContainer with segmented corners.
+    val scheme = MaterialTheme.colorScheme
+    val inPinnedGroup = chat.isPinned
+    val cardBaseBg = when {
+        inPinnedGroup -> scheme.surfaceContainer
+        homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS -> scheme.surfaceContainerLow
+        else -> Color.Transparent
     }
     val rowBg by animateColorAsState(
-        targetValue = if (selected) homeAccent.copy(alpha = 0.16f) else cardBaseBg,
+        targetValue = if (selected) scheme.secondaryContainer else cardBaseBg,
         animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "chat_row_selection_bg"
     )
-    val rowRadius by animateDpAsState(
-        targetValue = if (selected) 20.dp else if (homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) 16.dp else 14.dp,
+    val rowPressed by rowInteraction.collectIsPressedAsState()
+    val outerRadius = WuppRadius.Large
+    val innerRadius = WuppRadius.XSmall
+    val restingTop = if (inPinnedGroup && pinnedGroupTop) outerRadius else innerRadius
+    val restingBottom = if (inPinnedGroup && pinnedGroupBottom) outerRadius else innerRadius
+    val rowRadiusTop by animateDpAsState(
+        targetValue = if (selected || rowPressed) outerRadius else restingTop,
         animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "chat_row_radius"
+        label = "chat_row_radius_top"
+    )
+    val rowRadiusBottom by animateDpAsState(
+        targetValue = if (selected || rowPressed) outerRadius else restingBottom,
+        animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "chat_row_radius_bottom"
+    )
+    val rowShape = RoundedCornerShape(
+        topStart = rowRadiusTop,
+        topEnd = rowRadiusTop,
+        bottomStart = rowRadiusBottom,
+        bottomEnd = rowRadiusBottom
     )
     val avatarSize = if (compactRows) minOf(46, homeAppearance.avatarSizeDp).dp else homeAppearance.avatarSizeDp.dp
     val rowVerticalPad = if (compactRows) minOf(6f, homeAppearance.rowDensity.verticalPadDp).dp else homeAppearance.rowDensity.verticalPadDp.dp
@@ -4733,31 +4679,17 @@ internal fun ChatListRow(
             .fillMaxWidth()
             .onGloballyPositioned { coords -> onBoundsChanged(coords.boundsInRoot()) }
             .then(if (reducedMotion) Modifier else Modifier.expressivePressScale(rowInteraction, pressedScale = 0.985f))
-            .padding(
-                horizontal = if (selected || homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) 8.dp else 0.dp,
-                vertical = if (homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS) 3.dp else 1.dp
-            )
-            .clip(RoundedCornerShape(rowRadius))
+            .padding(horizontal = 8.dp, vertical = 1.dp)
+            .clip(rowShape)
             .height(rowHeight)
             .background(rowBg)
-            .then(
-                if (selected) {
-                    Modifier.border(
-                        1.dp,
-                        homeAccent.copy(alpha = 0.35f),
-                        RoundedCornerShape(rowRadius)
-                    )
-                } else {
-                    Modifier
-                }
-            )
             .combinedClickable(
                 interactionSource = rowInteraction,
                 indication = androidx.compose.foundation.LocalIndication.current,
                 onClick = onRowClick,
                 onLongClick = onRowLongClick
             )
-            .padding(horizontal = if (selected) 10.dp else 14.dp, vertical = rowVerticalPad),
+            .padding(horizontal = 12.dp, vertical = rowVerticalPad),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (editorialRows) {
@@ -4793,14 +4725,14 @@ internal fun ChatListRow(
                         .size(21.dp)
                         .align(Alignment.BottomEnd)
                         .clip(CircleShape)
-                        .background(colors.brightGreen)
-                        .border(2.dp, colors.appSurface, CircleShape),
+                        .background(scheme.primary)
+                        .border(2.dp, scheme.secondaryContainer, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = appString(R.string.home_appearance_selected),
-                        tint = colors.brightGreen.contrastingContentColor(),
+                        tint = scheme.onPrimary,
                         modifier = Modifier.size(13.dp)
                     )
                 }
@@ -4810,8 +4742,8 @@ internal fun ChatListRow(
                         .size(13.dp)
                         .align(Alignment.BottomEnd)
                         .clip(CircleShape)
-                        .background(colors.brightGreen)
-                        .border(2.dp, colors.appSurface, CircleShape)
+                        .background(ONLINE_DOT_GREEN)
+                        .border(2.dp, if (inPinnedGroup) scheme.surfaceContainer else scheme.surface, CircleShape)
                 )
             }
         }
@@ -4820,7 +4752,7 @@ internal fun ChatListRow(
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(if (compactRows) 1.5.dp else 3.dp)
+            verticalArrangement = Arrangement.spacedBy(if (compactRows) 0.dp else 2.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -4837,12 +4769,13 @@ internal fun ChatListRow(
                 ) {
                     Text(
                         text = if (isSelfChat) selfChatTitle(chat, selfChat) else chatListTitle(chat),
-                        color = colors.textPrimary,
-                        fontWeight = when {
-                            airyRows -> if (chat.unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal
-                            chat.unreadCount > 0 && homeAppearance.boldUnreadTitles -> FontWeight.Bold
-                            else -> FontWeight.SemiBold
+                        color = scheme.onSurface,
+                        style = if (chat.unreadCount > 0 && homeAppearance.boldUnreadTitles) {
+                            MaterialTheme.typography.titleMediumEmphasized
+                        } else {
+                            MaterialTheme.typography.titleMedium
                         },
+                        fontWeight = if (airyRows && chat.unreadCount == 0) FontWeight.Normal else null,
                         fontFamily = if (editorialRows) androidx.compose.ui.text.font.FontFamily.Serif else null,
                         fontSize = ((if (compactRows) 15f else 16f) * homeAppearance.titleScale).sp,
                         maxLines = 1,
@@ -4889,9 +4822,12 @@ internal fun ChatListRow(
                 }
                 Text(
                     text = com.wa.beastclient.ui.components.formatChatListTime(chat.lastMessageTimestamp, includeSeconds = showSeconds, use24Hour = LocalWuppUse24Hour.current),
-                    fontFamily = mono,
-                    fontSize = WuppTextSize.Label,
-                    color = if (chat.unreadCount > 0) homeAccent else colors.textSecondary
+                    style = if (chat.unreadCount > 0 && !chat.isMuted) {
+                        MaterialTheme.typography.labelMediumEmphasized
+                    } else {
+                        MaterialTheme.typography.labelMedium
+                    },
+                    color = if (chat.unreadCount > 0 && !chat.isMuted) homeAccent else scheme.onSurfaceVariant
                 )
             }
 
@@ -4945,7 +4881,7 @@ internal fun ChatListRow(
                             append(draftText.replace('\n', ' ').trim())
                         },
                         color = colors.textSecondary,
-                        fontSize = (13.5f * homeAppearance.subtitleScale).sp,
+                        fontSize = (14f * homeAppearance.subtitleScale).sp,
                         maxLines = homeAppearance.previewMaxLines,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -4963,7 +4899,7 @@ internal fun ChatListRow(
                         }.withEmojiFont(emojiFamily)
                     }
                     val previewIcon = rowPreview.icon
-                    val previewFontSize = (13.5f * homeAppearance.subtitleScale).sp
+                    val previewFontSize = (14f * homeAppearance.subtitleScale).sp
                     val inlineIcons = if (previewIcon == null) emptyMap() else mapOf(
                         CHAT_PREVIEW_ICON_ID to androidx.compose.foundation.text.InlineTextContent(
                             androidx.compose.ui.text.Placeholder(
@@ -4984,9 +4920,9 @@ internal fun ChatListRow(
                         color = when {
                             chat.chatPresence.isNotBlank() -> homeAccent
                             chat.lastMessageIsDeleted -> colors.antiDeleteRed
-                            else -> colors.textSecondary
+                            else -> scheme.onSurfaceVariant
                         },
-                        fontSize = (13.5f * homeAppearance.subtitleScale).sp,
+                        fontSize = (14f * homeAppearance.subtitleScale).sp,
                         maxLines = homeAppearance.previewMaxLines,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -5044,21 +4980,21 @@ internal fun ChatListRow(
                             HomeBadgeStyle.SOLID_PILL -> {
                                 // WhatsApp's badge: a round accent dot that grows into a pill
                                 // for longer counts, with plain (not mono) numbers.
+                                // A muted chat's count stays quiet, as in Material 3 Expressive chat apps.
+                                val badgeBg = if (chat.isMuted) scheme.surfaceContainerHighest else homeAccent
                                 Box(
                                     modifier = Modifier
                                         .animateContentSize()
-                                        .defaultMinSize(minWidth = 21.dp, minHeight = 21.dp)
+                                        .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
                                         .clip(CircleShape)
-                                        .background(homeAccent)
-                                        .padding(horizontal = 5.dp),
+                                        .background(badgeBg)
+                                        .padding(horizontal = 6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = if (chat.unreadCount > 999) "999+" else chat.unreadCount.toString(),
-                                        color = homeAccent.contrastingContentColor(),
-                                        fontSize = 12.sp,
-                                        lineHeight = 12.sp,
-                                        fontWeight = FontWeight.SemiBold
+                                        color = if (chat.isMuted) scheme.onSurfaceVariant else homeAccent.contrastingContentColor(),
+                                        style = MaterialTheme.typography.labelMediumEmphasized
                                     )
                                 }
                             }
@@ -5097,6 +5033,9 @@ internal fun ChatListRow(
 }
 
 private const val CHAT_PREVIEW_ICON_ID = "chat_preview_icon"
+
+/** The "online now" dot: green on every theme, as people expect it. */
+private val ONLINE_DOT_GREEN = Color(0xFF2BC46D)
 
 /**
  * Colour of the small icon before a chat's last message. A voice note is green until it's
@@ -6131,7 +6070,7 @@ private fun ChannelListRow(
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
     val homeAppearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
-    val homeAccent = homeAppearance.accentStyle.resolve(colors.isDark)
+    val homeAccent = homeAppearance.accentStyle.resolveWithTheme(colors.isDark)
 
     Row(
         modifier = Modifier
@@ -6606,7 +6545,7 @@ private fun CommunityGroupRow(
 ) {
     val colors = LocalWaColors.current
     val homeAppearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
-    val homeAccent = homeAppearance.accentStyle.resolve(colors.isDark)
+    val homeAccent = homeAppearance.accentStyle.resolveWithTheme(colors.isDark)
     val unreadMentionsByChat by UnreadMentionManager.unreadMentionsByChat.collectAsStateWithLifecycle()
     val hasUnreadMention = chat.isGroup && !unreadMentionsByChat[chat.jid].isNullOrEmpty()
     val title = if (chat.isDefaultSubgroup && (chat.name.isBlank() || chat.name == chat.jid.substringBefore("@"))) {
@@ -9837,3 +9776,119 @@ private fun DirectoryPerson.toPickerChat(): ChatEntity = ChatEntity(
     lastMessageTimestamp = lastMessageTimestamp
 )
 
+
+/**
+ * A round 48 dp tonal button for the tab header. Its corners tighten while pressed, as Material 3
+ * Expressive icon buttons do; [highlighted] puts the tab's main action on primaryContainer.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HomeHeaderButton(
+    onClick: () -> Unit,
+    contentDescription: String,
+    highlighted: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+    icon: @Composable () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val container = if (highlighted) scheme.primaryContainer else scheme.surfaceContainerHighest
+    val content = if (highlighted) scheme.onPrimaryContainer else scheme.onSurface
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val corner by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (pressed) 14.dp else 24.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "home_header_button_corner"
+    )
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(corner))
+            .background(container)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = androidx.compose.material3.ripple(),
+                role = androidx.compose.ui.semantics.Role.Button,
+                onLongClick = onLongClick,
+                onLongClickLabel = onLongClickLabel,
+                onClick = onClick
+            )
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center
+    ) {
+        CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides content) { icon() }
+    }
+}
+
+
+/**
+ * One chip of the floating folder bar: 40 dp tall, a full pill. The selected one is filled with
+ * secondaryContainer and its label set in the emphasized style; a count sits in a small badge.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HomeFolderChip(
+    label: String,
+    count: Int,
+    active: Boolean,
+    reducedMotion: Boolean,
+    onClick: () -> Unit,
+    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null
+) {
+    val scheme = MaterialTheme.colorScheme
+    val bg by animateColorAsState(
+        targetValue = if (active) scheme.secondaryContainer else Color.Transparent,
+        animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "folder_chip_bg"
+    )
+    val fg = if (active) scheme.onSecondaryContainer else scheme.onSurfaceVariant
+    Row(
+        modifier = Modifier
+            .height(40.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .combinedClickable(
+                role = androidx.compose.ui.semantics.Role.Tab,
+                onLongClick = onLongClick,
+                onLongClickLabel = onLongClickLabel,
+                onClick = onClick
+            )
+            .semantics { selected = active }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (leadingIcon != null) {
+            Icon(leadingIcon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+        }
+        Text(
+            text = label,
+            style = if (active) MaterialTheme.typography.labelLargeEmphasized else MaterialTheme.typography.labelLarge,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 160.dp)
+        )
+        if (count > 0) {
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 20.dp)
+                    .widthIn(min = 20.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primary)
+                    .padding(horizontal = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (count > 999) "999+" else count.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scheme.onPrimary,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}

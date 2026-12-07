@@ -1612,6 +1612,7 @@
     <string name="home_layout_preset_classic_label">كلاسيكي</string>
     <string name="home_layout_preset_ios_inspired_label">مستوحى من iOS</string>
     <string name="home_layout_preset_compact_label">مضغوط</string>
+    <string name="home_accent_style_theme_label">لون السمة</string>
     <string name="home_accent_style_emerald_label">نعناعي Wupp</string>
     <string name="home_accent_style_ocean_label">المحيط</string>
     <string name="home_accent_style_violet_label">السوسن</string>
@@ -1629,6 +1630,7 @@
     <string name="home_section_kind_search_bar_label">شريط البحث</string>
     <string name="home_section_kind_filter_chips_label">أزرار التصفية</string>
     <string name="home_section_kind_archived_banner_label">صف المؤرشفة</string>
+    <string name="home_nav_style_liquid_glass_label">شريط زجاجي</string>
     <string name="home_nav_style_floating_pill_label">شريط عائم</string>
     <string name="home_nav_style_docked_bar_label">شريط مثبت</string>
     <string name="home_nav_style_compact_icons_label">أيقونات نحيفة</string>
@@ -1810,6 +1812,7 @@
     <string name="tick_style_rings">حلقات</string>
     <string name="tick_style_diamonds">معينات</string>
     <string name="tick_style_bars">أشرطة</string>
+    <string name="bubble_style_expressive">معبّرة</string>
     <string name="bubble_style_classic">كلاسيكي</string>
     <string name="bubble_style_round">دائري</string>
     <string name="bubble_style_stack">متراص</string>
@@ -2163,4 +2166,13 @@
     <string name="call_full_screen_allow">سماح</string>
     <string name="call_full_screen_not_now">ليس الآن</string>
     <string name="call_full_screen_badge_on">مفعّل</string>
+    <plurals name="home_unread_status">
+        <item quantity="zero">%d غير مقروءة</item>
+        <item quantity="one">محادثة واحدة غير مقروءة</item>
+        <item quantity="two">محادثتان غير مقروءتين</item>
+        <item quantity="few">%d غير مقروءة</item>
+        <item quantity="many">%d غير مقروءة</item>
+        <item quantity="other">%d غير مقروءة</item>
+    </plurals>
+    <string name="home_pinned_section">المثبتة</string>
 </resources>

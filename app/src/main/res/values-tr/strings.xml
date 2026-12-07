@@ -1281,6 +1281,7 @@
     <string name="home_layout_preset_classic_label">Klasik</string>
     <string name="home_layout_preset_ios_inspired_label">iOS esintili</string>
     <string name="home_layout_preset_compact_label">Kompakt</string>
+    <string name="home_accent_style_theme_label">Tema rengi</string>
     <string name="home_accent_style_emerald_label">Wupp Nanesi</string>
     <string name="home_accent_style_ocean_label">Okyanus</string>
     <string name="home_accent_style_violet_label">İris</string>
@@ -1298,6 +1299,7 @@
     <string name="home_section_kind_search_bar_label">Arama çubuğu</string>
     <string name="home_section_kind_filter_chips_label">Filtre çipleri</string>
     <string name="home_section_kind_archived_banner_label">Arşiv satırı</string>
+    <string name="home_nav_style_liquid_glass_label">Cam kapsül</string>
     <string name="home_nav_style_floating_pill_label">Yüzen kapsül</string>
     <string name="home_nav_style_docked_bar_label">Sabit çubuk</string>
     <string name="home_nav_style_compact_icons_label">İnce simgeler</string>
@@ -1857,6 +1859,7 @@
     <string name="tick_style_rings">Halkalar</string>
     <string name="tick_style_diamonds">Elmaslar</string>
     <string name="tick_style_bars">Çubuklar</string>
+    <string name="bubble_style_expressive">Etkileyici</string>
     <string name="bubble_style_classic">Klasik</string>
     <string name="bubble_style_round">Yuvarlak</string>
     <string name="bubble_style_stack">Yığın</string>
@@ -2172,4 +2175,9 @@
     <string name="call_full_screen_allow">İzin ver</string>
     <string name="call_full_screen_not_now">Şimdi değil</string>
     <string name="call_full_screen_badge_on">Açık</string>
+    <plurals name="home_unread_status">
+        <item quantity="one">%d okunmamış</item>
+        <item quantity="other">%d okunmamış</item>
+    </plurals>
+    <string name="home_pinned_section">Sabitlenenler</string>
 </resources>

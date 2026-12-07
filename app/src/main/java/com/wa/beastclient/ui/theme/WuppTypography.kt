@@ -11,92 +11,102 @@ import androidx.compose.ui.unit.sp
 import com.wa.beastclient.R
 
 /**
- * The type scale behind [WuppTheme]: all 15 Material 3 styles plus their 15 emphasized twins.
+ * The type scale behind [WuppTheme]: all 15 Material 3 styles plus their 15 emphasized twins, set
+ * up the way Android's own type scale sets up this font.
  *
- * The Flex font is variable. Its plain styles use the square letter ends (ROND 0) and the
- * emphasized ones the rounded ends (ROND 100) with a heavier weight, as Material 3 Expressive
- * does. Each family registers every weight Compose may ask for, so bold spans pick a real
- * weight instead of a faked one. Optical size is left at the font's default (18): one setting
- * per style would mean a separate typeface per style and size, which costs more memory than
- * the small gain in letter shapes is worth.
+ * Plain styles use Material's token weights (400 and 500) with square letter ends (ROND 0); the
+ * emphasized ones are 100 heavier with rounded ends (ROND 100). Big titles use the font's display
+ * optical size (opsz 32), so large text is set tighter and finer; everything else keeps the text
+ * size the font is drawn for (18). Each family registers only the weights its styles and bold
+ * spans use, so the app holds 16 typefaces at most.
  */
 internal object WuppTypeScale {
 
-    private val FlexWeights = listOf(300, 400, 500, 600, 700, 800)
-
-    private fun flexFamily(round: Float): FontFamily = FontFamily(
-        FlexWeights.map { weight ->
+    private fun flex(weights: List<Int>, round: Float, opticalSize: Float?): FontFamily = FontFamily(
+        weights.map { weight ->
+            val settings = buildList {
+                add(FontVariation.weight(weight))
+                add(FontVariation.Setting("ROND", round))
+                if (opticalSize != null) add(FontVariation.Setting("opsz", opticalSize))
+            }
             Font(
                 resId = R.font.wupp_flex,
                 weight = FontWeight(weight),
-                variationSettings = FontVariation.Settings(
-                    FontVariation.weight(weight),
-                    FontVariation.Setting("ROND", round)
-                )
+                variationSettings = FontVariation.Settings(*settings.toTypedArray())
             )
         }
     )
 
-    /** Square ends, for the plain styles. Built once per process. */
-    val FlexFamily: FontFamily by lazy { flexFamily(round = 0f) }
+    private val TextWeights = listOf(400, 500, 600, 700)
+    private val DisplayWeights = listOf(400, 500)
 
-    /** Rounded ends, for the emphasized styles. */
-    val FlexRoundedFamily: FontFamily by lazy { flexFamily(round = 100f) }
+    /** Square ends, text optical size: body, labels and titles. Built once per process. */
+    val FlexFamily: FontFamily by lazy { flex(TextWeights, round = 0f, opticalSize = null) }
 
-    /** Plain weight → its emphasized weight (Regular → Medium, Medium → Bold, heavier +100). */
-    internal fun emphasizedWeight(weight: FontWeight?): FontWeight {
-        val w = weight?.weight ?: 400
-        return when {
-            w <= 400 -> FontWeight.Medium
-            w == 500 -> FontWeight.Bold
-            else -> FontWeight((w + 100).coerceAtMost(800))
+    /** Rounded ends, text optical size: the emphasized body, label and title styles. */
+    val FlexRoundedFamily: FontFamily by lazy { flex(TextWeights, round = 100f, opticalSize = null) }
+
+    /** Square ends, display optical size: display and headline styles. */
+    val FlexDisplayFamily: FontFamily by lazy { flex(DisplayWeights, round = 0f, opticalSize = 32f) }
+
+    /** Rounded ends, display optical size: emphasized display and headline styles. */
+    val FlexDisplayRoundedFamily: FontFamily by lazy { flex(DisplayWeights.map { it + 100 }, round = 100f, opticalSize = 32f) }
+
+    /** Plain weight → emphasized weight: 100 heavier, as the emphasized variable fonts are. */
+    internal fun emphasizedWeight(weight: FontWeight?): FontWeight =
+        FontWeight(((weight?.weight ?: 400) + 100).coerceAtMost(800))
+
+    /** The families one font choice uses: plain and emphasized, for text and for big titles. */
+    data class Families(
+        val text: FontFamily,
+        val textEmphasized: FontFamily,
+        val display: FontFamily,
+        val displayEmphasized: FontFamily
+    ) {
+        companion object {
+            /** A font without Flex's axes uses the same family everywhere. */
+            fun single(family: FontFamily) = Families(family, family, family, family)
+            val Flex: Families by lazy { Families(FlexFamily, FlexRoundedFamily, FlexDisplayFamily, FlexDisplayRoundedFamily) }
         }
     }
 
     /**
-     * Builds the full typography.
+     * Builds the full typography with the Material 3 token sizes. Body text keeps Wupp's line
+     * heights: plain text across the app inherits them, so changing them would move every screen.
      *
-     * The styles Wupp already tuned keep their sizes, so no screen moves; the rest take the
-     * Material 3 token sizes. Before this, those untuned styles fell back to Roboto whatever
-     * font the user picked.
-     *
-     * @param family the family for plain styles.
-     * @param emphasizedFamily the family for emphasized styles (the rounded Flex, or [family]).
      * @param rtl right-to-left UI: no negative tracking, which splits joined Arabic letters.
      */
-    fun build(family: FontFamily, emphasizedFamily: FontFamily, rtl: Boolean): Typography {
+    fun build(families: Families, rtl: Boolean): Typography {
         fun track(value: Float): TextUnit = if (rtl && value < 0f) 0.sp else value.sp
-        fun style(size: TextUnit, line: TextUnit, weight: FontWeight, tracking: Float, tnum: Boolean = false) =
+        fun style(size: TextUnit, line: TextUnit, weight: Int, tracking: Float = 0f, display: Boolean = false, tnum: Boolean = false) =
             TextStyle(
-                fontFamily = family,
-                fontWeight = weight,
+                fontFamily = if (display) families.display else families.text,
+                fontWeight = FontWeight(weight),
                 fontSize = size,
                 lineHeight = line,
                 letterSpacing = track(tracking),
                 fontFeatureSettings = if (tnum) "tnum" else null
             )
-        fun TextStyle.emphasized(tracking: Float = letterSpacing.value) = copy(
-            fontFamily = emphasizedFamily,
-            fontWeight = emphasizedWeight(fontWeight),
-            letterSpacing = track(tracking)
+        fun TextStyle.emphasized(display: Boolean = false) = copy(
+            fontFamily = if (display) families.displayEmphasized else families.textEmphasized,
+            fontWeight = emphasizedWeight(fontWeight)
         )
 
-        // Material 3 tokens, except the eight Wupp already tuned (marked).
-        val displayLarge = style(57.sp, 64.sp, FontWeight.Normal, -0.2f)
-        val displayMedium = style(45.sp, 52.sp, FontWeight.Normal, 0f)
-        val displaySmall = style(WuppTextSize.DisplayLarge, 38.sp, FontWeight.Bold, -0.4f) // Wupp
-        val headlineLarge = style(32.sp, 40.sp, FontWeight.Normal, 0f)
-        val headlineMedium = style(WuppTextSize.Display, 32.sp, FontWeight.Bold, -0.3f) // Wupp
-        val headlineSmall = style(24.sp, 32.sp, FontWeight.Normal, 0f)
-        val titleLarge = style(WuppTextSize.HeadlineLarge, 27.sp, FontWeight.SemiBold, -0.2f) // Wupp
-        val titleMedium = style(WuppTextSize.Title, 22.sp, FontWeight.SemiBold, 0f) // Wupp
-        val titleSmall = style(14.sp, 20.sp, FontWeight.Medium, 0.1f)
-        val bodyLarge = style(WuppTextSize.Title, 20.5.sp, FontWeight.Normal, 0f) // Wupp
-        val bodyMedium = style(WuppTextSize.Body, 19.sp, FontWeight.Normal, 0f) // Wupp
-        val bodySmall = style(12.sp, 16.sp, FontWeight.Normal, 0.4f)
-        val labelLarge = style(WuppTextSize.Body, 18.sp, FontWeight.SemiBold, 0f) // Wupp
-        val labelMedium = style(12.sp, 16.sp, FontWeight.Medium, 0.5f)
-        val labelSmall = style(WuppTextSize.Caption, 14.sp, FontWeight.Medium, 0f, tnum = true) // Wupp
+        val displayLarge = style(57.sp, 64.sp, 400, display = true)
+        val displayMedium = style(45.sp, 52.sp, 400, display = true)
+        val displaySmall = style(36.sp, 44.sp, 400, display = true)
+        val headlineLarge = style(32.sp, 40.sp, 400, display = true)
+        val headlineMedium = style(28.sp, 36.sp, 400, display = true)
+        val headlineSmall = style(24.sp, 32.sp, 400, display = true)
+        val titleLarge = style(22.sp, 28.sp, 400)
+        val titleMedium = style(16.sp, 24.sp, 500)
+        val titleSmall = style(14.sp, 20.sp, 500)
+        val bodyLarge = style(WuppTextSize.Title, 20.5.sp, 400) // Wupp line height
+        val bodyMedium = style(WuppTextSize.Body, 19.sp, 400) // Wupp line height
+        val bodySmall = style(12.sp, 16.sp, 400, tracking = 0.1f)
+        val labelLarge = style(14.sp, 20.sp, 500)
+        val labelMedium = style(12.sp, 16.sp, 500, tracking = 0.1f)
+        val labelSmall = style(11.sp, 16.sp, 500, tracking = 0.1f, tnum = true)
 
         return Typography(
             displayLarge = displayLarge,
@@ -114,15 +124,13 @@ internal object WuppTypeScale {
             labelLarge = labelLarge,
             labelMedium = labelMedium,
             labelSmall = labelSmall,
-            // Emphasized: same size and line height; heavier, and display to title-large
-            // tracking set to 0 as the Material 3 Expressive tokens do.
-            displayLargeEmphasized = displayLarge.emphasized(0f),
-            displayMediumEmphasized = displayMedium.emphasized(0f),
-            displaySmallEmphasized = displaySmall.emphasized(0f),
-            headlineLargeEmphasized = headlineLarge.emphasized(0f),
-            headlineMediumEmphasized = headlineMedium.emphasized(0f),
-            headlineSmallEmphasized = headlineSmall.emphasized(0f),
-            titleLargeEmphasized = titleLarge.emphasized(0f),
+            displayLargeEmphasized = displayLarge.emphasized(display = true),
+            displayMediumEmphasized = displayMedium.emphasized(display = true),
+            displaySmallEmphasized = displaySmall.emphasized(display = true),
+            headlineLargeEmphasized = headlineLarge.emphasized(display = true),
+            headlineMediumEmphasized = headlineMedium.emphasized(display = true),
+            headlineSmallEmphasized = headlineSmall.emphasized(display = true),
+            titleLargeEmphasized = titleLarge.emphasized(),
             titleMediumEmphasized = titleMedium.emphasized(),
             titleSmallEmphasized = titleSmall.emphasized(),
             bodyLargeEmphasized = bodyLarge.emphasized(),

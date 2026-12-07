@@ -1,5 +1,6 @@
 package com.wa.beastclient.ui.components
 
+import com.wa.beastclient.domain.appearance.resolveWithTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.core.i18n.appString
 
@@ -180,7 +181,7 @@ fun HomeAppearanceSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     WuppBrandMark(
-                        accent = cfg.accentStyle.resolve(colors.isDark),
+                        accent = cfg.accentStyle.resolveWithTheme(colors.isDark),
                         size = 28.dp
                     )
                     Column {
@@ -223,7 +224,7 @@ fun HomeAppearanceSheet(
             ) {
                 categories.forEachIndexed { idx, label ->
                     val active = selectedCategory == idx
-                    val accent = cfg.accentStyle.resolve(colors.isDark)
+                    val accent = cfg.accentStyle.resolveWithTheme(colors.isDark)
                     val bg by animateColorAsState(
                         targetValue = if (active) accent.copy(alpha = 0.20f) else colors.appSurface,
                         animationSpec = tween(if (cfg.reducedMotion) 0 else 150),
@@ -278,8 +279,8 @@ fun HomeAppearanceSheet(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(WuppRadius.Large),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cfg.accentStyle.resolve(colors.isDark),
-                    contentColor = cfg.accentStyle.resolve(colors.isDark).contrastingContentColor()
+                    containerColor = cfg.accentStyle.resolveWithTheme(colors.isDark),
+                    contentColor = cfg.accentStyle.resolveWithTheme(colors.isDark).contrastingContentColor()
                 )
             ) {
                 Text(stringResource(R.string.common_done), fontWeight = FontWeight.SemiBold)
@@ -291,7 +292,7 @@ fun HomeAppearanceSheet(
 @Composable
 private fun HomeAppearanceLivePreview(cfg: HomeAppearanceConfig) {
     val colors = LocalWaColors.current
-    val accent = cfg.accentStyle.resolve(colors.isDark)
+    val accent = cfg.accentStyle.resolveWithTheme(colors.isDark)
     val previewSurface = when (cfg.surfaceTone) {
         HomeSurfaceTone.OLED_PURE -> if (colors.isDark) Color(0xFF000000) else colors.appSurface
         HomeSurfaceTone.ELEVATED_CARDS -> if (colors.isDark) Color(0xFF14181F) else Color(0xFFF6F7FA)
@@ -513,7 +514,7 @@ private fun HomeAppearanceLivePreview(cfg: HomeAppearanceConfig) {
 
             // Mini Bottom Bar
             val barShape = when (cfg.navBarStyle) {
-                HomeNavStyle.FLOATING_PILL -> RoundedCornerShape(WuppRadius.Large)
+                HomeNavStyle.FLOATING_PILL, HomeNavStyle.LIQUID_GLASS -> RoundedCornerShape(WuppRadius.Large)
                 HomeNavStyle.DOCKED_BAR -> RoundedCornerShape(WuppRadius.Small)
                 HomeNavStyle.COMPACT_ICONS -> RoundedCornerShape(WuppRadius.Medium)
             }
@@ -702,7 +703,7 @@ private fun PreviewSampleRow(
 @Composable
 private fun LayoutPresetControls(cfg: HomeAppearanceConfig) {
     val colors = LocalWaColors.current
-    val accent = cfg.accentStyle.resolve(colors.isDark)
+    val accent = cfg.accentStyle.resolveWithTheme(colors.isDark)
     Text(
         text = stringResource(R.string.ui_home_appearance_choose_a_home_layout),
         color = colors.textPrimary,
@@ -754,11 +755,11 @@ private fun LayoutPresetControls(cfg: HomeAppearanceConfig) {
 @Composable
 private fun ColorControls(cfg: HomeAppearanceConfig) {
     val colors = LocalWaColors.current
-    val activeAccent = cfg.accentStyle.resolve(colors.isDark)
+    val activeAccent = cfg.accentStyle.resolveWithTheme(colors.isDark)
     Text(stringResource(R.string.ui_home_appearance_accent_tint), color = colors.textPrimary, fontSize = WuppTextSize.Body, fontWeight = FontWeight.SemiBold)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         HomeAccentStyle.entries.forEach { style ->
-            val swatch = style.resolve(colors.isDark)
+            val swatch = style.resolveWithTheme(colors.isDark)
             val selected = cfg.accentStyle == style
             Box(
                 modifier = Modifier
@@ -805,7 +806,7 @@ private fun ColorControls(cfg: HomeAppearanceConfig) {
 @Composable
 private fun TypographyControls(cfg: HomeAppearanceConfig) {
     val colors = LocalWaColors.current
-    val accent = cfg.accentStyle.resolve(colors.isDark)
+    val accent = cfg.accentStyle.resolveWithTheme(colors.isDark)
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -847,7 +848,7 @@ private fun TypographyControls(cfg: HomeAppearanceConfig) {
 @Composable
 private fun ChatRowControls(cfg: HomeAppearanceConfig) {
     val colors = LocalWaColors.current
-    val accent = cfg.accentStyle.resolve(colors.isDark)
+    val accent = cfg.accentStyle.resolveWithTheme(colors.isDark)
 
     Text(stringResource(R.string.ui_home_appearance_row_spacing), color = colors.textPrimary, fontSize = WuppTextSize.Body, fontWeight = FontWeight.SemiBold)
     ChoiceChipRow(
@@ -885,7 +886,7 @@ private fun ChatRowControls(cfg: HomeAppearanceConfig) {
 @Composable
 private fun SectionOrderControls(cfg: HomeAppearanceConfig) {
     val colors = LocalWaColors.current
-    val accent = cfg.accentStyle.resolve(colors.isDark)
+    val accent = cfg.accentStyle.resolveWithTheme(colors.isDark)
 
     Text(stringResource(R.string.ui_home_appearance_section_order), color = colors.textPrimary, fontSize = WuppTextSize.Body, fontWeight = FontWeight.SemiBold)
     var order by remember { mutableStateOf(cfg.sectionOrder) }
@@ -994,7 +995,7 @@ private fun SectionOrderControls(cfg: HomeAppearanceConfig) {
 @Composable
 private fun NavAndNewChatControls(cfg: HomeAppearanceConfig) {
     val colors = LocalWaColors.current
-    val accent = cfg.accentStyle.resolve(colors.isDark)
+    val accent = cfg.accentStyle.resolveWithTheme(colors.isDark)
 
     Text(stringResource(R.string.ui_home_appearance_navigation_bar), color = colors.textPrimary, fontSize = WuppTextSize.Body, fontWeight = FontWeight.SemiBold)
     ChoiceChipRow(
@@ -1023,7 +1024,7 @@ private fun NavAndNewChatControls(cfg: HomeAppearanceConfig) {
 
 @Composable
 private fun MotionControls(cfg: HomeAppearanceConfig) {
-    val accent = cfg.accentStyle.resolve(LocalWaColors.current.isDark)
+    val accent = cfg.accentStyle.resolveWithTheme(LocalWaColors.current.isDark)
     ToggleRow(
         title = appString(R.string.home_appearance_reduced_motion),
         subtitle = appString(R.string.home_appearance_minimize_tab_badge_and_row_transitions),

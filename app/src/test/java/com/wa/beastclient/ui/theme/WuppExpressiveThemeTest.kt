@@ -19,13 +19,12 @@ class WuppExpressiveThemeTest {
     }
 
     private val presets = WuppThemeMode.entries.flatMap { mode ->
-        listOf(false, true).map { pureBlack -> Triple(mode, pureBlack, colorsForTheme(mode, pureBlackOled = pureBlack)) }
+        listOf(false, true).map { pureBlack -> Triple(mode, pureBlack, wuppColorScheme(mode, pureBlackOled = pureBlack)) }
     }
 
     @Test
     fun surfaceLayersStepAwayFromTheBackgroundInOrder() {
-        for ((mode, pureBlack, wa) in presets) {
-            val s = buildWuppMaterialColorScheme(wa, mode, pureBlack, dynamicScheme = null)
+        for ((mode, pureBlack, s) in presets) {
             val ladder = listOf(
                 s.surfaceContainerLow,
                 s.surfaceContainer,
@@ -40,8 +39,7 @@ class WuppExpressiveThemeTest {
 
     @Test
     fun textOnTonalContainersAndOutlinesStayReadable() {
-        for ((mode, pureBlack, wa) in presets) {
-            val s = buildWuppMaterialColorScheme(wa, mode, pureBlack, dynamicScheme = null)
+        for ((mode, pureBlack, s) in presets) {
             val label = "$mode pureBlack=$pureBlack"
             assertTrue("$label onSecondaryContainer", contrast(s.onSecondaryContainer, s.secondaryContainer) >= 4.5)
             assertTrue("$label onTertiaryContainer", contrast(s.onTertiaryContainer, s.tertiaryContainer) >= 4.5)
@@ -52,24 +50,26 @@ class WuppExpressiveThemeTest {
 
     @Test
     fun pureBlackStartsTheLadderAtBlack() {
-        val s = buildWuppMaterialColorScheme(colorsForTheme(WuppThemeMode.GLACIER, pureBlackOled = true), WuppThemeMode.GLACIER, true, null)
+        val s = wuppColorScheme(WuppThemeMode.GLACIER, pureBlackOled = true)
         assertEquals(Color.Black, s.surface)
         assertEquals(Color.Black, s.surfaceContainerLowest)
     }
 
     @Test
     fun emphasizedStylesAreHeavierWithTheSameSize() {
-        val t = WuppTypeScale.build(FontFamily.SansSerif, FontFamily.SansSerif, rtl = false)
+        val t = WuppTypeScale.build(WuppTypeScale.Families.single(FontFamily.SansSerif), rtl = false)
         assertEquals(t.titleMedium.fontSize, t.titleMediumEmphasized.fontSize)
         assertEquals(t.bodyLarge.lineHeight, t.bodyLargeEmphasized.lineHeight)
         assertEquals(FontWeight.Medium, t.bodyLargeEmphasized.fontWeight)
-        assertEquals(FontWeight.Bold, t.labelMediumEmphasized.fontWeight)
+        assertEquals(FontWeight.SemiBold, t.labelMediumEmphasized.fontWeight)
+        assertEquals(FontWeight.Normal, t.titleLarge.fontWeight)
+        assertEquals(FontWeight.Medium, t.titleLargeEmphasized.fontWeight)
         assertTrue(t.titleMediumEmphasized.fontWeight!!.weight > t.titleMedium.fontWeight!!.weight)
     }
 
     @Test
     fun rightToLeftDropsNegativeTracking() {
-        val t = WuppTypeScale.build(FontFamily.SansSerif, FontFamily.SansSerif, rtl = true)
+        val t = WuppTypeScale.build(WuppTypeScale.Families.single(FontFamily.SansSerif), rtl = true)
         assertTrue(t.displaySmall.letterSpacing.value >= 0f)
         assertTrue(t.titleLarge.letterSpacing.value >= 0f)
     }

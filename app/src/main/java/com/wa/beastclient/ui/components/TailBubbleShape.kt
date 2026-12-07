@@ -124,6 +124,21 @@ fun styledBubbleShape(
 ): Shape {
     val r = cornerRadiusDp.coerceIn(4, 24).dp
     return when (style) {
+        // Material 3 Expressive bubbles: extra-large corners (Compose caps them at half the
+        // bubble's height) and no tail; a run of messages from one person joins with small
+        // corners on the sender's side.
+        com.wa.beastclient.ui.theme.WuppBubbleStyle.EXPRESSIVE -> {
+            val big = WuppRadius.Sheet
+            val joined = WuppRadius.XSmall
+            val senderTop = if (isFirstInCluster) big else joined
+            val senderBottom = if (isLastInCluster) big else joined
+            if (isFromMe) {
+                RoundedCornerShape(topStart = big, topEnd = senderTop, bottomEnd = senderBottom, bottomStart = big)
+            } else {
+                RoundedCornerShape(topStart = senderTop, topEnd = big, bottomEnd = big, bottomStart = senderBottom)
+            }
+        }
+
         com.wa.beastclient.ui.theme.WuppBubbleStyle.AUTO,
         com.wa.beastclient.ui.theme.WuppBubbleStyle.CLASSIC ->
             if (showTail) TailBubbleShape(isFromMe, true, cornerRadiusDp, tailOnTop) else whatsAppClusterInnerShape(cornerRadiusDp)

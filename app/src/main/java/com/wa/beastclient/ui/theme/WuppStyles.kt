@@ -27,6 +27,8 @@ enum class WuppTickStyle(val storageKey: String, @StringRes val labelRes: Int) {
 /** Outline of chat message bubbles. */
 enum class WuppBubbleStyle(val storageKey: String, @StringRes val labelRes: Int) {
     AUTO("auto", R.string.style_auto_label),
+    /** Tail-free bubbles with extra-large corners that join in a run (Material 3 Expressive). */
+    EXPRESSIVE("expressive", R.string.bubble_style_expressive),
     CLASSIC("classic", R.string.bubble_style_classic),
     ROUND("round", R.string.bubble_style_round),
     STACK("stack", R.string.bubble_style_stack),
@@ -50,13 +52,13 @@ data class WuppThemeLook(
 )
 
 fun WuppThemeMode.look(): WuppThemeLook = when (this) {
-    WuppThemeMode.LIGHT -> WuppThemeLook(WuppIconPack.OUTLINE, WuppTickStyle.CLASSIC, WuppBubbleStyle.CLASSIC)
-    WuppThemeMode.AMOLED -> WuppThemeLook(WuppIconPack.THREAD, WuppTickStyle.CLASSIC, WuppBubbleStyle.CLASSIC)
+    WuppThemeMode.LIGHT -> WuppThemeLook(WuppIconPack.OUTLINE, WuppTickStyle.CLASSIC, WuppBubbleStyle.EXPRESSIVE)
+    WuppThemeMode.AMOLED -> WuppThemeLook(WuppIconPack.THREAD, WuppTickStyle.CLASSIC, WuppBubbleStyle.EXPRESSIVE)
     WuppThemeMode.SYNTHWAVE -> WuppThemeLook(WuppIconPack.PIXEL, WuppTickStyle.BARS, WuppBubbleStyle.SQUARE)
     WuppThemeMode.SAKURA -> WuppThemeLook(WuppIconPack.DUOTONE, WuppTickStyle.DOTS, WuppBubbleStyle.LEAF)
     WuppThemeMode.NOIR_GOLD -> WuppThemeLook(WuppIconPack.SHARP, WuppTickStyle.DIAMONDS, WuppBubbleStyle.LEAF)
     WuppThemeMode.PAPER_INK -> WuppThemeLook(WuppIconPack.THREAD, WuppTickStyle.THREAD, WuppBubbleStyle.OUTLINE)
-    WuppThemeMode.GLACIER -> WuppThemeLook(WuppIconPack.OUTLINE, WuppTickStyle.RINGS, WuppBubbleStyle.ROUND)
+    WuppThemeMode.GLACIER -> WuppThemeLook(WuppIconPack.OUTLINE, WuppTickStyle.RINGS, WuppBubbleStyle.EXPRESSIVE)
     WuppThemeMode.EMBER -> WuppThemeLook(WuppIconPack.CLASSIC, WuppTickStyle.BARS, WuppBubbleStyle.STACK)
 }
 

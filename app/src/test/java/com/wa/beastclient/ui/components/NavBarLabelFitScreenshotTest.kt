@@ -104,7 +104,9 @@ class NavBarLabelFitScreenshotTest(
                         youLabel = tabLabels[6],
                         trailingActionIcon = Icons.Rounded.Add,
                         trailingActionDescription = "new",
-                        onTrailingActionClick = {}
+                        onTrailingActionClick = {},
+                        // This test measures the round glass pill; the Material bar has its own test.
+                        liquidGlass = true
                     )
                 }
             }

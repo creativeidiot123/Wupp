@@ -58,8 +58,10 @@ class ChromeSurfaceStyleTest {
         val oceanDark = colorsForTheme(WuppThemeMode.AMOLED, WuppAccentColor.OCEAN)
 
         assertNotEquals(defaultDark.brightGreen, oceanDark.brightGreen)
-        assertEquals(Color(WuppAccentColor.OCEAN.brightArgb), oceanDark.brightGreen)
-        assertEquals(Color(WuppAccentColor.OCEAN.accentArgb), oceanDark.accentGreen)
+        // The accent seeds a generated Material scheme, so the app uses that scheme's primary.
+        val oceanScheme = com.wa.beastclient.ui.theme.wuppColorScheme(WuppThemeMode.AMOLED, WuppAccentColor.OCEAN)
+        assertEquals(oceanScheme.primary, oceanDark.brightGreen)
+        assertEquals(oceanScheme.primary, oceanDark.accentGreen)
         assertEquals(WuppAccentColor.OCEAN, WuppAccentColor.fromStorageKey("ocean"))
         assertEquals(WuppAccentColor.DEFAULT, WuppAccentColor.fromStorageKey("unknown_key"))
     }

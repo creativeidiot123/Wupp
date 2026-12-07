@@ -241,11 +241,13 @@ class WatusiFeaturesUnitTest {
             mode = com.wa.beastclient.ui.theme.WuppThemeMode.AMOLED,
             dynamicScheme = fakeDynamicDark
         )
-        assertEquals(fakeDynamicDark.background, themed.appSurface)
+        // The AMOLED theme keeps a pure black background even with Material You colors.
+        assertEquals(androidx.compose.ui.graphics.Color.Black, themed.appSurface)
         assertEquals(fakeDynamicDark.surfaceContainerHigh, themed.elevatedBar)
         assertEquals(fakeDynamicDark.primary, themed.brightGreen)
-        assertEquals(fakeDynamicDark.primaryContainer, themed.pillActiveBg)
-        assertEquals(fakeDynamicDark.onPrimaryContainer, themed.pillActiveText)
+        assertEquals(fakeDynamicDark.primaryContainer, themed.outgoingBubble)
+        assertEquals(fakeDynamicDark.secondaryContainer, themed.pillActiveBg)
+        assertEquals(fakeDynamicDark.onSecondaryContainer, themed.pillActiveText)
         assertTrue(themed.accentGreen != com.wa.beastclient.ui.theme.WaAmoledColors.accentGreen)
         assertTrue(themed.outgoingBubble != com.wa.beastclient.ui.theme.WaAmoledColors.outgoingBubble)
     }

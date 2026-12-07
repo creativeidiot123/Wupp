@@ -11,6 +11,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -580,6 +584,8 @@ fun WuppGlassTopBar(
     classicMode: Boolean = LocalWuppClassicUi.current,
     showBottomDivider: Boolean = true,
     height: Dp = 54.dp,
+    /** An opaque bar in this color instead of frosted glass (Material 3 Expressive app bars). */
+    solidColor: Color? = null,
     leading: @Composable RowScope.() -> Unit = {},
     center: @Composable BoxScope.() -> Unit = {},
     trailing: @Composable RowScope.() -> Unit = {}
@@ -595,7 +601,9 @@ fun WuppGlassTopBar(
         classicMode = classicMode
     ).let { if (showBottomDivider) it else maxOf(it, if (colors.isDark) 0.84f else 0.88f) }
 
-    val glassBgModifier = if (classicMode) {
+    val glassBgModifier = if (solidColor != null) {
+        Modifier.background(solidColor)
+    } else if (classicMode) {
         Modifier.background(colors.appSurface)
     } else {
         Modifier
@@ -691,7 +699,7 @@ fun WuppGlassTopBar(
                     content = trailing
                 )
             }
-            if (showBottomDivider) {
+            if (showBottomDivider && solidColor == null) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -716,6 +724,8 @@ fun WuppGlassBottomBar(
     backdropState: WuppBackdropState? = null,
     classicMode: Boolean = LocalWuppClassicUi.current,
     fadeBottom: Boolean = true,
+    /** No bar at all: only the content floats over what is behind it. */
+    transparent: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = LocalWaColors.current
@@ -754,7 +764,7 @@ fun WuppGlassBottomBar(
         }
     }
     Box(modifier = modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.matchParentSize().then(glassBgModifier))
+        if (!transparent) Box(modifier = Modifier.matchParentSize().then(glassBgModifier))
         Box(modifier = Modifier.fillMaxWidth(), content = content)
     }
 }
@@ -879,6 +889,8 @@ fun WuppGlassNavBar(
      */
     livePagerPosition: (() -> Float?)? = null,
     pagerTabOrder: List<Int> = emptyList(),
+    /** The older see-through "liquid glass" pill instead of the Material floating bar. */
+    liquidGlass: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalWaColors.current
@@ -1045,6 +1057,30 @@ fun WuppGlassNavBar(
                 }
             }
         }
+        return
+    }
+
+    if (!liquidGlass) {
+        MaterialFloatingNavBar(
+            tabs = tabs,
+            currentTab = currentTab,
+            onSelectTab = onSelectTab,
+            showLabels = showLabels,
+            compactIcons = compactIcons,
+            tabEditingEnabled = tabEditingEnabled,
+            menuTabId = menuTabId,
+            onMenuTabChange = { menuTabId = it },
+            editBarLabel = editBarLabel,
+            isLtr = navIsLtr,
+            onMoveTab = onMoveTab,
+            onHideTab = onHideTab,
+            onEditTabs = onEditTabs,
+            trailingActionIcon = trailingActionIcon,
+            trailingActionDrawableRes = trailingActionDrawableRes,
+            trailingActionDescription = trailingActionDescription,
+            onTrailingActionClick = onTrailingActionClick,
+            modifier = modifier
+        )
         return
     }
 
@@ -1582,6 +1618,167 @@ private fun NavTabLongPressMenu(
                     onEditTabs()
                 }
             )
+        }
+    }
+}
+
+
+/**
+ * The Material 3 Expressive floating navigation bar: an opaque full pill 56 dp tall on
+ * surfaceContainerHigh with a level-3 shadow, 8 dp around its 40 dp tabs. The selected tab is a
+ * tinted pill on secondaryContainer with its icon and label; the others show their label (or
+ * their icon when labels would not fit) in onSurfaceVariant.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MaterialFloatingNavBar(
+    tabs: List<GlassNavTab>,
+    currentTab: Int,
+    onSelectTab: (Int) -> Unit,
+    showLabels: Boolean,
+    compactIcons: Boolean,
+    tabEditingEnabled: Boolean,
+    menuTabId: Int?,
+    onMenuTabChange: (Int?) -> Unit,
+    editBarLabel: String,
+    isLtr: Boolean,
+    onMoveTab: ((tabId: Int, step: Int) -> Unit)?,
+    onHideTab: ((tabId: Int) -> Unit)?,
+    onEditTabs: (() -> Unit)?,
+    trailingActionIcon: ImageVector?,
+    trailingActionDrawableRes: Int?,
+    trailingActionDescription: String,
+    onTrailingActionClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
+    // Labels on the tabs that are not selected only while they fit; with many tabs those show
+    // their icon instead and screen readers still read the label.
+    val othersShowLabel = showLabels && !compactIcons && tabs.size <= 4
+    val selectedShowsLabel = showLabels && !compactIcons
+    val tabPadding = when {
+        tabs.size >= 6 -> 10.dp
+        tabs.size == 5 -> 12.dp
+        else -> 16.dp
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .shadow(6.dp, CircleShape, clip = false)
+                .clip(CircleShape)
+                .background(scheme.surfaceContainerHigh)
+                .height(56.dp)
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEach { tab ->
+                val selected = tab.index == currentTab
+                val bg by animateColorAsState(
+                    targetValue = if (selected) scheme.secondaryContainer else Color.Transparent,
+                    animationSpec = motion.fastEffectsSpec(),
+                    label = "nav_tab_bg"
+                )
+                val fg = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant
+                val showIcon = selected || !othersShowLabel
+                val showLabel = if (selected) selectedShowsLabel else othersShowLabel
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .height(40.dp)
+                            .clip(CircleShape)
+                            .background(bg)
+                            .combinedClickable(
+                                role = androidx.compose.ui.semantics.Role.Tab,
+                                onClick = { onSelectTab(tab.index) },
+                                onLongClick = if (tabEditingEnabled) {
+                                    { onMenuTabChange(tab.index) }
+                                } else null,
+                                onLongClickLabel = if (tabEditingEnabled) editBarLabel else null
+                            )
+                            .semantics {
+                                contentDescription = tab.label
+                                this.selected = selected
+                            }
+                            .animateContentSize(motion.fastSpatialSpec())
+                            .padding(horizontal = tabPadding),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (showIcon) {
+                            if (tab.drawableRes != null) {
+                                Icon(painterResource(tab.drawableRes), contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+                            } else if (tab.imageVector != null) {
+                                Icon(tab.imageVector, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+                            }
+                        }
+                        if (showLabel) {
+                            Text(
+                                text = tab.label,
+                                style = if (selected) MaterialTheme.typography.labelLargeEmphasized else MaterialTheme.typography.labelLarge,
+                                color = fg,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        if (tab.badgeCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(min = 18.dp)
+                                    .widthIn(min = 18.dp)
+                                    .clip(CircleShape)
+                                    .background(scheme.primary)
+                                    .padding(horizontal = 5.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (tab.badgeCount > 99) "99+" else tab.badgeCount.toString(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onPrimary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    NavTabLongPressMenu(
+                        expanded = menuTabId == tab.index,
+                        tabId = tab.index,
+                        visibleIds = tabs.map { it.index },
+                        isLtr = isLtr,
+                        onDismiss = { onMenuTabChange(null) },
+                        onMoveTab = onMoveTab,
+                        onHideTab = onHideTab,
+                        onEditTabs = onEditTabs
+                    )
+                }
+            }
+        }
+        if (onTrailingActionClick != null && (trailingActionIcon != null || trailingActionDrawableRes != null)) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .shadow(6.dp, CircleShape, clip = false)
+                    .clip(CircleShape)
+                    .background(scheme.surfaceContainerHigh)
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onTrailingActionClick)
+                    .semantics { contentDescription = trailingActionDescription },
+                contentAlignment = Alignment.Center
+            ) {
+                if (trailingActionDrawableRes != null) {
+                    Icon(painterResource(trailingActionDrawableRes), contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+                } else if (trailingActionIcon != null) {
+                    Icon(trailingActionIcon, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+                }
+            }
         }
     }
 }
