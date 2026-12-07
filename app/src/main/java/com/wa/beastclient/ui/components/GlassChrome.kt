@@ -1689,12 +1689,18 @@ private fun MaterialFloatingNavBar(
         ) {
             tabs.forEach { tab ->
                 val selected = tab.index == currentTab
+                // Each tab lights up in its own tonal color (Material 3 Expressive variety).
+                val (toneBg, toneFg) = when (tab.index) {
+                    0, 6 -> scheme.primaryContainer to scheme.onPrimaryContainer
+                    1, 3, 4 -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+                    else -> scheme.secondaryContainer to scheme.onSecondaryContainer
+                }
                 val bg by animateColorAsState(
-                    targetValue = if (selected) scheme.secondaryContainer else Color.Transparent,
+                    targetValue = if (selected) toneBg else Color.Transparent,
                     animationSpec = motion.fastEffectsSpec(),
                     label = "nav_tab_bg"
                 )
-                val fg = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant
+                val fg = if (selected) toneFg else scheme.onSurfaceVariant
                 val showIcon = selected || !othersShowLabel
                 val showLabel = if (selected) selectedShowsLabel else othersShowLabel
                 Box {

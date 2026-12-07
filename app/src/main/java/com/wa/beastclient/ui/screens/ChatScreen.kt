@@ -71,6 +71,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -2178,7 +2181,7 @@ fun ChatScreen(
                                         .size(40.dp)
                                         .expressivePressScale(muteInteraction, pressedScale = 0.88f)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                        .background(MaterialTheme.colorScheme.secondaryContainer)
                                         .clickable(
                                             interactionSource = muteInteraction,
                                             indication = null,
@@ -2189,7 +2192,7 @@ fun ChatScreen(
                                     Icon(
                                         imageVector = if (chat?.isMuted == true) Icons.Rounded.NotificationsOff else Icons.Rounded.Notifications,
                                         contentDescription = if (chat?.isMuted == true) appString(R.string.chat_unmute_channel) else appString(R.string.chat_mute_channel),
-                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -2203,7 +2206,7 @@ fun ChatScreen(
                                         .size(40.dp)
                                         .expressivePressScale(voiceInteraction, pressedScale = 0.88f)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                        .background(MaterialTheme.colorScheme.tertiaryContainer)
                                         .clickable(
                                             interactionSource = voiceInteraction,
                                             indication = null,
@@ -2214,7 +2217,7 @@ fun ChatScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Call,
                                         contentDescription = appString(R.string.chat_voice_call),
-                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -2226,7 +2229,7 @@ fun ChatScreen(
                                         .size(40.dp)
                                         .expressivePressScale(moreInteraction, pressedScale = 0.88f)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                        .background(MaterialTheme.colorScheme.secondaryContainer)
                                         .clickable(
                                             interactionSource = moreInteraction,
                                             indication = null,
@@ -2237,7 +2240,7 @@ fun ChatScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.MoreVert,
                                         contentDescription = appString(R.string.full_screen_status_viewer_more),
-                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -2454,12 +2457,37 @@ fun ChatScreen(
         // sheet below it with rounded top corners. Inside the sheet its own top edge is the start.
         val chatSheetTopDp = innerPadding.calculateTopPadding()
         val topBarInsetDp = 0.dp
+        // While typing (keyboard, emoji panel or + panel open) the messages sheet ends above the
+        // message bar with rounded bottom corners too, so it reads as one card between the header
+        // and the bar, both of which sit on the page color.
+        val composerCardMode = WindowInsets.isImeVisible || showEmojiPicker || showAttachTray
+        val sheetBottomCorner by animateDpAsState(
+            targetValue = if (composerCardMode) WuppRadius.Sheet else 0.dp,
+            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+            label = "chat_sheet_bottom_corner"
+        )
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = chatSheetTopDp)
-                    .clip(RoundedCornerShape(topStart = WuppRadius.Sheet, topEnd = WuppRadius.Sheet))
+                    .then(
+                        if (composerCardMode) {
+                            Modifier
+                                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                                .padding(bottom = bottomOverlayInsetDp + 4.dp)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .clip(
+                        RoundedCornerShape(
+                            topStart = WuppRadius.Sheet,
+                            topEnd = WuppRadius.Sheet,
+                            bottomStart = sheetBottomCorner,
+                            bottomEnd = sheetBottomCorner
+                        )
+                    )
                     .then(
                         if (!stealthConfig.classicFlatLook) {
                             Modifier.wuppBackdropSource(wallpaperBackdropState)
@@ -2505,7 +2533,7 @@ fun ChatScreen(
                             // the call buttons or the text box, whatever the glass looks like.
                             .scrollEdgeFade(
                                 topEdge = { topBarInsetDp },
-                                bottomEdge = { bottomOverlayInsetDp },
+                                bottomEdge = { if (composerCardMode) 0.dp else bottomOverlayInsetDp },
                                 softEdges = !stealthConfig.classicFlatLook && !com.wa.beastclient.ui.theme.LocalWuppSmoothMode.current
                             )
                             .drawReadingShift(readingKeeper),
@@ -2515,7 +2543,7 @@ fun ChatScreen(
                             end = 8.dp,
                             // Clear of the fade, so the first message never starts half see-through.
                             top = topBarInsetDp + 18.dp,
-                            bottom = bottomOverlayInsetDp + 8.dp
+                            bottom = if (composerCardMode) 12.dp else bottomOverlayInsetDp + 8.dp
                         )
                     ) {
                     items(
@@ -4138,7 +4166,9 @@ fun ChatScreen(
                             backdropState = wallpaperBackdropState,
                             classicMode = stealthConfig.classicFlatLook,
                             // Material 3 Expressive: the composer sits on the messages' own sheet
-                            // color, so the pill reads as one tonal step up from it.
+                            // color, so the pill reads as one tonal step up from it. While typing the
+                            // sheet ends above it as a card and the bar shows the page color.
+                            transparent = composerCardMode,
                             solidColor = colors.chatCanvas
                         ) {
                             Row(
@@ -4148,7 +4178,7 @@ fun ChatScreen(
                                 verticalAlignment = Alignment.Bottom,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                // (+) inside the start of the message pill: opens the attachment tray
+                                // (+) before the message pill: opens the attachment tray
                                 // (camera and stickers live there too). While the tray or the emoji
                                 // and sticker panel is open it turns into a keyboard button.
                                 val attachButton: @Composable (Modifier, Dp, Dp) -> Unit = { modifier, boxSize, idleIconSize ->
@@ -4158,6 +4188,7 @@ fun ChatScreen(
                                             .size(boxSize)
                                             .expressivePressScale(attachInteraction, pressedScale = 0.88f)
                                             .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.secondaryContainer)
                                             .clickable(
                                                 interactionSource = attachInteraction,
                                                 indication = null
@@ -4184,12 +4215,15 @@ fun ChatScreen(
                                         Icon(
                                             imageVector = if (panelOpen) Icons.Rounded.Keyboard else Icons.Rounded.Add,
                                             contentDescription = if (panelOpen) appString(R.string.chat_show_keyboard) else appString(R.string.chat_attach),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                             modifier = Modifier.size(if (panelOpen) idleIconSize - 2.dp else idleIconSize)
                                         )
                                     }
                                 }
-                                // The message pill: (+), then the text (with any quoted reply or link
+                                // (+) in its own round tonal button before the message pill.
+                                attachButton(Modifier.padding(bottom = 4.dp), 48.dp, 24.dp)
+
+                                // The message pill: the text (with any quoted reply or link
                                 // preview above it). A full pill, 56 dp tall, on surfaceContainerHigh,
                                 // a tonal step up from the sheet.
                                 val pillShape = RoundedCornerShape(if (replyTarget != null) WuppRadius.XXLarge else WuppRadius.Sheet)
@@ -4317,16 +4351,14 @@ fun ChatScreen(
                                             }
                                         }
 
-                                        // Text entry row: (+) at the start, then the message.
+                                        // Text entry row: the message.
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .heightIn(min = 52.dp)
-                                                .padding(start = 6.dp, end = 18.dp, top = 2.dp, bottom = 2.dp),
+                                                .padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            attachButton(Modifier, 44.dp, 24.dp)
-                                            Spacer(modifier = Modifier.width(4.dp))
                                             if (ghostMentionEveryone && chat?.isGroup == true) {
                                                 Box(
                                                     modifier = Modifier
@@ -8430,12 +8462,12 @@ private fun SystemNoticePill(text: String) {
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(WuppRadius.Large))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .background(MaterialTheme.colorScheme.secondaryContainer)
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Text(
                 text = text,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
                 style = MaterialTheme.typography.labelMedium,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )

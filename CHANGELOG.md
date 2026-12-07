@@ -8,9 +8,11 @@
 - Theme colors are now generated from each theme's accent, so every screen matches.
 - The old see-through nav bar is still there as "Glass pill" in Home appearance.
 - Chats now have a plain background by default. Want the doodle back? Turn it on in Chat wallpaper.
-- Cleaner message bar: + sits inside the message box, and camera and stickers moved into the + menu.
+- Cleaner message bar: + sits next to the message box, and camera and stickers moved into the + menu. While you type, the chat turns into a rounded card above the keyboard.
 - The back button in chats is now a round button, like the call and menu buttons.
 - Chats home: a search button replaces the camera, a shorter header, filter chips above the list, rounded-square group pictures, bolder unread chats and a bigger nav bar.
+- The big Chats title folds into the top bar as you scroll, and chat pictures get their own shapes: circles for contacts, rounded squares for groups, wavy shapes for unread chats, and colorful initials or a dial pad when there's no photo.
+- More color across the app: header buttons, filter chips, the nav bar and chat buttons each use a different shade from your theme.
 - If WhatsApp is also on your phone, Wupp now helps you turn off its message and call alerts too, so you don't get everything twice.
 - The lock-screen call permission prompt no longer opens on top of other prompts.
 

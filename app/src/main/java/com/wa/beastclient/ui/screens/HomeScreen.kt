@@ -290,6 +290,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.foundation.interaction.PressInteraction
 import kotlinx.coroutines.Job
@@ -1036,7 +1041,24 @@ fun HomeScreen(
         LocalUnsavedGroupSenders provides unsavedGroupSenders,
         LocalSelfChatIdentity provides selfChatIdentity
     ) {
+    // Scrolling a list down folds the big tab title away into the button row; it comes back when
+    // the list is scrolled back to the top (Material 3's exit-until-collapsed behavior).
+    val headerScroll = androidx.compose.material3.TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        androidx.compose.material3.rememberTopAppBarState()
+    )
+    val tabTitleFor: @Composable (Int) -> String = { tab ->
+        when (tab) {
+            0 -> if (homeAppearance.layoutPreset == HomeLayoutPreset.CLASSIC) "Wupp" else stringResource(R.string.nav_chats)
+            4 -> stringResource(R.string.nav_groups)
+            1 -> stringResource(R.string.nav_updates)
+            6 -> stringResource(R.string.nav_channels)
+            2 -> stringResource(R.string.nav_communities)
+            3 -> stringResource(R.string.nav_settings)
+            else -> stringResource(R.string.nav_calls)
+        }
+    }
     Scaffold(
+        modifier = Modifier.nestedScroll(headerScroll.nestedScrollConnection),
         containerColor = effectiveAppSurface,
         topBar = {
             val motionScheme = MaterialTheme.motionScheme
@@ -1359,6 +1381,7 @@ fun HomeScreen(
                             )
                         }
                     } else {
+                    val headerCollapse = headerScroll.state.collapsedFraction
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1366,11 +1389,26 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // The small title that takes over as the big one folds away.
+                        Text(
+                            text = tabTitleFor(chromeTab),
+                            style = MaterialTheme.typography.headlineSmallEmphasized,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .graphicsLayer {
+                                    alpha = ((headerCollapse - 0.5f) * 2f).coerceIn(0f, 1f)
+                                    translationY = (1f - headerCollapse) * 12.dp.toPx()
+                                }
+                        )
                         when (chromeTab) {
                             0, 4 -> {
                                 HomeHeaderButton(
                                     onClick = { homeSearchOpen = true },
-                                    contentDescription = appString(R.string.ui_home_appearance_search)
+                                    contentDescription = appString(R.string.ui_home_appearance_search),
+                                    tone = MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
                                 ) {
                                     Icon(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.size(22.dp))
                                 }
@@ -1417,7 +1455,8 @@ fun HomeScreen(
                             Box {
                                 HomeHeaderButton(
                                     onClick = { overflowExpanded = true },
-                                    contentDescription = appString(R.string.home_menu)
+                                    contentDescription = appString(R.string.home_menu),
+                                    tone = MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
                                 ) {
                                     Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(24.dp))
                                 }
@@ -1567,6 +1606,25 @@ fun HomeScreen(
 
                     // The tab's big title. Under it on Chats, only when they apply: the Offline
                     // chip (tap to go back online) and the Ghost/Visible profile chip.
+                    // It folds away (slides up under the button row and fades) as a list scrolls.
+                    var titleBlockPx by remember { mutableIntStateOf(0) }
+                    LaunchedEffect(titleBlockPx) {
+                        headerScroll.state.heightOffsetLimit = -titleBlockPx.toFloat()
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clipToBounds()
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                                val visible = (placeable.height + headerScroll.state.heightOffset)
+                                    .roundToInt()
+                                    .coerceIn(0, placeable.height)
+                                layout(placeable.width, visible) { placeable.place(0, visible - placeable.height) }
+                            }
+                            .graphicsLayer { alpha = (1f - headerScroll.state.collapsedFraction * 1.6f).coerceIn(0f, 1f) }
+                    ) {
+                    Box(modifier = Modifier.onSizeChanged { titleBlockPx = it.height }) {
                     AnimatedContent(
                         targetState = chromeTab,
                         transitionSpec = {
@@ -1577,15 +1635,7 @@ fun HomeScreen(
                         contentAlignment = Alignment.CenterStart,
                         label = "home_tab_title"
                     ) { titleTab ->
-                        val titleText = when (titleTab) {
-                            0 -> if (homeAppearance.layoutPreset == HomeLayoutPreset.CLASSIC) "Wupp" else stringResource(R.string.nav_chats)
-                            4 -> stringResource(R.string.nav_groups)
-                            1 -> stringResource(R.string.nav_updates)
-                            6 -> stringResource(R.string.nav_channels)
-                            2 -> stringResource(R.string.nav_communities)
-                            3 -> stringResource(R.string.nav_settings)
-                            else -> stringResource(R.string.nav_calls)
-                        }
+                        val titleText = tabTitleFor(titleTab)
                         Column(modifier = Modifier.fillMaxWidth().padding(end = 8.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1697,6 +1747,8 @@ fun HomeScreen(
                                 }
                             }
                         }
+                    }
+                    }
                     }
                     }
                 }
@@ -3654,7 +3706,11 @@ internal fun ContactAvatar(
     size: Dp,
     modifier: Modifier = Modifier,
     initialChar: String? = null,
-    hideAvatar: Boolean = false
+    hideAvatar: Boolean = false,
+    /** Null: a circle for people, a rounded square for groups. */
+    shape: androidx.compose.ui.graphics.Shape? = null,
+    /** A chat with only a phone number: a dial-pad icon instead of a silhouette. */
+    unknownNumber: Boolean = false
 ) {
     val avatarLoad = if (hideAvatar) null else rememberAvatarLoad(jid = jid, avatarPath = avatarPath)
     val avatarBmp = avatarLoad?.bitmap
@@ -3666,19 +3722,25 @@ internal fun ContactAvatar(
             WaRealtimeService.requestAvatarIfNeeded(jid)
         }
     }
-    // Avatars without a picture use the theme's tonal containers, so they match every theme.
+    // Avatars without a picture pick one of the theme's color pairs per chat, from soft tonal
+    // containers to the bold accents, so the list gets the Material 3 Expressive color variety
+    // and still matches every theme.
     val scheme = MaterialTheme.colorScheme
     val palette = remember(jid, scheme) {
         val pairs = listOf(
             scheme.primaryContainer to scheme.onPrimaryContainer,
             scheme.secondaryContainer to scheme.onSecondaryContainer,
-            scheme.tertiaryContainer to scheme.onTertiaryContainer
+            scheme.tertiaryContainer to scheme.onTertiaryContainer,
+            scheme.surfaceVariant to scheme.onSurfaceVariant,
+            scheme.primary to scheme.onPrimary,
+            scheme.tertiary to scheme.onTertiary
         )
         pairs[abs(jid.substringBefore("@").hashCode()) % pairs.size]
     }
-    val showsDefaultPerson = avatarBmp == null && !isGroup && (hideAvatar || initialChar.isNullOrBlank())
+    val hasInitials = !hideAvatar && !initialChar.isNullOrBlank()
+    val showsDefaultPerson = avatarBmp == null && !isGroup && !hasInitials
     // People are circles; groups are rounded squares, so a group stands out at a glance.
-    val avatarShape = if (isGroup) RoundedCornerShape(size * 0.3f) else CircleShape
+    val avatarShape = shape ?: if (isGroup) RoundedCornerShape(size * 0.3f) else CircleShape
     Box(
         modifier = modifier
             .size(size)
@@ -3688,7 +3750,9 @@ internal fun ContactAvatar(
                     // A real picture draws its own background. Pictures with see-through parts
                     // (Meta AI's ring) no longer sit on a coloured disc.
                     avatarBmp != null -> Color.Transparent
+                    hasInitials -> palette.first
                     isGroup -> scheme.tertiaryContainer
+                    unknownNumber -> scheme.secondaryContainer
                     showsDefaultPerson -> scheme.secondaryContainer
                     else -> palette.first
                 }
@@ -3702,6 +3766,14 @@ internal fun ContactAvatar(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
+        } else if (hasInitials) {
+            Text(
+                text = initialChar.orEmpty(),
+                color = palette.second,
+                fontSize = (size.value * if (initialChar.orEmpty().length > 1) 0.34f else 0.42f).sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
         } else if (isGroup) {
             Icon(
                 painter = painterResource(R.drawable.ic_avatar_community),
@@ -3709,13 +3781,12 @@ internal fun ContactAvatar(
                 tint = scheme.onTertiaryContainer,
                 modifier = Modifier.size(size * 0.54f)
             )
-        } else if (!hideAvatar && !initialChar.isNullOrBlank()) {
-            Text(
-                text = initialChar,
-                color = palette.second,
-                fontSize = (size.value * 0.44f).sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1
+        } else if (unknownNumber && !hideAvatar) {
+            Icon(
+                imageVector = Icons.Rounded.Dialpad,
+                contentDescription = null,
+                tint = scheme.onSecondaryContainer,
+                modifier = Modifier.size(size * 0.46f)
             )
         } else {
             // No picture: a big filled silhouette whose shoulders run off the bottom of the
@@ -3860,12 +3931,22 @@ private fun ChatsTabContent(
                                         chip == HomeFilterChip.GROUPS ||
                                         chip == HomeFilterChip.LOCKED
                                     )
+                                // Each filter gets its own tonal color when selected.
+                                val chipScheme = MaterialTheme.colorScheme
+                                val (chipTone, chipBadge) = when (chip) {
+                                    HomeFilterChip.UNREAD -> (chipScheme.primaryContainer to chipScheme.onPrimaryContainer) to (chipScheme.primary to chipScheme.onPrimary)
+                                    HomeFilterChip.FAVORITES, HomeFilterChip.GROUPS -> (chipScheme.tertiaryContainer to chipScheme.onTertiaryContainer) to (chipScheme.tertiary to chipScheme.onTertiary)
+                                    HomeFilterChip.LOCKED -> (chipScheme.errorContainer to chipScheme.onErrorContainer) to (chipScheme.error to chipScheme.onError)
+                                    else -> (chipScheme.secondaryContainer to chipScheme.onSecondaryContainer) to (chipScheme.primary to chipScheme.onPrimary)
+                                }
                                 HomeFolderChip(
                                     label = baseLabel,
                                     count = if (showCount) count else 0,
                                     active = chip == selectedChip && selectedListId == null,
                                     reducedMotion = reducedMotion,
-                                    onClick = { onSelectChip(chip) }
+                                    onClick = { onSelectChip(chip) },
+                                    tone = chipTone,
+                                    badgeTone = chipBadge
                                 )
                             }
                             // Your own lists (#279). Tap to show one; tap it again or long-press to edit.
@@ -4030,12 +4111,12 @@ private fun ChatsTabContent(
                                 Box(
                                     modifier = Modifier
                                         .size(38.dp)
-                                        .clip(CircleShape)
+                                        .clip(RoundedCornerShape(12.dp))
                                         .background(
                                             if (LocalHomeWallpaperOn.current) {
-                                                colors.elevatedBar.copy(alpha = HOME_WALLPAPER_SURFACE_ALPHA)
+                                                MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = HOME_WALLPAPER_SURFACE_ALPHA)
                                             } else {
-                                                colors.elevatedBar
+                                                MaterialTheme.colorScheme.tertiaryContainer
                                             }
                                         ),
                                     contentAlignment = Alignment.Center
@@ -4043,7 +4124,7 @@ private fun ChatsTabContent(
                                     Icon(
                                         imageVector = Icons.Rounded.Archive,
                                         contentDescription = null,
-                                        tint = archAccent,
+                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -4735,9 +4816,10 @@ internal fun ChatListRow(
                     .background(if (chat.unreadCount > 0 || selected) homeAccent else Color.Transparent)
             )
         }
-        val avatarMorphShape = com.wa.beastclient.ui.components.rememberAvatarSelectionMorphShape(
+        val avatarKind = chatAvatarKind(chat)
+        val avatarMorphShape = com.wa.beastclient.ui.components.rememberChatAvatarShape(
             selected = selected,
-            isGroup = chat.isGroup
+            kind = avatarKind
         )
         if (!editorialRows) Box(
             modifier = Modifier
@@ -4752,7 +4834,11 @@ internal fun ChatListRow(
                     jid = chat.jid,
                     avatarPath = chat.avatarPath,
                     isGroup = chat.isGroup,
-                    size = avatarSize
+                    size = avatarSize,
+                    initialChar = avatarInitials(chatListTitle(chat)),
+                    // The row's own shape clips it; no circle inside.
+                    shape = androidx.compose.ui.graphics.RectangleShape,
+                    unknownNumber = avatarKind == com.wa.beastclient.ui.components.ChatAvatarKind.UNKNOWN_NUMBER
                 )
             }
             if (selected) {
@@ -9751,6 +9837,37 @@ internal fun selfChatTitle(chat: ChatEntity, self: SelfChatIdentity): String {
 internal fun selfChatTickStatus(status: String): String =
     if (com.wa.beastclient.data.db.WaDao.deliveryRank(status) >= 1) "READ" else status
 
+/** Which resting shape a chat's avatar takes in the list (see [com.wa.beastclient.ui.components.ChatAvatarKind]). */
+internal fun chatAvatarKind(chat: ChatEntity): com.wa.beastclient.ui.components.ChatAvatarKind {
+    val raw = chat.name.ifBlank { chat.jid.substringBefore("@") }
+    val looksLikeNumber = raw.isNotEmpty() && raw.all { it.isDigit() || it == '+' || it == ' ' || it == '-' }
+    return when {
+        chat.unreadCount > 0 && chat.isGroup -> com.wa.beastclient.ui.components.ChatAvatarKind.UNREAD_GROUP
+        chat.unreadCount > 0 -> com.wa.beastclient.ui.components.ChatAvatarKind.UNREAD
+        chat.isGroup -> com.wa.beastclient.ui.components.ChatAvatarKind.GROUP
+        looksLikeNumber || chat.jid.endsWith("@lid") && chat.name.isBlank() -> com.wa.beastclient.ui.components.ChatAvatarKind.UNKNOWN_NUMBER
+        chat.avatarPath.isNullOrBlank() -> com.wa.beastclient.ui.components.ChatAvatarKind.NO_PHOTO
+        else -> com.wa.beastclient.ui.components.ChatAvatarKind.CONTACT
+    }
+}
+
+/**
+ * Up to two initials for an avatar without a picture, as in the mockup: the first letter of the
+ * first two words ("Maya Rivera" → "MR", "Dad" → "D"). Null for a bare number or a name with no
+ * letters, which get an icon instead.
+ */
+internal fun avatarInitials(displayName: String): String? {
+    val words = displayName.removePrefix("~").trim()
+        .split(' ', '\t')
+        .filter { it.isNotBlank() }
+    val letters = words.mapNotNull { word ->
+        val cp = word.codePointAt(0)
+        if (Character.isLetter(cp)) String(Character.toChars(cp)) else null
+    }
+    if (letters.isEmpty()) return null
+    return letters.take(2).joinToString("").uppercase(java.util.Locale.getDefault())
+}
+
 internal fun chatListTitle(chat: ChatEntity): String {
     val raw = chat.name.ifBlank { chat.jid.substringBefore("@") }
     if (chat.isGroup || chat.jid.endsWith("@lid")) return raw
@@ -9800,11 +9917,13 @@ private fun HomeHeaderButton(
     highlighted: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
+    /** A tonal color pair of its own (Material 3 Expressive color variety); null = the default. */
+    tone: Pair<Color, Color>? = null,
     icon: @Composable () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    val container = if (highlighted) scheme.primaryContainer else scheme.surfaceContainerHighest
-    val content = if (highlighted) scheme.onPrimaryContainer else scheme.onSurface
+    val container = tone?.first ?: if (highlighted) scheme.primaryContainer else scheme.surfaceContainerHighest
+    val content = tone?.second ?: if (highlighted) scheme.onPrimaryContainer else scheme.onSurface
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val corner by androidx.compose.animation.core.animateDpAsState(
@@ -9848,15 +9967,20 @@ private fun HomeFolderChip(
     onClick: () -> Unit,
     leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     onLongClick: (() -> Unit)? = null,
-    onLongClickLabel: String? = null
+    onLongClickLabel: String? = null,
+    /** This chip's own colors when selected, and its count badge's (Material 3 Expressive variety). */
+    tone: Pair<Color, Color>? = null,
+    badgeTone: Pair<Color, Color>? = null
 ) {
     val scheme = MaterialTheme.colorScheme
+    val activeBg = tone?.first ?: scheme.secondaryContainer
+    val activeFg = tone?.second ?: scheme.onSecondaryContainer
     val bg by animateColorAsState(
-        targetValue = if (active) scheme.secondaryContainer else Color.Transparent,
+        targetValue = if (active) activeBg else Color.Transparent,
         animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "folder_chip_bg"
     )
-    val fg = if (active) scheme.onSecondaryContainer else scheme.onSurfaceVariant
+    val fg = if (active) activeFg else scheme.onSurfaceVariant
     val chipShape = RoundedCornerShape(12.dp)
     val border by animateColorAsState(
         targetValue = if (active) Color.Transparent else scheme.outlineVariant,
@@ -9897,14 +10021,14 @@ private fun HomeFolderChip(
                     .heightIn(min = 18.dp)
                     .widthIn(min = 18.dp)
                     .clip(CircleShape)
-                    .background(scheme.primary)
+                    .background(badgeTone?.first ?: scheme.primary)
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = if (count > 999) "999+" else count.toString(),
                     style = MaterialTheme.typography.labelMediumEmphasized,
-                    color = scheme.onPrimary,
+                    color = badgeTone?.second ?: scheme.onPrimary,
                     maxLines = 1
                 )
             }

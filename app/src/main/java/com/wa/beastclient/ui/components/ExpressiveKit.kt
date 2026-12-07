@@ -605,6 +605,39 @@ fun rememberExpressiveMorphShape(
     return remember(morph, clamped) { MorphPolygonShape(morph, clamped) }
 }
 
+/**
+ * What kind of chat an avatar stands for. Each kind rests in its own Material 3 Expressive shape,
+ * so the list reads at a glance: people are circles, groups rounded squares, unread chats a wavy
+ * cookie, unknown numbers a pentagon and saved contacts without a picture a soft four-sided cookie.
+ */
+enum class ChatAvatarKind { CONTACT, GROUP, UNREAD, UNREAD_GROUP, UNKNOWN_NUMBER, NO_PHOTO }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun ChatAvatarKind.restPolygon(): androidx.graphics.shapes.RoundedPolygon = when (this) {
+    ChatAvatarKind.CONTACT -> MaterialShapes.Circle
+    ChatAvatarKind.GROUP -> MaterialShapes.Square
+    ChatAvatarKind.UNREAD -> MaterialShapes.Cookie12Sided
+    ChatAvatarKind.UNREAD_GROUP -> MaterialShapes.Cookie6Sided
+    ChatAvatarKind.UNKNOWN_NUMBER -> MaterialShapes.Pentagon
+    ChatAvatarKind.NO_PHOTO -> MaterialShapes.Cookie4Sided
+}
+
+/** A chat-list avatar's shape: its kind's resting shape, morphing to a cookie while selected. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun rememberChatAvatarShape(selected: Boolean, kind: ChatAvatarKind): Shape {
+    val progress by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "chat_avatar_selection_morph"
+    )
+    return rememberExpressiveMorphShape(
+        start = kind.restPolygon(),
+        end = MaterialShapes.Cookie9Sided,
+        progress = progress
+    )
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun rememberAvatarSelectionMorphShape(
