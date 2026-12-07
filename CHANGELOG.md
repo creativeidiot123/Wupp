@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.3-pre.2] - 2026-12-07
+
+### 🛠️ Fixes
+- Messages to some groups no longer fail with "Not sent" when WhatsApp refuses one member; everyone else gets the message.
+
 ## [1.1.3-pre.1] - 2026-12-05
 
 ### ⚡ Improvements

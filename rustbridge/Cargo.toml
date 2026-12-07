@@ -22,18 +22,21 @@ rand = "0.10"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = { version = "1.50", features = ["rt-multi-thread", "sync", "time", "macros", "net"] }
-whatsapp-rust = { git = "https://github.com/hanzalaramz/whatsapp-rust.git", rev = "d1e0791fa3722f9d1664cefc4b0d51beef104aa0", default-features = false, features = [
+whatsapp-rust = { git = "https://github.com/creativeidiot123/whatsapp-rust.git", rev = "a13279e9f383b273bb6f2c66dae735b410cc032e", default-features = false, features = [
     "sqlite-storage-bundled",
     "tokio-transport",
     "tokio-native",
     "mobile-core",
     "mobile-transport-native",
     "ureq-client",
+    # TLS for the WebSocket and HTTP adapters. The engine no longer picks a crypto
+    # provider when default features are off; ring is what it used before.
+    "ring",
     "voip-mlow",
     "voip-encoded",
     "voip-relay-native",
 ] }
-whatsapp-rust-sqlite-storage = { git = "https://github.com/hanzalaramz/whatsapp-rust.git", rev = "d1e0791fa3722f9d1664cefc4b0d51beef104aa0", default-features = false, features = [
+whatsapp-rust-sqlite-storage = { git = "https://github.com/creativeidiot123/whatsapp-rust.git", rev = "a13279e9f383b273bb6f2c66dae735b410cc032e", default-features = false, features = [
     "bundled-sqlite",
     "mobile",
     "instance-clock",

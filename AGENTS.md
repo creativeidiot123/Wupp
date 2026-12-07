@@ -16,7 +16,7 @@ Whenever checking, analyzing, summarizing, or fixing any GitHub issue:
 For every bug fix, feature, or improvement in Wupp, check whether something better already exists before writing new code. Effort is never a reason to skip the search: if the better way takes more time or a bigger rewrite, say so and recommend it anyway.
 
 1. **Search before you build:** Look for a better repo, library, module, or approach for the same problem:
-   - **Upstream first:** Check `oxidezap/whatsapp-rust` (the engine Wupp's fork `hanzalaramz/whatsapp-rust` tracks) for commits, PRs, and issues that already fix or add it. Prefer bumping the pinned engine `rev` in `rustbridge/Cargo.toml` over patching around it in the bridge or the app.
+   - **Upstream first:** Check `oxidezap/whatsapp-rust` (the engine Wupp's fork `creativeidiot123/whatsapp-rust` tracks; Wupp-only engine fixes live on that fork until upstream has them) for commits, PRs, and issues that already fix or add it. Prefer bumping the pinned engine `rev` in `rustbridge/Cargo.toml` over patching around it in the bridge or the app.
    - **Platform and Jetpack:** Check whether Android or AndroidX already does it (for example Compose, Paging, Media3, WorkManager, the system photo picker, `ActivityResultContracts`).
    - **Well-kept open-source projects:** Check active libraries and reference apps that solve the same thing (other WhatsApp/Signal/Telegram-style clients, Material and Compose samples).
    - **Existing Wupp code:** Reuse what the app already has instead of adding a second version.
