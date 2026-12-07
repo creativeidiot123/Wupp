@@ -1,5 +1,6 @@
 package com.wa.beastclient.ui.components
 
+import androidx.compose.material3.ripple
 import com.wa.beastclient.core.i18n.appString
 
 import android.content.ContentValues
@@ -468,7 +469,7 @@ fun OutboundMediaPreviewDialog(
                             )
                             .clickable(
                                 interactionSource = filterInteraction,
-                                indication = null
+                                indication = ripple()
                             ) { showFilterBar = true }
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -787,7 +788,7 @@ fun OutboundMediaPreviewDialog(
                             .background(voBg)
                             .clickable(
                                 interactionSource = voInteraction,
-                                indication = null
+                                indication = ripple()
                             ) {
                                 isViewOnce = !isViewOnce
                                 if (isViewOnce && qualityMode == OutboundQualityMode.ORIGINAL) {
@@ -916,7 +917,7 @@ fun OutboundMediaPreviewDialog(
                                 .background(Color(0xFF2BC46D))
                                 .clickable(
                                     interactionSource = sendInteraction,
-                                    indication = null
+                                    indication = ripple()
                                 ) { handleSendAction() },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1027,7 +1028,7 @@ private fun PreviewGlassOrbButton(
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
-                indication = null,
+                indication = ripple(),
                 onClick = onClick
             ),
         contentAlignment = Alignment.Center

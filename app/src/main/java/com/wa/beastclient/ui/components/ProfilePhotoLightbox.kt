@@ -1,5 +1,6 @@
 package com.wa.beastclient.ui.components
 
+import androidx.compose.material3.ripple
 import com.wa.beastclient.core.i18n.appString
 
 import android.graphics.BitmapFactory
@@ -219,7 +220,7 @@ fun ProfilePhotoLightbox(
                         .border(0.6.dp, darkOrbBorder, CircleShape)
                         .clickable(
                             interactionSource = backInteraction,
-                            indication = null,
+                            indication = ripple(),
                             onClick = onDismiss
                         ),
                     contentAlignment = Alignment.Center
@@ -263,7 +264,7 @@ fun ProfilePhotoLightbox(
                             .border(0.65.dp, darkOrbBorder, CircleShape)
                             .clickable(
                                 interactionSource = saveInteraction,
-                                indication = null,
+                                indication = ripple(),
                                 onClick = onSaveAvatar
                             ),
                         contentAlignment = Alignment.Center

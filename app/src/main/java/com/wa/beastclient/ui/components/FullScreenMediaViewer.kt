@@ -1,5 +1,6 @@
 package com.wa.beastclient.ui.components
 
+import androidx.compose.material3.ripple
 import androidx.annotation.OptIn
 import com.wa.beastclient.core.i18n.appString
 
@@ -504,7 +505,7 @@ fun FullScreenMediaViewer(
                                         .border(0.65.dp, darkOrbBorder, CircleShape)
                                         .clickable(
                                             interactionSource = replyInteraction,
-                                            indication = null
+                                            indication = ripple()
                                         ) {
                                             onReply(current)
                                             onDismiss()
@@ -578,7 +579,7 @@ private fun LightboxDarkOrb(
             .border(0.65.dp, borderColor, CircleShape)
             .clickable(
                 interactionSource = interactionSource,
-                indication = null,
+                indication = ripple(),
                 onClick = onClick
             ),
         contentAlignment = Alignment.Center

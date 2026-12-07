@@ -1,5 +1,6 @@
 package com.wa.beastclient.ui.components
 
+import androidx.compose.material3.ripple
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.core.i18n.appString
 
@@ -261,7 +262,7 @@ fun VoiceNoteBubble(
                 .width(36.dp)
                 .clickable(
                     interactionSource = speedInteraction,
-                    indication = null
+                    indication = ripple()
                 ) {
                     VoiceNotePlaybackManager.cycleSpeed()
                 }
@@ -291,7 +292,7 @@ fun VoiceNoteBubble(
                 .clip(CircleShape)
                 .clickable(
                     interactionSource = playInteraction,
-                    indication = null
+                    indication = ripple()
                 ) {
                     if (mediaFileExists && !msg.localMediaPath.isNullOrBlank()) {
                         VoiceNotePlaybackManager.togglePlayPause(

@@ -1,5 +1,6 @@
 package com.wa.beastclient.ui.screens
 
+import androidx.compose.material3.ripple
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.core.i18n.appString
 
@@ -2186,7 +2187,7 @@ fun ChatScreen(
                                         .background(MaterialTheme.colorScheme.secondaryContainer)
                                         .clickable(
                                             interactionSource = muteInteraction,
-                                            indication = null,
+                                            indication = ripple(),
                                             onClick = { viewModel.toggleChannelMute(chatJid, chat?.isMuted == true) }
                                         ),
                                     contentAlignment = Alignment.Center
@@ -2211,7 +2212,7 @@ fun ChatScreen(
                                         .background(MaterialTheme.colorScheme.tertiaryContainer)
                                         .clickable(
                                             interactionSource = voiceInteraction,
-                                            indication = null,
+                                            indication = ripple(),
                                             onClick = { initiateCall(false) }
                                         ),
                                     contentAlignment = Alignment.Center
@@ -2234,7 +2235,7 @@ fun ChatScreen(
                                         .background(MaterialTheme.colorScheme.secondaryContainer)
                                         .clickable(
                                             interactionSource = moreInteraction,
-                                            indication = null,
+                                            indication = ripple(),
                                             onClick = { showOverflow = true }
                                         ),
                                     contentAlignment = Alignment.Center
@@ -3257,7 +3258,7 @@ fun ChatScreen(
                                                     .background(if (isCurrent) colors.brightGreen.copy(alpha = 0.24f) else Color.Transparent)
                                                     .clickable(
                                                         interactionSource = emojiInteraction,
-                                                        indication = null
+                                                        indication = ripple()
                                                     ) {
                                                         runWithOutboundGuard {
                                                             viewModel.sendReaction(chatJid, target, emoji)
@@ -3284,7 +3285,7 @@ fun ChatScreen(
                                                 )
                                                 .clickable(
                                                     interactionSource = moreInteraction,
-                                                    indication = null
+                                                    indication = ripple()
                                                 ) { showMoreReactionEmojis = !showMoreReactionEmojis },
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -3357,7 +3358,7 @@ fun ChatScreen(
                                                                 .clip(CircleShape)
                                                                 .clickable(
                                                                     interactionSource = cellInteraction,
-                                                                    indication = null
+                                                                    indication = ripple()
                                                                 ) {
                                                                     if (isAnyEmojiCell) {
                                                                         showReactionEmojiInput = true
@@ -3686,7 +3687,7 @@ fun ChatScreen(
                                         )
                                         .clickable(
                                             interactionSource = mentionOrbInteraction,
-                                            indication = null
+                                            indication = ripple()
                                         ) {
                                             val nextTarget = unreadMentionsForChat.firstOrNull()
                                             if (nextTarget != null) {
@@ -3733,7 +3734,7 @@ fun ChatScreen(
                                     )
                                     .clickable(
                                         interactionSource = scrollOrbInteraction,
-                                        indication = null
+                                        indication = ripple()
                                     ) { scope.launch { listState.animateScrollToItem(0) } },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -3909,7 +3910,7 @@ fun ChatScreen(
                                             )
                                             .clickable(
                                                 interactionSource = voVoiceInteraction,
-                                                indication = null
+                                                indication = ripple()
                                             ) {
                                                 voiceViewOnceEnabled = !voiceViewOnceEnabled
                                             },
@@ -3939,7 +3940,7 @@ fun ChatScreen(
                                             .background(colors.antiDeleteRed.copy(alpha = 0.14f))
                                             .clickable(
                                                 interactionSource = trashInteraction,
-                                                indication = null
+                                                indication = ripple()
                                             ) { viewModel.cancelVoiceRecording() },
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -3972,7 +3973,7 @@ fun ChatScreen(
                                             )
                                             .clickable(
                                                 interactionSource = pauseInteraction,
-                                                indication = null
+                                                indication = ripple()
                                             ) { viewModel.pauseOrResumeVoiceRecording() }
                                             .padding(horizontal = 20.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -4005,7 +4006,7 @@ fun ChatScreen(
                                             .background(colors.brightGreen)
                                             .clickable(
                                                 interactionSource = sendVoiceInteraction,
-                                                indication = null
+                                                indication = ripple()
                                             ) {
                                                 scrollToBottomPending = true
                                                 viewModel.toggleVoiceRecording(
@@ -4193,7 +4194,7 @@ fun ChatScreen(
                                             .background(MaterialTheme.colorScheme.secondaryContainer)
                                             .clickable(
                                                 interactionSource = attachInteraction,
-                                                indication = null
+                                                indication = ripple()
                                             ) {
                                                 if (showAttachTray) {
                                                     showAttachTray = false
@@ -4508,7 +4509,7 @@ fun ChatScreen(
                                                 .combinedClickable(
                                                     enabled = canSendOutbound,
                                                     interactionSource = sendInteraction,
-                                                    indication = null,
+                                                    indication = ripple(),
                                                     onClick = {
                                                         runWithOutboundGuard {
                                                             scrollToBottomPending = true
@@ -4574,7 +4575,7 @@ fun ChatScreen(
                                                     .combinedClickable(
                                                         enabled = canSendOutbound,
                                                         interactionSource = micInteraction,
-                                                        indication = null,
+                                                        indication = ripple(),
                                                         onClick = {
                                                             val hasMic = ContextCompat.checkSelfPermission(
                                                                 context,
@@ -8132,7 +8133,7 @@ private fun MessageBubbleRow(
                         if (onClickReaction != null && !isSelectionMode) {
                             Modifier.clickable(
                                 interactionSource = reactInteraction,
-                                indication = null,
+                                indication = ripple(),
                                 onClick = onClickReaction
                             )
                         } else {
@@ -8542,7 +8543,7 @@ private fun ChatHeaderBackButton(
                 .background(scheme.surfaceContainerHighest)
                 .clickable(
                     interactionSource = interaction,
-                    indication = null,
+                    indication = ripple(),
                     onClick = onClick
                 ),
             contentAlignment = Alignment.Center
@@ -8637,7 +8638,7 @@ private fun ComposerQuickPill(
             .expressivePressScale(interaction, pressedScale = 0.95f)
             .clickable(
                 interactionSource = interaction,
-                indication = null,
+                indication = ripple(),
                 onClick = onClick
             )
             .semantics(mergeDescendants = true) {},
@@ -8690,7 +8691,7 @@ private fun ComposerAttachTile(
             .expressivePressScale(interaction, pressedScale = 0.92f)
             .combinedClickable(
                 interactionSource = interaction,
-                indication = null,
+                indication = ripple(),
                 onClick = onClick,
                 onLongClick = onLongClick
             ),

@@ -1,5 +1,6 @@
 package com.wa.beastclient.ui.components
 
+import androidx.compose.material3.ripple
 import com.wa.beastclient.R
 
 import com.wa.beastclient.core.i18n.appString
@@ -298,7 +299,7 @@ fun ExpressiveSegmentedSwitchRow(
                 .clickable(
                     enabled = enabled,
                     interactionSource = interactionSource,
-                    indication = null,
+                    indication = ripple(),
                     onClick = { onCheckedChange(!checked) }
                 )
                 .padding(horizontal = 16.dp, vertical = if (subtitle.isBlank()) 10.dp else 9.dp),
@@ -408,7 +409,7 @@ fun ExpressiveSegmentedActionRow(
                 .clickable(
                     enabled = enabled,
                     interactionSource = interactionSource,
-                    indication = null,
+                    indication = ripple(),
                     onClick = onClick
                 )
                 .padding(horizontal = 16.dp, vertical = if (subtitle.isBlank()) 10.dp else 9.dp),

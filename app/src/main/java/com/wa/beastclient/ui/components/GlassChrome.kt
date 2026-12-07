@@ -1,5 +1,6 @@
 package com.wa.beastclient.ui.components
 
+import androidx.compose.material3.ripple
 import com.wa.beastclient.core.i18n.appString
 
 import androidx.compose.animation.animateColorAsState
@@ -511,7 +512,7 @@ fun WuppGlassCircleButton(
                 .clickable(
                     enabled = enabled,
                     interactionSource = interactionSource,
-                    indication = null,
+                    indication = ripple(),
                     onClick = onClick
                 ),
             contentAlignment = Alignment.Center
@@ -543,7 +544,7 @@ fun WuppGlassCircleButton(
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
-                indication = null,
+                indication = ripple(),
                 onClick = onClick
             ),
         colors = colors,
