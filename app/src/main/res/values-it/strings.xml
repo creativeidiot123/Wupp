@@ -943,7 +943,6 @@
     <string name="scheduled_messages_paused">In pausa</string>
     <string name="scheduled_messages_failed">Non riuscito</string>
     <string name="scheduled_messages_scheduled">Programmato</string>
-    <string name="doodle_background_default_doodle">Motivo predefinito</string>
     <string name="doodle_background_preset">Preimpostato</string>
     <string name="media_policy_no_hide">No (nascondi)</string>
     <string name="media_policy_yes_show">Sì (mostra)</string>
@@ -2110,10 +2109,6 @@
     <string name="username_search">Cerca</string>
     <string name="settings_sticker_size_title">Dimensione degli sticker</string>
     <string name="settings_sticker_size_value">%1$d%%</string>
-    <string name="settings_composer_swap_camera_title">Fotocamera a sinistra</string>
-    <string name="settings_composer_swap_camera_subtitle">Scambia i pulsanti fotocamera e allega (+) nella barra dei messaggi.</string>
-    <string name="settings_composer_attach_inside_title">Allega nella casella del messaggio</string>
-    <string name="settings_composer_attach_inside_subtitle">Sposta il pulsante allega (+) nella casella del messaggio, accanto al pulsante sticker.</string>
     <string name="home_open_locked_chats">Apri chat bloccate</string>
     <string name="chat_select_text">Seleziona testo</string>
     <string name="chat_select_text_hint">Tieni premuto per scegliere le parole, poi copiale o condividile.</string>

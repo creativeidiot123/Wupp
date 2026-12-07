@@ -918,7 +918,6 @@
     <string name="scheduled_messages_paused">متوقفة مؤقتًا</string>
     <string name="scheduled_messages_failed">فشلت</string>
     <string name="scheduled_messages_scheduled">مجدولة</string>
-    <string name="doodle_background_default_doodle">الرسومات الافتراضية</string>
     <string name="doodle_background_preset">نمط جاهز</string>
     <string name="media_policy_no_hide">لا (إخفاء)</string>
     <string name="media_policy_yes_show">نعم (إظهار)</string>
@@ -2096,10 +2095,6 @@
     <string name="username_search">بحث</string>
     <string name="settings_sticker_size_title">حجم الملصقات</string>
     <string name="settings_sticker_size_value">%1$d%%</string>
-    <string name="settings_composer_swap_camera_title">الكاميرا على الجانب الآخر</string>
-    <string name="settings_composer_swap_camera_subtitle">تبديل مكان زر الكاميرا وزر الإرفاق (+) في شريط الرسائل.</string>
-    <string name="settings_composer_attach_inside_title">زر الإرفاق داخل مربع الرسالة</string>
-    <string name="settings_composer_attach_inside_subtitle">نقل زر الإرفاق (+) إلى داخل مربع الرسالة بجانب زر الملصقات.</string>
     <string name="home_open_locked_chats">فتح الدردشات المقفلة</string>
     <string name="chat_select_text">تحديد النص</string>
     <string name="chat_select_text_hint">اضغط مطولًا لتحديد الكلمات، ثم انسخها أو شاركها.</string>

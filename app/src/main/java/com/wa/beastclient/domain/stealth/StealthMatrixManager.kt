@@ -178,7 +178,7 @@ enum class CallPipTapAction(
 data class ChatWallpaperOverride(
     val uri: String = "",
     val dim: Float = 0.28f,
-    val showDoodle: Boolean = true,
+    val showDoodle: Boolean = false,
     val scale: Float = 1f,
     val offsetXFraction: Float = 0f,
     val offsetYFraction: Float = 0f
@@ -227,10 +227,6 @@ data class GlobalStealthConfig(
     val stickerSizeDp: Int = STICKER_SIZE_DEFAULT_DP,
     /** Emoji look in chats: an [com.wa.beastclient.data.emoji.EmojiStyle] key (#497). */
     val emojiStyle: String = "system",
-    /** Composer: camera on the left, attach (+) on the right (#483). */
-    val composerSwapCameraAndAttach: Boolean = false,
-    /** Composer: attach (+) sits inside the message field, next to the sticker button (#483). */
-    val composerAttachInsideField: Boolean = false,
     val notifyDmEnabled: Boolean = true,
     val notifyGroupEnabled: Boolean = true,
     val notifyShowPreview: Boolean = true,
@@ -239,7 +235,8 @@ data class GlobalStealthConfig(
     val appLanguage: String = LocaleHelper.LANG_SYSTEM,
     val chatWallpaperUri: String = "",
     val chatWallpaperDim: Float = 0.28f,
-    val chatWallpaperShowDoodle: Boolean = true,
+    /** Doodle pattern over the default background or a preset. Off by default: a plain sheet. */
+    val chatWallpaperShowDoodle: Boolean = false,
     val chatWallpaperScale: Float = 1f,
     val chatWallpaperOffsetX: Float = 0f,
     val chatWallpaperOffsetY: Float = 0f,
@@ -443,8 +440,6 @@ object StealthMatrixManager {
     private const val KEY_CHAT_FONT_SCALE = "chat_font_scale"
     private const val KEY_STICKER_SIZE_DP = "sticker_size_dp"
     private const val KEY_EMOJI_STYLE = "emoji_style"
-    private const val KEY_COMPOSER_SWAP_CAMERA_ATTACH = "composer_swap_camera_attach"
-    private const val KEY_COMPOSER_ATTACH_INSIDE = "composer_attach_inside_field"
     private const val KEY_NOTIFY_DM = "notify_dm_enabled"
     private const val KEY_NOTIFY_GROUP = "notify_group_enabled"
     private const val KEY_NOTIFY_PREVIEW = "notify_show_preview"
@@ -471,6 +466,8 @@ object StealthMatrixManager {
     private const val KEY_FONT_STYLE = "font_style"
     /** Set once the old default font (Clean Sans) has been moved to Expressive Sans. */
     private const val KEY_FONT_FLEX_MIGRATED = "font_flex_migrated"
+    /** Set once the default chat background has moved from the doodle to a plain sheet. */
+    private const val KEY_PLAIN_CHAT_BG_MIGRATED = "plain_chat_bg_migrated"
     private const val KEY_CUSTOM_FONT_PATH = "custom_font_path"
     private const val KEY_BUBBLE_CORNER_RADIUS_DP = "bubble_corner_radius_dp"
     private const val KEY_BUBBLE_TAILS = "bubble_tails"
@@ -562,6 +559,7 @@ object StealthMatrixManager {
             prefs.edit().putLong(KEY_PRIMARY_HEARTBEAT_MS, now).apply()
         }
         migrateDefaultFontToFlexOnce(prefs)
+        migrateDefaultChatBackgroundToPlainOnce(prefs)
         val loaded = readConfigFromPrefs(prefs, now)
         // Language is app-wide; carry it across accounts (and migrate older installs once).
         val globalLang = LocaleHelper.storedGlobalLanguage(context)
@@ -586,6 +584,22 @@ object StealthMatrixManager {
             .putString(KEY_FONT_STYLE, fontStyleKeyAfterFlexMigration(stored))
             .putBoolean(KEY_FONT_FLEX_MIGRATED, true)
             .apply()
+    }
+
+    /**
+     * The redesign made the default chat background a plain sheet, without the doodle pattern.
+     * The doodle switch is saved for nearly everyone (the whole config is written on any settings
+     * change), so it can't tell a real pick from the default. Anyone still on the default
+     * background moves over once; the doodle can be turned back on under Chat wallpaper.
+     * A preset or photo someone picked keeps its own doodle choice.
+     */
+    private fun migrateDefaultChatBackgroundToPlainOnce(prefs: SharedPreferences) {
+        if (prefs.getBoolean(KEY_PLAIN_CHAT_BG_MIGRATED, false)) return
+        val editor = prefs.edit().putBoolean(KEY_PLAIN_CHAT_BG_MIGRATED, true)
+        if (prefs.getString(KEY_CHAT_WALLPAPER_URI, "").isNullOrBlank()) {
+            editor.putBoolean(KEY_CHAT_WALLPAPER_DOODLE, false)
+        }
+        editor.apply()
     }
 
     /** The saved font key after the one-time move: the old default becomes Expressive Sans. */
@@ -634,8 +648,6 @@ object StealthMatrixManager {
             stickerSizeDp = prefs.getInt(KEY_STICKER_SIZE_DP, STICKER_SIZE_DEFAULT_DP)
                 .coerceIn(STICKER_SIZE_MIN_DP, STICKER_SIZE_MAX_DP),
             emojiStyle = prefs.getString(KEY_EMOJI_STYLE, "system").orEmpty().ifBlank { "system" },
-            composerSwapCameraAndAttach = prefs.getBoolean(KEY_COMPOSER_SWAP_CAMERA_ATTACH, false),
-            composerAttachInsideField = prefs.getBoolean(KEY_COMPOSER_ATTACH_INSIDE, false),
             notifyDmEnabled = prefs.getBoolean(KEY_NOTIFY_DM, true),
             notifyGroupEnabled = prefs.getBoolean(KEY_NOTIFY_GROUP, true),
             notifyShowPreview = prefs.getBoolean(KEY_NOTIFY_PREVIEW, true),
@@ -644,7 +656,7 @@ object StealthMatrixManager {
             appLanguage = prefs.getString(KEY_APP_LANGUAGE, LocaleHelper.LANG_SYSTEM) ?: LocaleHelper.LANG_SYSTEM,
             chatWallpaperUri = prefs.getString(KEY_CHAT_WALLPAPER_URI, "") ?: "",
             chatWallpaperDim = prefs.getFloat(KEY_CHAT_WALLPAPER_DIM, 0.28f),
-            chatWallpaperShowDoodle = prefs.getBoolean(KEY_CHAT_WALLPAPER_DOODLE, true),
+            chatWallpaperShowDoodle = prefs.getBoolean(KEY_CHAT_WALLPAPER_DOODLE, false),
             chatWallpaperScale = prefs.getFloat(KEY_CHAT_WALLPAPER_SCALE, 1f).coerceIn(1f, 3f),
             chatWallpaperOffsetX = prefs.getFloat(KEY_CHAT_WALLPAPER_OFFSET_X, 0f).coerceIn(-1f, 1f),
             chatWallpaperOffsetY = prefs.getFloat(KEY_CHAT_WALLPAPER_OFFSET_Y, 0f).coerceIn(-1f, 1f),
@@ -758,8 +770,6 @@ object StealthMatrixManager {
                 .putFloat(KEY_CHAT_FONT_SCALE, updated.chatFontScale.coerceIn(0.85f, 1.25f))
                 .putInt(KEY_STICKER_SIZE_DP, updated.stickerSizeDp.coerceIn(STICKER_SIZE_MIN_DP, STICKER_SIZE_MAX_DP))
                 .putString(KEY_EMOJI_STYLE, updated.emojiStyle)
-                .putBoolean(KEY_COMPOSER_SWAP_CAMERA_ATTACH, updated.composerSwapCameraAndAttach)
-                .putBoolean(KEY_COMPOSER_ATTACH_INSIDE, updated.composerAttachInsideField)
                 .putBoolean(KEY_NOTIFY_DM, updated.notifyDmEnabled)
                 .putBoolean(KEY_NOTIFY_GROUP, updated.notifyGroupEnabled)
                 .putBoolean(KEY_NOTIFY_PREVIEW, updated.notifyShowPreview)

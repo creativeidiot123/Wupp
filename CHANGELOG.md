@@ -7,6 +7,9 @@
 - New Material 3 Expressive look for the chat list and chats: a big header, rounded list sheet, floating folder bar and nav bar, and tail-free bubbles in your theme's colors.
 - Theme colors are now generated from each theme's accent, so every screen matches.
 - The old see-through nav bar is still there as "Glass pill" in Home appearance.
+- Chats now have a plain background by default. Want the doodle back? Turn it on in Chat wallpaper.
+- Cleaner message bar: + sits inside the message box, and camera and stickers moved into the + menu.
+- The back button in chats is now a round button, like the call and menu buttons.
 - If WhatsApp is also on your phone, Wupp now helps you turn off its message and call alerts too, so you don't get everything twice.
 - The lock-screen call permission prompt no longer opens on top of other prompts.
 

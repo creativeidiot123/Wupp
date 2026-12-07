@@ -74,6 +74,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -1804,17 +1805,10 @@ fun ChatScreen(
                             height = 56.dp,
                             solidColor = MaterialTheme.colorScheme.surfaceContainer,
                             leading = {
-                                IconButton(
-                                    onClick = { selectedMessages = emptyMap() },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                        contentDescription = appString(R.string.chat_clear_selection),
-                                        tint = colors.textPrimary,
-                                        modifier = Modifier.size(23.dp)
-                                    )
-                                }
+                                ChatHeaderBackButton(
+                                    contentDescription = appString(R.string.chat_clear_selection),
+                                    onClick = { selectedMessages = emptyMap() }
+                                )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = appString(R.string.chat_selected, selCount),
@@ -1887,21 +1881,14 @@ fun ChatScreen(
                         height = 56.dp,
                         solidColor = MaterialTheme.colorScheme.surfaceContainer,
                         leading = {
-                            IconButton(
+                            ChatHeaderBackButton(
+                                contentDescription = appString(R.string.chat_clear_selection),
                                 onClick = {
                                     actionMenuTarget = null
                                     showMoreReactionEmojis = false
                                     showSelectionOverflow = false
-                                },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = appString(R.string.chat_clear_selection),
-                                    tint = colors.textPrimary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
+                                }
+                            )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = stringResource(R.string.ui_chat_1_selected),
@@ -1921,36 +1908,11 @@ fun ChatScreen(
                         height = 56.dp,
                         solidColor = MaterialTheme.colorScheme.surfaceContainer,
                         leading = {
-                            val backInteraction = remember { MutableInteractionSource() }
-                            Row(
-                                modifier = Modifier
-                                    .expressivePressScale(backInteraction, pressedScale = 0.90f)
-                                    .clip(RoundedCornerShape(WuppRadius.Medium))
-                                    .clickable(
-                                        interactionSource = backInteraction,
-                                        indication = null,
-                                        onClick = onBack
-                                    )
-                                    .padding(vertical = 6.dp, horizontal = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(1.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = appString(R.string.full_screen_status_viewer_back),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 6.dp).size(24.dp)
-                                )
-                                if (unreadChatsCount > 0) {
-                                    Text(
-                                        text = if (unreadChatsCount > 99) "99+" else unreadChatsCount.toString(),
-                                        color = colors.textPrimary,
-                                        fontSize = WuppTextSize.Title,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
+                            ChatHeaderBackButton(
+                                contentDescription = appString(R.string.full_screen_status_viewer_back),
+                                onClick = onBack,
+                                badgeCount = unreadChatsCount
+                            )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(
@@ -4175,10 +4137,9 @@ fun ChatScreen(
                         WuppGlassBottomBar(
                             backdropState = wallpaperBackdropState,
                             classicMode = stealthConfig.classicFlatLook,
-                            fadeBottom = !showAttachTray && !showEmojiPicker,
-                            // Material 3 Expressive: the composer floats over the messages with no
-                            // bar behind it, only while a panel is open below it.
-                            transparent = !showAttachTray && !showEmojiPicker
+                            // Material 3 Expressive: the composer sits on the messages' own sheet
+                            // color, so the pill reads as one tonal step up from it.
+                            solidColor = colors.chatCanvas
                         ) {
                             Row(
                                 modifier = Modifier
@@ -4187,11 +4148,9 @@ fun ChatScreen(
                                 verticalAlignment = Alignment.Bottom,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                // #483: the attach (+) and camera buttons can trade places, and the
-                                // attach button can move inside the message field.
-                                val swapCameraAndAttach = stealthConfig.composerSwapCameraAndAttach
-                                val attachInsideField = stealthConfig.composerAttachInsideField
-                                // (+) / keyboard toggle for the attachment tray.
+                                // (+) inside the start of the message pill: opens the attachment tray
+                                // (camera and stickers live there too). While the tray or the emoji
+                                // and sticker panel is open it turns into a keyboard button.
                                 val attachButton: @Composable (Modifier, Dp, Dp) -> Unit = { modifier, boxSize, idleIconSize ->
                                     val attachInteraction = remember { MutableInteractionSource() }
                                     Box(
@@ -4207,6 +4166,11 @@ fun ChatScreen(
                                                     showAttachTray = false
                                                     draftFocusRequester.requestFocus()
                                                     keyboardController?.show()
+                                                } else if (showEmojiPicker) {
+                                                    holdDockForIme = true
+                                                    showEmojiPicker = false
+                                                    draftFocusRequester.requestFocus()
+                                                    keyboardController?.show()
                                                 } else {
                                                     showEmojiPicker = false
                                                     holdDockForIme = false
@@ -4216,53 +4180,20 @@ fun ChatScreen(
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
+                                        val panelOpen = showAttachTray || showEmojiPicker
                                         Icon(
-                                            imageVector = if (showAttachTray) Icons.Rounded.Keyboard else Icons.Rounded.Add,
-                                            contentDescription = if (showAttachTray) appString(R.string.chat_show_keyboard) else appString(R.string.chat_attach),
+                                            imageVector = if (panelOpen) Icons.Rounded.Keyboard else Icons.Rounded.Add,
+                                            contentDescription = if (panelOpen) appString(R.string.chat_show_keyboard) else appString(R.string.chat_attach),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(if (showAttachTray) idleIconSize - 4.dp else idleIconSize)
+                                            modifier = Modifier.size(if (panelOpen) idleIconSize - 2.dp else idleIconSize)
                                         )
                                     }
                                 }
-                                // Camera: tap for a photo, hold for a video.
-                                val cameraButton: @Composable (Modifier) -> Unit = { modifier ->
-                                    val camInteraction = remember { MutableInteractionSource() }
-                                    Box(
-                                        modifier = modifier
-                                            .size(48.dp)
-                                            .expressivePressScale(camInteraction, pressedScale = 0.88f)
-                                            .clip(CircleShape)
-                                            .combinedClickable(
-                                                interactionSource = camInteraction,
-                                                indication = null,
-                                                onClick = { openCameraOrRequestPermission() },
-                                                onLongClick = { openCameraOrRequestPermission(video = true) }
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.PhotoCamera,
-                                            contentDescription = appString(R.string.chat_camera_photo_or_video),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(24.dp)
-                                        )
-                                    }
-                                }
-
-                                // Far left: (+) by default, the camera when swapped, nothing when (+) is inside the field.
-                                when {
-                                    swapCameraAndAttach -> cameraButton(Modifier.padding(bottom = 4.dp))
-                                    !attachInsideField -> attachButton(Modifier.padding(bottom = 4.dp), 48.dp, 28.dp)
-                                }
-
-                                // Middle: Smooth Borderless Pill Input (Embedded Quoted Reply + Message + Folded Sticker Icon)
-                                // A full pill, 56 dp tall, on a tonal surface a step off the messages' sheet.
+                                // The message pill: (+), then the text (with any quoted reply or link
+                                // preview above it). A full pill, 56 dp tall, on surfaceContainerHigh,
+                                // a tonal step up from the sheet.
                                 val pillShape = RoundedCornerShape(if (replyTarget != null) WuppRadius.XXLarge else WuppRadius.Sheet)
-                                val pillBg = if (colors.isDark) {
-                                    MaterialTheme.colorScheme.surfaceContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                }
+                                val pillBg = MaterialTheme.colorScheme.surfaceContainerHigh
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
@@ -4386,14 +4317,16 @@ fun ChatScreen(
                                             }
                                         }
 
-                                        // Text Entry Row: Message input LEFT + Sticker/Emoji icon INSIDE RIGHT
+                                        // Text entry row: (+) at the start, then the message.
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .heightIn(min = 52.dp)
-                                                .padding(start = 18.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+                                                .padding(start = 6.dp, end = 18.dp, top = 2.dp, bottom = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            attachButton(Modifier, 44.dp, 24.dp)
+                                            Spacer(modifier = Modifier.width(4.dp))
                                             if (ghostMentionEveryone && chat?.isGroup == true) {
                                                 Box(
                                                     modifier = Modifier
@@ -4499,45 +4432,12 @@ fun ChatScreen(
                                                     )
                                                 }
                                             }
-                                            if (attachInsideField) {
-                                                attachButton(Modifier, 34.dp, 22.dp)
-                                            }
-                                            IconButton(
-                                                enabled = canSendOutbound,
-                                                onClick = {
-                                                    if (showEmojiPicker) {
-                                                        holdDockForIme = true
-                                                        showEmojiPicker = false
-                                                        draftFocusRequester.requestFocus()
-                                                        keyboardController?.show()
-                                                    } else {
-                                                        showAttachTray = false
-                                                        holdDockForIme = false
-                                                        showEmojiPicker = true
-                                                        keyboardController?.hide()
-                                                    }
-                                                },
-                                                modifier = Modifier.size(34.dp)
-                                            ) {
-                                                if (showEmojiPicker) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Keyboard,
-                                                        contentDescription = stringResource(R.string.chat_switch_to_keyboard),
-                                                        tint = colors.brightGreen,
-                                                        modifier = Modifier.size(21.dp)
-                                                    )
-                                                } else {
-                                                    ComposerStickerIcon(
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.size(21.dp)
-                                                    )
-                                                }
-                                            }
                                         }
                                     }
                                 }
 
-                                // Far Right: Borderless Camera + Mic when empty, Green Send circle when typing
+                                // Far right: the mic, or send once there's text. A 56 dp rounded square
+                                // on primary whose corners round off while pressed.
                                 val fabMotion = MaterialTheme.motionScheme
                                 AnimatedContent(
                                     targetState = hasDraftText,
@@ -4556,17 +4456,18 @@ fun ChatScreen(
                                     if (typing) {
                                         val sendInteraction = remember { MutableInteractionSource() }
                                         val sendPressed by sendInteraction.collectIsPressedAsState()
-                                        val sendMorphShape = com.wa.beastclient.ui.components.rememberFabMorphShape(
-                                            active = sendPressed,
-                                            endPolygon = androidx.compose.material3.MaterialShapes.SoftBurst
+                                        val sendCorner by animateDpAsState(
+                                            targetValue = if (sendPressed) 28.dp else COMPOSER_ACTION_CORNER,
+                                            animationSpec = fabMotion.fastSpatialSpec(),
+                                            label = "composer_send_corner"
                                         )
                                         Box(
                                             modifier = Modifier
                                                 .size(56.dp)
-                                                .expressivePressScale(sendInteraction, pressedScale = 0.88f)
-                                                .clip(sendMorphShape)
+                                                .expressivePressScale(sendInteraction, pressedScale = 0.92f)
+                                                .clip(RoundedCornerShape(sendCorner))
                                                 .background(
-                                                    if (canSendOutbound) MaterialTheme.colorScheme.primaryContainer
+                                                    if (canSendOutbound) MaterialTheme.colorScheme.primary
                                                     else MaterialTheme.colorScheme.surfaceContainerHighest
                                                 )
                                                 .combinedClickable(
@@ -4611,28 +4512,28 @@ fun ChatScreen(
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Rounded.Send,
                                                 contentDescription = appString(R.string.chat_sticker_send),
-                                                tint = if (canSendOutbound) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                tint = if (canSendOutbound) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(24.dp)
                                             )
                                         }
                                     } else {
                                         Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            // Next to the mic: the camera by default, (+) when swapped.
-                                            when {
-                                                !swapCameraAndAttach -> cameraButton(Modifier)
-                                                !attachInsideField -> attachButton(Modifier, 48.dp, 28.dp)
-                                            }
                                             val micInteraction = remember { MutableInteractionSource() }
+                                            val micPressed by micInteraction.collectIsPressedAsState()
+                                            val micCorner by animateDpAsState(
+                                                targetValue = if (micPressed) 28.dp else COMPOSER_ACTION_CORNER,
+                                                animationSpec = fabMotion.fastSpatialSpec(),
+                                                label = "composer_mic_corner"
+                                            )
                                             Box(
                                                 modifier = Modifier
                                                     .size(56.dp)
-                                                    .expressivePressScale(micInteraction, pressedScale = 0.88f)
-                                                    .clip(CircleShape)
+                                                    .expressivePressScale(micInteraction, pressedScale = 0.92f)
+                                                    .clip(RoundedCornerShape(micCorner))
                                                     .background(
-                                                        if (canSendOutbound) MaterialTheme.colorScheme.primaryContainer
+                                                        if (canSendOutbound) MaterialTheme.colorScheme.primary
                                                         else MaterialTheme.colorScheme.surfaceContainerHighest
                                                     )
                                                     .combinedClickable(
@@ -4666,7 +4567,7 @@ fun ChatScreen(
                                                 Icon(
                                                     imageVector = Icons.Rounded.Mic,
                                                     contentDescription = appString(R.string.chat_record_voice_note),
-                                                    tint = if (canSendOutbound) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    tint = if (canSendOutbound) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.size(24.dp)
                                                 )
                                             }
@@ -8357,49 +8258,6 @@ private fun UnreadMessagesDividerPill(unreadCount: Int) {
 }
 
 @Composable
-private fun ComposerStickerIcon(
-    tint: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val pad = w * 0.12f
-        val left = pad
-        val top = pad
-        val right = w - pad
-        val bottom = h - pad
-        val r = (right - left) * 0.26f
-        val fold = (right - left) * 0.34f
-        val stroke = Stroke(
-            width = (w * 0.085f).coerceAtLeast(1.5f),
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round
-        )
-        val outline = Path().apply {
-            moveTo(left + r, top)
-            lineTo(right - r, top)
-            quadraticTo(right, top, right, top + r)
-            lineTo(right, bottom - fold)
-            lineTo(right - fold, bottom)
-            lineTo(left + r, bottom)
-            quadraticTo(left, bottom, left, bottom - r)
-            lineTo(left, top + r)
-            quadraticTo(left, top, left + r, top)
-            close()
-        }
-        drawPath(path = outline, color = tint, style = stroke)
-        val curl = Path().apply {
-            moveTo(right - fold, bottom)
-            lineTo(right - fold, bottom - fold * 0.72f)
-            quadraticTo(right - fold, bottom - fold, right - fold * 0.72f, bottom - fold)
-            lineTo(right, bottom - fold)
-        }
-        drawPath(path = curl, color = tint, style = stroke)
-    }
-}
-
-@Composable
 private fun ContextMenuActionGlyph(
     action: SelectionBarAction?,
     tint: Color,
@@ -8627,6 +8485,65 @@ private fun HdMediaBadge(modifier: Modifier = Modifier) {
 }
 
 private const val ATTACH_TILES_PER_ROW = 4
+
+/**
+ * The chat header's back button: a 40 dp round tonal button (surfaceContainerHighest), the same
+ * as the header's call and menu buttons. Other chats' unread count shows as a small badge on it.
+ */
+@Composable
+private fun ChatHeaderBackButton(
+    contentDescription: String,
+    onClick: () -> Unit,
+    badgeCount: Int = 0
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val scheme = MaterialTheme.colorScheme
+    Box {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .expressivePressScale(interaction, pressedScale = 0.88f)
+                .clip(CircleShape)
+                .background(scheme.surfaceContainerHighest)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = contentDescription,
+                tint = scheme.onSurface,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        if (badgeCount > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 6.dp, y = (-4).dp)
+                    .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primary)
+                    .border(2.dp, scheme.surfaceContainer, CircleShape)
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (badgeCount > 99) "99+" else badgeCount.toString(),
+                    color = scheme.onPrimary,
+                    style = MaterialTheme.typography.labelSmallEmphasized,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** Resting corner of the composer's mic and send buttons (a rounded square, as in M3 Expressive). */
+private val COMPOSER_ACTION_CORNER = 18.dp
 
 /** Icon colors for the attach tray. Bright enough for dark and light themes. */
 private object AttachTint {

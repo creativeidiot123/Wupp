@@ -1201,7 +1201,7 @@ fun WallpaperPickerDialog(
                             )
                         )
                     }
-                } else if (activeUri.startsWith("preset:")) {
+                } else if (activeUri.isBlank() || activeUri.startsWith("preset:")) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,

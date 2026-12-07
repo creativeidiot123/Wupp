@@ -943,7 +943,6 @@
     <string name="scheduled_messages_paused">En pause</string>
     <string name="scheduled_messages_failed">Échec</string>
     <string name="scheduled_messages_scheduled">Programmé</string>
-    <string name="doodle_background_default_doodle">Motif par défaut</string>
     <string name="doodle_background_preset">Préréglage</string>
     <string name="media_policy_no_hide">Non (masquer)</string>
     <string name="media_policy_yes_show">Oui (afficher)</string>
@@ -2110,10 +2109,6 @@
     <string name="username_search">Rechercher</string>
     <string name="settings_sticker_size_title">Taille des stickers</string>
     <string name="settings_sticker_size_value">%1$d %%</string>
-    <string name="settings_composer_swap_camera_title">Appareil photo à gauche</string>
-    <string name="settings_composer_swap_camera_subtitle">Inverse les boutons appareil photo et joindre (+) dans la barre de message.</string>
-    <string name="settings_composer_attach_inside_title">Joindre dans la zone de message</string>
-    <string name="settings_composer_attach_inside_subtitle">Place le bouton joindre (+) dans la zone de message, à côté du bouton stickers.</string>
     <string name="home_open_locked_chats">Ouvrir les discussions verrouillées</string>
     <string name="chat_select_text">Sélectionner le texte</string>
     <string name="chat_select_text_hint">Appuyez longuement pour choisir des mots, puis copiez-les ou partagez-les.</string>

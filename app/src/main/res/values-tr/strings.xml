@@ -587,7 +587,6 @@
     <string name="scheduled_messages_paused">Duraklatıldı</string>
     <string name="scheduled_messages_failed">Başarısız</string>
     <string name="scheduled_messages_scheduled">Planlandı</string>
-    <string name="doodle_background_default_doodle">Varsayılan desen</string>
     <string name="doodle_background_preset">Hazır ayar</string>
     <string name="media_policy_no_hide">Hayır (gizle)</string>
     <string name="media_policy_yes_show">Evet (göster)</string>
@@ -2105,10 +2104,6 @@
     <string name="username_search">Ara</string>
     <string name="settings_sticker_size_title">Çıkartma boyutu</string>
     <string name="settings_sticker_size_value">%%%1$d</string>
-    <string name="settings_composer_swap_camera_title">Kamera solda</string>
-    <string name="settings_composer_swap_camera_subtitle">Mesaj çubuğundaki kamera ve ekle (+) düğmelerinin yerini değiştirir.</string>
-    <string name="settings_composer_attach_inside_title">Ekle düğmesi mesaj kutusunda</string>
-    <string name="settings_composer_attach_inside_subtitle">Ekle (+) düğmesini mesaj kutusunun içine, çıkartma düğmesinin yanına taşır.</string>
     <string name="home_open_locked_chats">Kilitli sohbetleri aç</string>
     <string name="chat_select_text">Metni seç</string>
     <string name="chat_select_text_hint">Kelimeleri seçmek için basılı tutun, sonra kopyalayın veya paylaşın.</string>

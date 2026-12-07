@@ -71,13 +71,13 @@ val ChatWallpaperPresets: List<ChatWallpaperPreset> = listOf(
 )
 
 fun describeChatWallpaper(uri: String): String = when {
-    uri.isBlank() -> appString(R.string.doodle_background_default_doodle)
+    uri.isBlank() -> appString(R.string.theme_picker_default)
     uri.startsWith("file:") -> appString(R.string.doodle_background_custom_photo)
     uri.startsWith("preset:") -> {
         val id = uri.removePrefix("preset:")
         ChatWallpaperPresets.firstOrNull { it.id == id }?.label ?: appString(R.string.doodle_background_preset)
     }
-    else -> appString(R.string.doodle_background_default_doodle)
+    else -> appString(R.string.theme_picker_default)
 }
 
 fun copyCustomWallpaperImage(
@@ -154,8 +154,9 @@ fun copyCustomWallpaperImage(
 }
 
 /**
- * Renders either the built-in vector line-art wallpaper, a curated preset gradient,
- * or a user-chosen custom background photo with optional dimming overlay.
+ * Renders the chat background: by default a plain sheet in the theme's surface color (with the
+ * line-art doodle on top if turned on), a curated preset gradient, or a user-chosen photo with an
+ * optional dimming overlay.
  */
 @Composable
 fun DoodleBackground(
@@ -263,7 +264,9 @@ fun DoodleBackground(
                         }
                     }
                 }
-                else -> {
+                // The default: a plain sheet in the theme's surface color, the doodle only if
+                // turned on.
+                showDoodle -> {
                     ComposeCanvas(modifier = Modifier.fillMaxSize()) {
                         drawRect(brush = shaderBrush, alpha = tileAlpha)
                     }

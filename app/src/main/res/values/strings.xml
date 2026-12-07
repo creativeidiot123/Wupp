@@ -981,7 +981,6 @@
     <string name="scheduled_messages_failed">Failed</string>
     <string name="scheduled_messages_scheduled">Scheduled</string>
     <!-- Moved out of DoodleBackground.kt -->
-    <string name="doodle_background_default_doodle">Default doodle</string>
     <string name="doodle_background_preset">Preset</string>
     <!-- Moved out of MediaPolicyDialogs.kt -->
     <string name="media_policy_no_hide">No (Hide)</string>
@@ -2204,10 +2203,6 @@
     <string name="username_search">Search</string>
     <string name="settings_sticker_size_title">Sticker size</string>
     <string name="settings_sticker_size_value">%1$d%%</string>
-    <string name="settings_composer_swap_camera_title">Camera on the left</string>
-    <string name="settings_composer_swap_camera_subtitle">Swap the camera and attach (+) buttons in the message bar.</string>
-    <string name="settings_composer_attach_inside_title">Attach button in the message box</string>
-    <string name="settings_composer_attach_inside_subtitle">Move the attach (+) button into the message box, next to the sticker button.</string>
     <string name="home_open_locked_chats">Open locked chats</string>
     <string name="chat_select_text">Select text</string>
     <string name="chat_select_text_hint">Press and hold to pick words, then copy or share them.</string>

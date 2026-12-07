@@ -726,6 +726,8 @@ fun WuppGlassBottomBar(
     fadeBottom: Boolean = true,
     /** No bar at all: only the content floats over what is behind it. */
     transparent: Boolean = false,
+    /** A plain opaque bar in this color instead of the glass scrim (Material 3 Expressive). */
+    solidColor: Color? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = LocalWaColors.current
@@ -764,7 +766,11 @@ fun WuppGlassBottomBar(
         }
     }
     Box(modifier = modifier.fillMaxWidth()) {
-        if (!transparent) Box(modifier = Modifier.matchParentSize().then(glassBgModifier))
+        when {
+            transparent -> Unit
+            solidColor != null -> Box(modifier = Modifier.matchParentSize().background(solidColor))
+            else -> Box(modifier = Modifier.matchParentSize().then(glassBgModifier))
+        }
         Box(modifier = Modifier.fillMaxWidth(), content = content)
     }
 }

@@ -8050,33 +8050,6 @@ private fun ToolsVaultTab(
                                 viewModel.updateGlobalStealth { c -> c.copy(enterIsSend = it) }
                             }
                         )
-                        // #483: rearrange the message bar buttons.
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.AttachCamera,
-                            title = stringResource(R.string.settings_composer_swap_camera_title),
-                            checked = stealth.composerSwapCameraAndAttach,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_composer_swap_camera_title) to
-                                    context.getString(R.string.settings_composer_swap_camera_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(composerSwapCameraAndAttach = it) }
-                            }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.AttachGallery,
-                            title = stringResource(R.string.settings_composer_attach_inside_title),
-                            checked = stealth.composerAttachInsideField,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_composer_attach_inside_title) to
-                                    context.getString(R.string.settings_composer_attach_inside_subtitle)
-                            },
-                            onCheckedChange = {
-                                viewModel.updateGlobalStealth { c -> c.copy(composerAttachInsideField = it) }
-                            }
-                        )
                         ExpressiveSegmentedSwitchRow(
                             icon = WuppGlyphs.StickerCheck,
                             title = stringResource(R.string.settings_confirm_sticker_title),
