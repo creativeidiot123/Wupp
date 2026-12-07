@@ -594,31 +594,24 @@ class MorphPolygonShape(
     }
 }
 
-/** Same two shape objects, same key (the shapes come from MaterialShapes, which reuses them). */
-private class MorphKey(
-    val start: androidx.graphics.shapes.RoundedPolygon,
-    val end: androidx.graphics.shapes.RoundedPolygon
-) {
-    override fun equals(other: Any?): Boolean =
-        other is MorphKey && other.start === start && other.end === end
-
-    override fun hashCode(): Int =
-        31 * System.identityHashCode(start) + System.identityHashCode(end)
-}
-
-private val morphCache =
-    java.util.concurrent.ConcurrentHashMap<MorphKey, androidx.graphics.shapes.Morph>()
+private val morphCache = java.util.concurrent.ConcurrentHashMap<
+    Pair<androidx.graphics.shapes.RoundedPolygon, androidx.graphics.shapes.RoundedPolygon>,
+    androidx.graphics.shapes.Morph
+    >()
 
 /**
  * Building a [androidx.graphics.shapes.Morph] matches up the two outlines, which is slow. Every
  * chat row has one, so a fresh one per row made each row that scrolled into view cost more.
  * A morph only depends on its two shapes, so one is built per pair and shared.
+ *
+ * Pass shapes that live as long as the app (the MaterialShapes ones): each new shape object is a
+ * new entry here, and entries are never removed.
  */
 internal fun sharedMorph(
     start: androidx.graphics.shapes.RoundedPolygon,
     end: androidx.graphics.shapes.RoundedPolygon
 ): androidx.graphics.shapes.Morph =
-    morphCache.getOrPut(MorphKey(start, end)) { androidx.graphics.shapes.Morph(start, end) }
+    morphCache.getOrPut(start to end) { androidx.graphics.shapes.Morph(start, end) }
 
 @Composable
 fun rememberExpressiveMorphShape(
