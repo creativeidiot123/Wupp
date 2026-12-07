@@ -1805,7 +1805,7 @@ fun ChatScreen(
                             backdropState = wallpaperBackdropState,
                             classicMode = stealthConfig.classicFlatLook,
                             showBottomDivider = false,
-                            height = 56.dp,
+                            height = 64.dp,
                             solidColor = MaterialTheme.colorScheme.surfaceContainer,
                             leading = {
                                 ChatHeaderBackButton(
@@ -1881,7 +1881,8 @@ fun ChatScreen(
                         backdropState = wallpaperBackdropState,
                         classicMode = stealthConfig.classicFlatLook,
                         showBottomDivider = false,
-                        height = 56.dp,
+                        // Material 3 small app bar height (all three bar modes match).
+                        height = 64.dp,
                         solidColor = MaterialTheme.colorScheme.surfaceContainer,
                         leading = {
                             ChatHeaderBackButton(
@@ -1908,7 +1909,8 @@ fun ChatScreen(
                         backdropState = wallpaperBackdropState,
                         classicMode = stealthConfig.classicFlatLook,
                         showBottomDivider = false,
-                        height = 56.dp,
+                        // Material 3 small app bar height (all three bar modes match).
+                        height = 64.dp,
                         solidColor = MaterialTheme.colorScheme.surfaceContainer,
                         leading = {
                             ChatHeaderBackButton(
@@ -1919,7 +1921,7 @@ fun ChatScreen(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(
-                                    start = 6.dp,
+                                    start = 8.dp,
                                     end = 96.dp
                                 )
                             ) {
@@ -1949,7 +1951,7 @@ fun ChatScreen(
                                         hideAvatar = stealthConfig.hidesDpsIn(chatJid)
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Spacer(modifier = Modifier.width(12.dp))
                                 Column(
                                     modifier = Modifier
                                         .weight(1f, fill = false)
@@ -2193,7 +2195,7 @@ fun ChatScreen(
                                         imageVector = if (chat?.isMuted == true) Icons.Rounded.NotificationsOff else Icons.Rounded.Notifications,
                                         contentDescription = if (chat?.isMuted == true) appString(R.string.chat_unmute_channel) else appString(R.string.chat_mute_channel),
                                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(24.dp)
                                     )
                                 }
                             } else if (!isBotChat) {
@@ -2218,7 +2220,7 @@ fun ChatScreen(
                                         imageVector = Icons.Rounded.Call,
                                         contentDescription = appString(R.string.chat_voice_call),
                                         tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(24.dp)
                                     )
                                 }
                             }
@@ -2241,7 +2243,7 @@ fun ChatScreen(
                                         imageVector = Icons.Rounded.MoreVert,
                                         contentDescription = appString(R.string.full_screen_status_viewer_more),
                                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(24.dp)
                                     )
                                 }
                                 DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
@@ -4220,8 +4222,9 @@ fun ChatScreen(
                                         )
                                     }
                                 }
-                                // (+) in its own round tonal button before the message pill.
-                                attachButton(Modifier.padding(bottom = 4.dp), 48.dp, 24.dp)
+                                // (+) in its own round tonal button before the message pill, 56 dp like
+                                // the pill and the send button (Material 3 medium icon button).
+                                attachButton(Modifier, 56.dp, 24.dp)
 
                                 // The message pill: the text (with any quoted reply or link
                                 // preview above it). A full pill, 56 dp tall, on surfaceContainerHigh,
@@ -4356,7 +4359,7 @@ fun ChatScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .heightIn(min = 52.dp)
-                                                .padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 2.dp),
+                                                .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 2.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             if (ghostMentionEveryone && chat?.isGroup == true) {
@@ -8548,7 +8551,7 @@ private fun ChatHeaderBackButton(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                 contentDescription = contentDescription,
                 tint = scheme.onSurface,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(24.dp)
             )
         }
         if (badgeCount > 0) {

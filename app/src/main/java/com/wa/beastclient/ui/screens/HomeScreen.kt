@@ -221,6 +221,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.toShape
@@ -1639,7 +1640,7 @@ fun HomeScreen(
                         Column(modifier = Modifier.fillMaxWidth().padding(end = 8.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 if (homeAppearance.layoutPreset == HomeLayoutPreset.CLASSIC) {
                                     WuppBrandMark(accent = MaterialTheme.colorScheme.primary, size = 30.dp)
@@ -1689,9 +1690,9 @@ fun HomeScreen(
                                                     Modifier
                                                 }
                                             )
-                                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         if (badge.tone == TopBarStatusTone.OFFLINE) {
                                             Icon(
@@ -1726,7 +1727,7 @@ fun HomeScreen(
                                             .clip(RoundedCornerShape(999.dp))
                                             .background(chipTint.copy(alpha = 0.14f))
                                             .clickable { viewModel.switchGhostProfile() }
-                                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
@@ -3900,7 +3901,7 @@ private fun ChatsTabContent(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 14.dp)
+                            .padding(bottom = 4.dp)
                     ) {
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -4793,7 +4794,7 @@ internal fun ChatListRow(
             .fillMaxWidth()
             .onGloballyPositioned { coords -> onBoundsChanged(coords.boundsInRoot()) }
             .then(if (reducedMotion) Modifier else Modifier.expressivePressScale(rowInteraction, pressedScale = 0.985f))
-            .padding(horizontal = 8.dp, vertical = 1.dp)
+            .padding(horizontal = 4.dp, vertical = 1.dp)
             .clip(rowShape)
             .height(rowHeight)
             .background(rowBg)
@@ -4870,7 +4871,7 @@ internal fun ChatListRow(
             }
         }
 
-        Spacer(modifier = Modifier.width(if (editorialRows) 10.dp else 12.dp))
+        Spacer(modifier = Modifier.width(12.dp))
 
         Column(
             modifier = Modifier.weight(1f),
@@ -9989,7 +9990,9 @@ private fun HomeFolderChip(
     )
     Row(
         modifier = Modifier
-            .height(36.dp)
+            // Material 3 filter chip: 32 dp tall, with a 48 dp touch target around it.
+            .minimumInteractiveComponentSize()
+            .height(32.dp)
             .clip(chipShape)
             .background(bg)
             .border(1.dp, border, chipShape)
@@ -10000,9 +10003,9 @@ private fun HomeFolderChip(
                 onClick = onClick
             )
             .semantics { selected = active }
-            .padding(horizontal = 14.dp),
+            .padding(start = if (leadingIcon != null) 8.dp else 16.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (leadingIcon != null) {
             Icon(leadingIcon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))

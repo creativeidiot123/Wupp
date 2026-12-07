@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import com.wa.beastclient.ui.icons.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1663,16 +1664,13 @@ private fun MaterialFloatingNavBar(
     // their icon instead and screen readers still read the label.
     val othersShowLabel = false
     val selectedShowsLabel = showLabels && !compactIcons
-    val selectedTabPadding = when {
-        tabs.size >= 6 -> 10.dp
-        tabs.size == 5 -> 12.dp
-        else -> 14.dp
-    }
+    // Material 3 nav item: 16 dp either side of the selected pill; 12 dp when 5+ tabs share the bar.
+    val selectedTabPadding = if (tabs.size >= 5) 12.dp else 16.dp
     Row(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1683,7 +1681,7 @@ private fun MaterialFloatingNavBar(
                 .clip(CircleShape)
                 .background(scheme.surfaceContainerHigh)
                 .height(64.dp)
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1706,8 +1704,10 @@ private fun MaterialFloatingNavBar(
                 Box {
                     Row(
                         modifier = Modifier
-                            .height(44.dp)
-                            .widthIn(min = 44.dp)
+                            // A 40 dp pill (Material 3 nav item) inside a 48 dp touch target.
+                            .minimumInteractiveComponentSize()
+                            .height(40.dp)
+                            .widthIn(min = 40.dp)
                             .clip(CircleShape)
                             .background(bg)
                             .combinedClickable(
@@ -1723,15 +1723,15 @@ private fun MaterialFloatingNavBar(
                                 this.selected = selected
                             }
                             .animateContentSize(motion.fastSpatialSpec())
-                            .padding(horizontal = if (showLabel) selectedTabPadding else 11.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            .padding(horizontal = if (showLabel) selectedTabPadding else 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (showIcon) {
                             if (tab.drawableRes != null) {
-                                Icon(painterResource(tab.drawableRes), contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+                                Icon(painterResource(tab.drawableRes), contentDescription = null, tint = fg, modifier = Modifier.size(24.dp))
                             } else if (tab.imageVector != null) {
-                                Icon(tab.imageVector, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
+                                Icon(tab.imageVector, contentDescription = null, tint = fg, modifier = Modifier.size(24.dp))
                             }
                         }
                         if (showLabel) {
@@ -1746,11 +1746,11 @@ private fun MaterialFloatingNavBar(
                         if (tab.badgeCount > 0) {
                             Box(
                                 modifier = Modifier
-                                    .heightIn(min = 18.dp)
-                                    .widthIn(min = 18.dp)
+                                    .heightIn(min = 16.dp)
+                                    .widthIn(min = 16.dp)
                                     .clip(CircleShape)
                                     .background(scheme.primary)
-                                    .padding(horizontal = 5.dp),
+                                    .padding(horizontal = 4.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
