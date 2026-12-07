@@ -1588,6 +1588,8 @@
     <string name="wupp_theme_mode_glacier_tagline">Ardesia gelata e ciano ghiaccio</string>
     <string name="wupp_theme_mode_ember_label">Brace cremisi</string>
     <string name="wupp_theme_mode_ember_tagline">Antracite caldo e arancio brace</string>
+    <string name="wupp_font_style_flex_label">Sans espressivo</string>
+    <string name="wupp_font_style_flex_subtitle">Carattere variabile e arrotondato</string>
     <string name="wupp_font_style_robo_clean_label">Sans pulito</string>
     <string name="wupp_font_style_robo_clean_subtitle">Carattere moderno ed equilibrato</string>
     <string name="wupp_font_style_system_label">Di sistema</string>

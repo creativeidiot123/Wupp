@@ -53,4 +53,8 @@ object WuppRadius {
     val XXLarge = 24.dp
     /** Bottom sheets and dialogs. */
     val Sheet = 28.dp
+    /** Big hero containers (Material 3 Expressive "extra large increased"). */
+    val SheetIncreased = 32.dp
+    /** The largest rounded surfaces (Material 3 Expressive "extra extra large"). */
+    val Hero = 48.dp
 }

@@ -1588,6 +1588,8 @@
     <string name="wupp_theme_mode_glacier_tagline">Pizarra helada y cian hielo</string>
     <string name="wupp_theme_mode_ember_label">Brasa carmesí</string>
     <string name="wupp_theme_mode_ember_tagline">Carbón cálido y naranja brasa</string>
+    <string name="wupp_font_style_flex_label">Sans expresiva</string>
+    <string name="wupp_font_style_flex_subtitle">Tipografía variable y redondeada</string>
     <string name="wupp_font_style_robo_clean_label">Sans limpia</string>
     <string name="wupp_font_style_robo_clean_subtitle">Tipografía moderna y equilibrada</string>
     <string name="wupp_font_style_system_label">Del sistema</string>

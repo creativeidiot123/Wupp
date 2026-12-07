@@ -54,7 +54,7 @@ class WatusiFeaturesUnitTest {
     @Test
     fun fontStyleFromStorageMigratesLegacySystemFontFlag() {
         assertEquals(WuppFontStyle.SYSTEM, WuppFontStyle.fromStorageKey(null, legacyUseSystemFont = true))
-        assertEquals(WuppFontStyle.ROBO_CLEAN, WuppFontStyle.fromStorageKey(null, legacyUseSystemFont = false))
+        assertEquals(WuppFontStyle.FLEX, WuppFontStyle.fromStorageKey(null, legacyUseSystemFont = false))
         assertEquals(WuppFontStyle.SERIF_EDITORIAL, WuppFontStyle.fromStorageKey("serif", legacyUseSystemFont = true))
     }
 

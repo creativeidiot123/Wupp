@@ -1563,6 +1563,8 @@
     <string name="wupp_theme_mode_glacier_tagline">رمادي صقيعي وسماوي جليدي</string>
     <string name="wupp_theme_mode_ember_label">الجمر القرمزي</string>
     <string name="wupp_theme_mode_ember_tagline">فحمي دافئ وبرتقالي متوهج كالجمر</string>
+    <string name="wupp_font_style_flex_label">خط معبّر</string>
+    <string name="wupp_font_style_flex_subtitle">خط متغير بحواف مستديرة</string>
     <string name="wupp_font_style_robo_clean_label">خط نظيف</string>
     <string name="wupp_font_style_robo_clean_subtitle">خط عصري متوازن</string>
     <string name="wupp_font_style_system_label">خط الجهاز</string>

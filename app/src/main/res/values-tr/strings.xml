@@ -1232,6 +1232,8 @@
     <string name="wupp_theme_mode_glacier_tagline">Kırağı arduvaz ve buz camgöbeği</string>
     <string name="wupp_theme_mode_ember_label">Kızıl Kor</string>
     <string name="wupp_theme_mode_ember_tagline">Sıcak kömür ve parlayan kor turuncusu</string>
+    <string name="wupp_font_style_flex_label">Etkileyici Sans</string>
+    <string name="wupp_font_style_flex_subtitle">Yuvarlak hatlı değişken yazı tipi</string>
     <string name="wupp_font_style_robo_clean_label">Sade Sans</string>
     <string name="wupp_font_style_robo_clean_subtitle">Dengeli modern yazı tipi</string>
     <string name="wupp_font_style_system_label">Cihaz sistemi</string>

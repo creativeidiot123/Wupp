@@ -261,7 +261,7 @@ data class GlobalStealthConfig(
     val antiCallMode: AntiCallMode = AntiCallMode.OFF,
     val pureBlackOled: Boolean = false,
     val dynamicMaterialYou: Boolean = false,
-    val fontStyle: WuppFontStyle = WuppFontStyle.ROBO_CLEAN,
+    val fontStyle: WuppFontStyle = WuppFontStyle.FLEX,
     val customFontPath: String = "",
     val bubbleCornerRadiusDp: Int = 15,
     val bubbleTails: Boolean = true,

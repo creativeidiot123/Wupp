@@ -78,6 +78,8 @@ enum class WuppFontStyle(
     @androidx.annotation.StringRes val labelRes: Int,
     @androidx.annotation.StringRes val subtitleRes: Int
 ) {
+    /** Bundled variable font (a trimmed Google Sans Flex); the default for new installs. */
+    FLEX("flex", R.string.wupp_font_style_flex_label, R.string.wupp_font_style_flex_subtitle),
     ROBO_CLEAN("roboto", R.string.wupp_font_style_robo_clean_label, R.string.wupp_font_style_robo_clean_subtitle),
     SYSTEM("system", R.string.wupp_font_style_system_label, R.string.wupp_font_style_system_subtitle),
     SERIF_EDITORIAL("serif", R.string.wupp_font_style_serif_editorial_label, R.string.wupp_font_style_serif_editorial_subtitle),
@@ -91,7 +93,7 @@ enum class WuppFontStyle(
     companion object {
         fun fromStorageKey(key: String?, legacyUseSystemFont: Boolean = false): WuppFontStyle {
             entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) }?.let { return it }
-            return if (legacyUseSystemFont) SYSTEM else ROBO_CLEAN
+            return if (legacyUseSystemFont) SYSTEM else FLEX
         }
     }
 }
@@ -534,7 +536,7 @@ fun WuppTheme(
     pureBlackOled: Boolean = false,
     dynamicColors: Boolean = false,
     useSystemFont: Boolean = false,
-    fontStyle: WuppFontStyle = if (useSystemFont) WuppFontStyle.SYSTEM else WuppFontStyle.ROBO_CLEAN,
+    fontStyle: WuppFontStyle = if (useSystemFont) WuppFontStyle.SYSTEM else WuppFontStyle.FLEX,
     customFontPath: String = "",
     bubbleCornerRadiusDp: Int = 15,
     customOutgoingBubbleArgb: Long = 0L,
@@ -576,13 +578,14 @@ fun WuppTheme(
         }
     }
 
-    val effectiveFontStyle = if (useSystemFont && fontStyle == WuppFontStyle.ROBO_CLEAN) {
+    val effectiveFontStyle = if (useSystemFont && (fontStyle == WuppFontStyle.ROBO_CLEAN || fontStyle == WuppFontStyle.FLEX)) {
         WuppFontStyle.SYSTEM
     } else {
         fontStyle
     }
     val sansFamily: FontFamily = remember(assetManager, effectiveFontStyle, customFontPath) {
         when (effectiveFontStyle) {
+            WuppFontStyle.FLEX -> WuppTypeScale.FlexFamily
             WuppFontStyle.SYSTEM -> FontFamily.Default
             WuppFontStyle.SERIF_EDITORIAL -> FontFamily.Serif
             WuppFontStyle.MONO_TECH -> FontFamily.Monospace
@@ -599,75 +602,28 @@ fun WuppTheme(
             }.getOrDefault(FontFamily.SansSerif)
         }
     }
+    // Emphasized styles take Flex's rounded letter ends; other fonts have no such axis.
+    val emphasizedFamily: FontFamily =
+        if (effectiveFontStyle == WuppFontStyle.FLEX) WuppTypeScale.FlexRoundedFamily else sansFamily
 
     // Tight letter spacing splits joined letters (Arabic titles wrapped their last letter), so
     // use normal spacing when the app runs right to left.
     val rtlUi = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val typography = remember(sansFamily, rtlUi) {
-        fun tight(value: Float) = if (rtlUi) 0.sp else value.sp
-        Typography(
-            displaySmall = TextStyle(
-                fontFamily = sansFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = WuppTextSize.DisplayLarge,
-                lineHeight = 38.sp,
-                letterSpacing = tight(-0.4f)
-            ),
-            headlineMedium = TextStyle(
-                fontFamily = sansFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = WuppTextSize.Display,
-                lineHeight = 32.sp,
-                letterSpacing = tight(-0.3f)
-            ),
-            titleLarge = TextStyle(
-                fontFamily = sansFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = WuppTextSize.HeadlineLarge,
-                lineHeight = 27.sp,
-                letterSpacing = tight(-0.2f)
-            ),
-            titleMedium = TextStyle(
-                fontFamily = sansFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = WuppTextSize.Title,
-                lineHeight = 22.sp
-            ),
-            labelLarge = TextStyle(
-                fontFamily = sansFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = WuppTextSize.Body,
-                lineHeight = 18.sp
-            ),
-            bodyLarge = TextStyle(
-                fontFamily = sansFamily,
-                fontWeight = FontWeight.Normal,
-                fontSize = WuppTextSize.Title,
-                lineHeight = 20.5.sp
-            ),
-            bodyMedium = TextStyle(
-                fontFamily = sansFamily,
-                fontWeight = FontWeight.Normal,
-                fontSize = WuppTextSize.Body,
-                lineHeight = 19.sp
-            ),
-            labelSmall = TextStyle(
-                fontFamily = sansFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = WuppTextSize.Caption,
-                lineHeight = 14.sp,
-                fontFeatureSettings = "tnum"
-            )
-        )
+    val typography = remember(sansFamily, emphasizedFamily, rtlUi) {
+        WuppTypeScale.build(family = sansFamily, emphasizedFamily = emphasizedFamily, rtl = rtlUi)
     }
 
+    // The Material 3 Expressive corner scale (4 / 8 / 12 / 16 / 20 / 28 / 32 / 48 dp).
     val expressiveShapes = remember {
         Shapes(
-            extraSmall = RoundedCornerShape(WuppRadius.Small),
-            small = RoundedCornerShape(WuppRadius.Medium),
-            medium = RoundedCornerShape(WuppRadius.Large),
-            large = RoundedCornerShape(WuppRadius.XXLarge),
-            extraLarge = RoundedCornerShape(WuppRadius.Sheet)
+            extraSmall = RoundedCornerShape(WuppRadius.XSmall),
+            small = RoundedCornerShape(WuppRadius.Small),
+            medium = RoundedCornerShape(WuppRadius.Medium),
+            large = RoundedCornerShape(WuppRadius.Large),
+            largeIncreased = RoundedCornerShape(WuppRadius.XLarge),
+            extraLarge = RoundedCornerShape(WuppRadius.Sheet),
+            extraLargeIncreased = RoundedCornerShape(WuppRadius.SheetIncreased),
+            extraExtraLarge = RoundedCornerShape(WuppRadius.Hero)
         )
     }
 
@@ -708,8 +664,9 @@ fun WuppTheme(
     ) {
         MaterialExpressiveTheme(
             colorScheme = m3Scheme,
-            // Calm motion: no overshoot or bounce, settles fast (closer to a stock Android chat app).
-            motionScheme = MotionScheme.standard(),
+            // Expressive springs: moves and shape changes settle with a light bounce; fades and
+            // color changes never overshoot. The system's animation scale still applies.
+            motionScheme = MotionScheme.expressive(),
             shapes = expressiveShapes,
             typography = typography,
             content = content
@@ -730,6 +687,69 @@ internal fun resolvePaletteStyleForTheme(themeMode: WuppThemeMode): com.material
     }
 }
 
+/**
+ * The surface layers Material components sit on, lowest to highest. Material 3 steps them by
+ * tone, so each layer reads a little further from the background than the one below.
+ */
+internal data class WuppSurfaceLadder(
+    val lowest: Color,
+    val low: Color,
+    val container: Color,
+    val high: Color,
+    val highest: Color,
+    val dim: Color,
+    val bright: Color
+)
+
+/**
+ * Builds the ladder from a theme preset: the background blended toward its text color in even
+ * steps, with a faint touch of the accent so the layers belong to the theme. Dark themes step
+ * lighter, light themes step darker.
+ */
+internal fun surfaceLadderFor(waColors: WaColors, pureBlack: Boolean): WuppSurfaceLadder {
+    val base = waColors.appSurface
+    fun layer(ratio: Float) = blendRgb(blendRgb(base, waColors.textPrimary, ratio), waColors.accentGreen, 0.02f)
+    return if (waColors.isDark) {
+        WuppSurfaceLadder(
+            lowest = if (pureBlack) Color.Black else blendRgb(base, Color.Black, 0.4f),
+            low = layer(0.04f),
+            container = layer(0.07f),
+            high = layer(0.11f),
+            highest = layer(0.15f),
+            dim = base,
+            bright = layer(0.19f)
+        )
+    } else {
+        WuppSurfaceLadder(
+            lowest = Color.White,
+            low = layer(0.03f),
+            container = layer(0.05f),
+            high = layer(0.075f),
+            highest = layer(0.10f),
+            dim = layer(0.13f),
+            bright = base
+        )
+    }
+}
+
+private fun contrastRatio(a: Color, b: Color): Float {
+    val hi = maxOf(a.luminance(), b.luminance())
+    val lo = minOf(a.luminance(), b.luminance())
+    return (hi + 0.05f) / (lo + 0.05f)
+}
+
+/**
+ * Outline: the secondary text color, softened toward the background as far as it can go while
+ * still keeping the 3:1 contrast Material asks of a control's edge.
+ */
+internal fun outlineFor(textSecondary: Color, background: Color): Color {
+    for (soften in floatArrayOf(0.25f, 0.15f, 0.08f)) {
+        val candidate = blendRgb(textSecondary, background, soften)
+        if (contrastRatio(candidate, background) >= 3f) return candidate
+    }
+    return textSecondary
+}
+
 internal fun buildWuppMaterialColorScheme(
     waColors: WaColors,
     themeMode: WuppThemeMode,
@@ -742,6 +762,23 @@ internal fun buildWuppMaterialColorScheme(
         isAmoled = waColors.isDark && (pureBlackOled || themeMode == WuppThemeMode.AMOLED),
         style = resolvePaletteStyleForTheme(themeMode)
     )
+    // Material You already ships a correct ladder; Pure Black needs one that starts at black.
+    val ladder = if (dynamicScheme != null && !pureBlackOled) {
+        WuppSurfaceLadder(
+            lowest = dynamicScheme.surfaceContainerLowest,
+            low = dynamicScheme.surfaceContainerLow,
+            container = dynamicScheme.surfaceContainer,
+            high = dynamicScheme.surfaceContainerHigh,
+            highest = dynamicScheme.surfaceContainerHighest,
+            dim = dynamicScheme.surfaceDim,
+            bright = dynamicScheme.surfaceBright
+        )
+    } else {
+        surfaceLadderFor(waColors, pureBlack = pureBlackOled)
+    }
+    val tonalBlend = if (waColors.isDark) 0.24f else 0.16f
+    val secondaryContainer = blendRgb(ladder.high, waColors.accentGreen, tonalBlend)
+    val tertiaryContainer = blendRgb(ladder.high, waColors.blueTick, tonalBlend)
     return base.copy(
         primary = waColors.accentGreen,
         onPrimary = waColors.accentGreen.contrastingContentColor(),
@@ -749,26 +786,34 @@ internal fun buildWuppMaterialColorScheme(
         onPrimaryContainer = waColors.pillActiveText,
         secondary = waColors.brightGreen,
         onSecondary = waColors.brightGreen.contrastingContentColor(),
-        secondaryContainer = waColors.elevatedBar,
+        // Selected nav items, tonal buttons and selected chips: tinted, not plain grey.
+        secondaryContainer = secondaryContainer,
         onSecondaryContainer = waColors.textPrimary,
         tertiary = waColors.blueTick,
+        onTertiary = waColors.blueTick.contrastingContentColor(),
+        tertiaryContainer = tertiaryContainer,
+        onTertiaryContainer = waColors.textPrimary,
         background = waColors.appSurface,
-        surface = waColors.appSurface,
-        surfaceVariant = waColors.elevatedBar,
-        surfaceContainerLow = waColors.appSurface,
-        surfaceContainer = if (dynamicScheme != null) waColors.pillInactiveBg else waColors.elevatedBar,
-        surfaceContainerHigh = when {
-            dynamicScheme != null -> waColors.elevatedBar
-            waColors.isDark -> waColors.incomingBubble
-            else -> Color(0xFFE7ECEF)
-        },
-        surfaceContainerHighest = waColors.pillInactiveBg,
-        outline = waColors.divider,
-        outlineVariant = waColors.divider.copy(alpha = if (waColors.isDark && dynamicScheme == null) 0.65f else 0.7f),
         onBackground = waColors.textPrimary,
+        surface = waColors.appSurface,
         onSurface = waColors.textPrimary,
+        surfaceVariant = ladder.highest,
         onSurfaceVariant = waColors.textSecondary,
-        error = waColors.antiDeleteRed
+        surfaceTint = waColors.accentGreen,
+        surfaceContainerLowest = ladder.lowest,
+        surfaceContainerLow = ladder.low,
+        surfaceContainer = ladder.container,
+        surfaceContainerHigh = ladder.high,
+        surfaceContainerHighest = ladder.highest,
+        surfaceDim = ladder.dim,
+        surfaceBright = ladder.bright,
+        // Outline marks the edge of a control (text fields, outlined buttons), so it must stand
+        // out from the background; outlineVariant is for dividers and stays quiet.
+        outline = outlineFor(waColors.textSecondary, waColors.appSurface),
+        outlineVariant = waColors.divider,
+        inverseSurface = waColors.textPrimary,
+        inverseOnSurface = waColors.appSurface,
+        error = waColors.antiDeleteRed,
+        onError = waColors.antiDeleteRed.contrastingContentColor()
     )
 }
-
