@@ -3,7 +3,7 @@
 ## [1.1.3-pre.1] - 2026-12-05
 
 ### ⚡ Improvements
-- New look, step one: a new rounded font (Settings > Appearance), springier animations, and dialogs, sheets and menus that match your theme better.
+- New look, step one: a new rounded default font, springier animations, and dialogs, sheets and menus that match your theme better. Prefer the old font? Pick Clean Sans in Appearance.
 - If WhatsApp is also on your phone, Wupp now helps you turn off its message and call alerts too, so you don't get everything twice.
 - The lock-screen call permission prompt no longer opens on top of other prompts.
 

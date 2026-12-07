@@ -469,6 +469,8 @@ object StealthMatrixManager {
     private const val KEY_PURE_BLACK_OLED = "pure_black_oled"
     private const val KEY_DYNAMIC_MATERIAL_YOU = "dynamic_material_you"
     private const val KEY_FONT_STYLE = "font_style"
+    /** Set once the old default font (Clean Sans) has been moved to Expressive Sans. */
+    private const val KEY_FONT_FLEX_MIGRATED = "font_flex_migrated"
     private const val KEY_CUSTOM_FONT_PATH = "custom_font_path"
     private const val KEY_BUBBLE_CORNER_RADIUS_DP = "bubble_corner_radius_dp"
     private const val KEY_BUBBLE_TAILS = "bubble_tails"
@@ -559,6 +561,7 @@ object StealthMatrixManager {
         if (!prefs.contains(KEY_PRIMARY_HEARTBEAT_MS)) {
             prefs.edit().putLong(KEY_PRIMARY_HEARTBEAT_MS, now).apply()
         }
+        migrateDefaultFontToFlexOnce(prefs)
         val loaded = readConfigFromPrefs(prefs, now)
         // Language is app-wide; carry it across accounts (and migrate older installs once).
         val globalLang = LocaleHelper.storedGlobalLanguage(context)
@@ -569,6 +572,29 @@ object StealthMatrixManager {
             loaded
         }
     }
+
+    /**
+     * The redesign made Expressive Sans the default. Clean Sans was the old default and is saved
+     * for nearly everyone (the whole config is written on any settings change), so it can't tell
+     * a real pick from the default. Move it over once; anyone who wants it back can pick it again
+     * in Appearance and it stays.
+     */
+    private fun migrateDefaultFontToFlexOnce(prefs: SharedPreferences) {
+        if (prefs.getBoolean(KEY_FONT_FLEX_MIGRATED, false)) return
+        val stored = prefs.getString(KEY_FONT_STYLE, null)
+        prefs.edit()
+            .putString(KEY_FONT_STYLE, fontStyleKeyAfterFlexMigration(stored))
+            .putBoolean(KEY_FONT_FLEX_MIGRATED, true)
+            .apply()
+    }
+
+    /** The saved font key after the one-time move: the old default becomes Expressive Sans. */
+    internal fun fontStyleKeyAfterFlexMigration(stored: String?): String? =
+        if (stored.equals(WuppFontStyle.ROBO_CLEAN.storageKey, ignoreCase = true)) {
+            WuppFontStyle.FLEX.storageKey
+        } else {
+            stored
+        }
 
     private fun readConfigFromPrefs(prefs: SharedPreferences, now: Long): GlobalStealthConfig =
         GlobalStealthConfig(

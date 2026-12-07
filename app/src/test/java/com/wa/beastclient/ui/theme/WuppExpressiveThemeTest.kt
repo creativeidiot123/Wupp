@@ -80,4 +80,15 @@ class WuppExpressiveThemeTest {
         assertEquals(WuppFontStyle.SYSTEM, WuppFontStyle.fromStorageKey(null, legacyUseSystemFont = true))
         assertEquals(WuppFontStyle.ROBO_CLEAN, WuppFontStyle.fromStorageKey("roboto"))
     }
+
+    @Test
+    fun oneTimeMigrationMovesOnlyTheOldDefaultFont() {
+        val m = com.wa.beastclient.domain.stealth.StealthMatrixManager
+        assertEquals("flex", m.fontStyleKeyAfterFlexMigration("roboto"))
+        assertEquals("flex", m.fontStyleKeyAfterFlexMigration("Roboto"))
+        assertEquals("system", m.fontStyleKeyAfterFlexMigration("system"))
+        assertEquals("serif", m.fontStyleKeyAfterFlexMigration("serif"))
+        assertEquals("custom", m.fontStyleKeyAfterFlexMigration("custom"))
+        assertEquals(null, m.fontStyleKeyAfterFlexMigration(null))
+    }
 }
