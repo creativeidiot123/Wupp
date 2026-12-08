@@ -395,6 +395,7 @@ import com.wa.beastclient.ui.components.formatMessageClock
 import com.wa.beastclient.ui.components.launchDeviceAuthPrompt
 import com.wa.beastclient.ui.components.rememberWuppBackdropState
 import com.wa.beastclient.ui.components.wuppBackdropSource
+import com.wa.beastclient.ui.theme.GroupChatColors
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.LocalWaMonoFamily
 import com.wa.beastclient.ui.theme.LocalWuppShowSeconds
@@ -3670,7 +3671,10 @@ internal fun ContactAvatar(
     size: Dp,
     modifier: Modifier = Modifier,
     initialChar: String? = null,
-    hideAvatar: Boolean = false
+    hideAvatar: Boolean = false,
+    groupColors: GroupChatColors? = null,
+    groupPlaceholderShape: androidx.compose.ui.graphics.Shape = CircleShape,
+    showDialpad: Boolean = false
 ) {
     val avatarLoad = if (hideAvatar) null else rememberAvatarLoad(jid = jid, avatarPath = avatarPath)
     val avatarBmp = avatarLoad?.bitmap
@@ -3682,7 +3686,7 @@ internal fun ContactAvatar(
             WaRealtimeService.requestAvatarIfNeeded(jid)
         }
     }
-    val palette = remember(jid, isGroup) {
+    val palette = if (groupColors == null) remember(jid, isGroup) {
         val pairs = listOf(
             Color(0xFF4A2E2B) to Color(0xFFF2998E), // Warm terracotta brown / peach (e.g. Mom)
             Color(0xFF1E3A5F) to Color(0xFF78A9FF), // Deep slate blue / sky blue (e.g. Talha)
@@ -3692,17 +3696,19 @@ internal fun ContactAvatar(
         )
         pairs[abs(jid.substringBefore("@").hashCode()) % pairs.size]
     }
+    else groupColors.avatar to groupColors.onAvatar
     val isDarkAvatar = LocalWaColors.current.isDark
     val showsDefaultPerson = avatarBmp == null && !isGroup && (hideAvatar || initialChar.isNullOrBlank())
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(if (avatarBmp == null && groupColors != null) groupPlaceholderShape else CircleShape)
             .background(
                 when {
                     // A real picture draws its own background. Pictures with see-through parts
                     // (Meta AI's ring) no longer sit on a coloured disc.
                     avatarBmp != null -> Color.Transparent
+                    groupColors != null -> groupColors.avatar
                     isGroup -> Color(0xFF1F353D)
                     showsDefaultPerson -> if (isDarkAvatar) DEFAULT_AVATAR_BG_DARK else DEFAULT_AVATAR_BG_LIGHT
                     else -> palette.first
@@ -3724,6 +3730,13 @@ internal fun ContactAvatar(
                 tint = Color(0xFF99B2BD),
                 modifier = Modifier.size(size * 0.54f)
             )
+        } else if (groupColors != null && showDialpad && !hideAvatar) {
+            androidx.compose.material3.Icon(
+                imageVector = Icons.Rounded.Dialpad,
+                contentDescription = null,
+                tint = groupColors.onAvatar,
+                modifier = Modifier.size(size * 0.48f)
+            )
         } else if (!hideAvatar && !initialChar.isNullOrBlank()) {
             Text(
                 text = initialChar,
@@ -3738,7 +3751,8 @@ internal fun ContactAvatar(
             androidx.compose.material3.Icon(
                 imageVector = Icons.Rounded.Person,
                 contentDescription = null,
-                tint = if (isDarkAvatar) DEFAULT_AVATAR_FG_DARK else DEFAULT_AVATAR_FG_LIGHT,
+                tint = groupColors?.onAvatar
+                    ?: if (isDarkAvatar) DEFAULT_AVATAR_FG_DARK else DEFAULT_AVATAR_FG_LIGHT,
                 modifier = Modifier
                     .requiredSize(size * 1.2f)
                     .offset(y = size * 0.12f)

@@ -228,7 +228,9 @@ data class WaColors(
     val divider: Color,
     val mediaScrim: Color,
     val doodleColor: Color,
-    val doodleTintAlpha: Float
+    val doodleTintAlpha: Float,
+    val hasCustomOutgoingBubble: Boolean = false,
+    val hasCustomIncomingBubble: Boolean = false
 )
 
 
@@ -502,10 +504,10 @@ fun colorsForTheme(
     }
 
     if (customOutgoingBubbleArgb != 0L) {
-        resolved = resolved.copy(outgoingBubble = Color(customOutgoingBubbleArgb))
+        resolved = resolved.copy(outgoingBubble = Color(customOutgoingBubbleArgb), hasCustomOutgoingBubble = true)
     }
     if (customIncomingBubbleArgb != 0L) {
-        resolved = resolved.copy(incomingBubble = Color(customIncomingBubbleArgb))
+        resolved = resolved.copy(incomingBubble = Color(customIncomingBubbleArgb), hasCustomIncomingBubble = true)
     }
     return resolved
 }
@@ -704,6 +706,9 @@ fun WuppTheme(
         LocalWuppBubbleRadiusDp provides bubbleCornerRadiusDp.coerceIn(4, 24),
         com.wa.beastclient.ui.icons.LocalWuppIconPack provides look.iconPack,
         LocalWuppTickStyle provides look.tickStyle,
+        LocalWuppGroupBubbleStyle provides if (
+            bubbleStyle == WuppBubbleStyle.AUTO && !classicUi && look.bubbleStyle == WuppBubbleStyle.CLASSIC
+        ) WuppBubbleStyle.STACK else look.bubbleStyle,
         LocalWuppBubbleStyle provides look.bubbleStyle
     ) {
         MaterialExpressiveTheme(

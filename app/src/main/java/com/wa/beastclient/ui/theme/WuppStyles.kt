@@ -77,3 +77,5 @@ fun resolveThemeLook(
 
 val LocalWuppTickStyle = staticCompositionLocalOf { WuppTickStyle.CLASSIC }
 val LocalWuppBubbleStyle = staticCompositionLocalOf { WuppBubbleStyle.CLASSIC }
+
+internal val LocalWuppGroupBubbleStyle = staticCompositionLocalOf { WuppBubbleStyle.STACK }

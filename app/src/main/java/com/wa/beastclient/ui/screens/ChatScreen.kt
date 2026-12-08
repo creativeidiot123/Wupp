@@ -325,6 +325,7 @@ import com.wa.beastclient.ui.components.LocationMessageCard
 import com.wa.beastclient.ui.components.MessageHistorySheet
 import com.wa.beastclient.ui.components.ShareLocationSheet
 import com.wa.beastclient.ui.components.clipboardImage
+import com.wa.beastclient.ui.components.expressiveTileShape
 import androidx.compose.foundation.text.contextmenu.builder.item
 import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
 import com.wa.beastclient.ui.components.openLocationInMaps
@@ -382,6 +383,8 @@ import com.wa.beastclient.ui.components.SendContactPreviewDialog
 import com.wa.beastclient.ui.components.SharedContactPreview
 import com.wa.beastclient.ui.components.isContactMessage
 import com.wa.beastclient.ui.theme.LocalWaColors
+import com.wa.beastclient.ui.theme.LocalWuppGroupBubbleStyle
+import com.wa.beastclient.ui.theme.groupChatColors
 import com.wa.beastclient.ui.theme.LocalWuppStickerSizeDp
 import com.wa.beastclient.ui.theme.LocalWaMonoFamily
 import com.wa.beastclient.ui.theme.LocalWuppBubbleRadiusDp
@@ -2856,6 +2859,7 @@ fun ChatScreen(
                                         isFirstInCluster = isFirstInCluster,
                                         isLastInCluster = isLastInCluster,
                                         showSenderHeader = if (isChannel) false else showSenderForRow,
+                                        senderLabelOnWallpaper = effectiveWallpaper.uri.isNotBlank(),
                                         isSenderAdmin = isGroupChat && isGroupAnnounceLocked && !msg.isFromMe,
                                         senderDisplay = senderDisplay,
                                         senderAvatarPath = senderAvatarPath,
@@ -2916,6 +2920,7 @@ fun ChatScreen(
                                             isFirstInCluster = isFirstInCluster,
                                             isLastInCluster = isLastInCluster,
                                             showSenderHeader = showSenderForRow,
+                                            senderLabelOnWallpaper = effectiveWallpaper.uri.isNotBlank(),
                                             senderDisplay = senderDisplay,
                                             senderAvatarPath = senderAvatarPath,
                                             quotedDisplay = quotedDisplay,
@@ -5772,6 +5777,7 @@ fun ChatScreen(
                     isGroup = infoIsGroup,
                     showTail = stealthConfig.bubbleTails,
                     showSenderHeader = false,
+                    showSenderAvatar = false,
                     tailOnTop = stealthConfig.bubbleTailOnTop,
                     ghostPlayedActive = true,
                     onClickEditBadge = {},
@@ -6699,7 +6705,7 @@ private fun ActionSheetRow(
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MessageBubbleRow(
+internal fun MessageBubbleRow(
     msg: MessageEntity,
     isGroup: Boolean,
     isChannel: Boolean = false,
@@ -6708,6 +6714,8 @@ private fun MessageBubbleRow(
     showSenderHeader: Boolean = showTail,
     isFirstInCluster: Boolean = true,
     isLastInCluster: Boolean = showTail,
+    showSenderAvatar: Boolean = isLastInCluster,
+    senderLabelOnWallpaper: Boolean = false,
     tailOnTop: Boolean = false,
     isSenderAdmin: Boolean = false,
     senderDisplay: SenderDisplayInfo? = null,
@@ -6749,12 +6757,14 @@ private fun MessageBubbleRow(
     pollVoterName: (com.wa.beastclient.data.db.PollVoteEntity) -> String = { it.voterJid.substringBefore("@") },
     onPollVote: ((List<String>) -> Unit)? = null
 ) {
-    val colors = LocalWaColors.current
+    val themeColors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
     val showSeconds = LocalWuppShowSeconds.current
     val use24Hour = LocalWuppUse24Hour.current
     val context = LocalContext.current
     val effectiveOutgoing = msg.isFromMe && !isChannel
+    val isGroupMessage = isGroup && !isChannel
+    val showGroupGutter = isGroupMessage && !effectiveOutgoing
     val isSticker = msg.msgType == "STICKER" && !msg.isDeletedBySender
     val isMediaCard = (msg.msgType == "IMAGE" || msg.msgType == "VIDEO" || msg.msgType == "GIF") &&
         !msg.isViewOnce &&
@@ -6776,12 +6786,41 @@ private fun MessageBubbleRow(
         msg.linkUrl.isBlank() &&
         msg.mentionsCsv.isBlank() &&
         remember(msg.body) { jumboEmojiCount(msg.body) > 0 }
-    val bubbleStyle = com.wa.beastclient.ui.theme.LocalWuppBubbleStyle.current
+    val bubbleStyle = if (isGroupMessage) LocalWuppGroupBubbleStyle.current
+        else com.wa.beastclient.ui.theme.LocalWuppBubbleStyle.current
     val classicBubbles = bubbleStyle == com.wa.beastclient.ui.theme.WuppBubbleStyle.CLASSIC ||
         bubbleStyle == com.wa.beastclient.ui.theme.WuppBubbleStyle.AUTO
     val outlineBubbles = bubbleStyle == com.wa.beastclient.ui.theme.WuppBubbleStyle.OUTLINE && !isSticker && !isBareJumboEmoji && !isChannel
     // Only the classic style draws a tail; the others keep the same footprint without one.
     val drawTail = showTail && classicBubbles
+    val rawSenderJid = msg.senderJid.takeIf {
+        it.isNotBlank() && !DeviceContactFallbackResolver.isGroupJidLikeIdentifier(it, msg.chatJid)
+    }.orEmpty()
+    val cleanSenderJid = ParticipantDisplayResolver.stripDevice(rawSenderJid)
+    val senderPrimary = senderDisplay?.primary
+        ?.takeIf { it.isNotBlank() && !DeviceContactFallbackResolver.isGroupJidLikeIdentifier(it, msg.chatJid) }
+        ?: msg.senderName.takeIf {
+            it.isNotBlank() && !DeviceContactFallbackResolver.isGroupJidLikeIdentifier(it, msg.chatJid)
+        }
+        ?: cleanSenderJid.substringBefore("@").takeIf { it.isNotBlank() }
+        ?: "~ Member"
+    val senderKey = senderDisplay?.keyForColor?.takeIf {
+        it.isNotBlank() && it != "participant" && it != "group" && it != "admin"
+    } ?: cleanSenderJid.ifBlank { msg.senderName }
+    val groupColors = if (isGroupMessage) {
+        val themePrimary = MaterialTheme.colorScheme.primary
+        remember(senderKey, effectiveOutgoing, themePrimary, themeColors.isDark) {
+            groupChatColors(senderKey.takeUnless { effectiveOutgoing }, themePrimary, themeColors.isDark)
+        }
+    } else null
+    val useCustomBubble = if (effectiveOutgoing) themeColors.hasCustomOutgoingBubble
+        else themeColors.hasCustomIncomingBubble
+    val bubblePalette = groupColors?.takeUnless {
+        isSticker || isBareJumboEmoji || outlineBubbles || useCustomBubble
+    }
+    val colors = remember(themeColors, bubblePalette) {
+        bubblePalette?.insideBubble(themeColors) ?: themeColors
+    }
     val bubbleColor = when {
         isSticker || isBareJumboEmoji -> Color.Transparent
         outlineBubbles && isBareMedia -> Color.Transparent
@@ -6893,7 +6932,8 @@ private fun MessageBubbleRow(
         isDocCard -> 285.dp
         else -> 305.dp
     }
-    val showGroupGutter = isGroup && !effectiveOutgoing
+    val resolvedReactionText = reactionBadgeText.ifBlank { msg.reactionSummary }
+    var reactionHeightPx by remember(msg.id) { mutableIntStateOf(0) }
     val nonTailStartAlign = if (classicBubbles && !isChannel && !isSticker && !isBareJumboEmoji && !effectiveOutgoing && !showTail) tailOffsetDp else 0.dp
     val nonTailEndAlign = if (classicBubbles && !isChannel && !isSticker && !isBareJumboEmoji && effectiveOutgoing && !showTail) tailOffsetDp else 0.dp
 
@@ -6930,13 +6970,21 @@ private fun MessageBubbleRow(
         verticalAlignment = Alignment.Top
     ) {
         if (showGroupGutter) {
-            if (showSenderHeader) {
-                val resolvedPrimary = senderDisplay?.primary ?: msg.senderName
-                val showInitials = !hideProfilePictures && !hideContactNames &&
-                    resolvedPrimary != "~ Member" && resolvedPrimary != "Group Admin"
+            if (showSenderAvatar) {
+                val showIdentity = !hideContactNames && !hideProfilePictures
+                val isNumber = senderPrimary.any(Char::isDigit) &&
+                    senderPrimary.all { it.isDigit() || it.isWhitespace() || it in "+()-" }
+                val avatarColors = groupColors.takeIf { showIdentity }
+                val placeholderShape = if (avatarColors != null) {
+                    expressiveTileShape(Math.floorMod(senderKey.hashCode(), 4))
+                } else CircleShape
+                val reactionHeight = if (resolvedReactionText.isNotBlank()) {
+                    with(LocalDensity.current) { reactionHeightPx.toDp() }
+                } else 0.dp
                 Box(
                     modifier = Modifier
-                        .padding(top = 1.dp, end = 6.dp)
+                        .align(Alignment.Bottom)
+                        .padding(end = 6.dp, bottom = reactionHeight)
                         .then(
                             if (!hideProfilePictures) {
                                 Modifier.clickable {
@@ -6952,8 +7000,13 @@ private fun MessageBubbleRow(
                         avatarPath = if (hideProfilePictures) null else senderAvatarPath,
                         isGroup = false,
                         size = 28.dp,
-                        initialChar = if (showInitials) extractAvatarInitialChar(resolvedPrimary) else null,
-                        hideAvatar = hideProfilePictures
+                        initialChar = if (showIdentity && !isNumber &&
+                            senderPrimary != "~ Member" && senderPrimary != "Group Admin"
+                        ) extractAvatarInitialChar(senderPrimary) else null,
+                        hideAvatar = hideProfilePictures,
+                        groupColors = avatarColors,
+                        groupPlaceholderShape = placeholderShape,
+                        showDialpad = isNumber
                     )
                 }
             } else {
@@ -6967,14 +7020,14 @@ private fun MessageBubbleRow(
                     .padding(end = 10.dp)
                     .size(30.dp)
                     .clip(CircleShape)
-                    .background(if (colors.isDark) Color(0xD41F2428) else Color(0xE0FFFFFF))
+                    .background(if (themeColors.isDark) Color(0xD41F2428) else Color(0xE0FFFFFF))
                     .clickable(onClick = onQuickForward),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.Forward,
                     contentDescription = appString(R.string.chat_forward_media),
-                    tint = if (colors.isDark) Color.White else colors.textPrimary,
+                    tint = if (themeColors.isDark) Color.White else themeColors.textPrimary,
                     modifier = Modifier.size(17.dp)
                 )
             }
@@ -6982,6 +7035,96 @@ private fun MessageBubbleRow(
         Column(
             horizontalAlignment = if (effectiveOutgoing) Alignment.End else Alignment.Start
         ) {
+            if (showGroupGutter && showSenderHeader && groupColors != null) {
+                val senderTint = remember(groupColors, themeColors.chatCanvas) {
+                    groupColors.labelOn(themeColors.chatCanvas)
+                }
+                val resolvedPrimary = StealthMatrixManager.maskGroupSenderIfHidden(senderPrimary, hideContactNames)
+                val resolvedPhone = if (hideContactNames) "" else senderDisplay?.secondaryPhone.orEmpty()
+                Row(
+                    modifier = Modifier
+                        .then(
+                            if (!isSelectionMode && !hideProfilePictures) {
+                                Modifier.clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = onClickSenderAvatar
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .widthIn(max = bubbleMaxW)
+                        .padding(start = 4.dp, bottom = 3.dp)
+                        .then(
+                            if (senderLabelOnWallpaper) {
+                                Modifier.background(themeColors.chatCanvas, CircleShape)
+                            } else Modifier
+                        )
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = resolvedPrimary,
+                        color = senderTint,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = WuppTextSize.BodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isSenderAdmin || senderDisplay?.keyForColor == "admin") {
+                        Icon(
+                            imageVector = Icons.Rounded.Shield,
+                            contentDescription = appString(R.string.chat_group_admin),
+                            tint = senderTint,
+                            modifier = Modifier.size(12.5.dp)
+                        )
+                    }
+                    if (resolvedPhone.isNotBlank()) {
+                        Text(
+                            text = resolvedPhone,
+                            color = senderTint,
+                            fontSize = WuppTextSize.Caption,
+                            maxLines = 1
+                        )
+                    }
+                }
+                // Member label the person set for this group, e.g. "Moderator" (#403).
+                val labelContext = LocalContext.current
+                val labelVersion by MemberLabelStore.version.collectAsStateWithLifecycle()
+                val memberLabel = remember(msg.chatJid, cleanSenderJid, msg.senderJid, labelVersion, hideContactNames) {
+                    if (hideContactNames) "" else MemberLabelStore.labelFor(
+                        labelContext,
+                        msg.chatJid,
+                        listOfNotNull(
+                            cleanSenderJid,
+                            msg.senderJid,
+                            WaRealtimeService.persistedLidToPn[cleanSenderJid]
+                        )
+                    )
+                }
+                if (memberLabel.isNotBlank()) {
+                    Text(
+                        text = memberLabel,
+                        color = senderTint,
+                        fontSize = WuppTextSize.Caption,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .padding(start = 8.dp, bottom = 3.dp)
+                            .clip(RoundedCornerShape(WuppRadius.Small))
+                            .then(
+                                if (senderLabelOnWallpaper) Modifier.background(themeColors.chatCanvas)
+                                else Modifier
+                            )
+                            .background(senderTint.copy(alpha = 0.10f))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
+                }
+            }
+
         Box(
             modifier = Modifier
                 .then(if (isChannel) Modifier.fillMaxWidth().widthIn(max = 390.dp) else Modifier.widthIn(max = bubbleMaxW))
@@ -7011,6 +7154,7 @@ private fun MessageBubbleRow(
             )
             .padding(start = sideStartPad, end = sideEndPad, top = topBottomPad, bottom = topBottomPad)
         ) {
+            CompositionLocalProvider(LocalWaColors provides colors) {
             val useTightIntrinsicWidth = !msg.quotedId.isNullOrBlank() &&
                 !isChannel && !isMediaCard && !isDocCard && !isContactCard &&
                 msg.msgType != "PTT" && msg.msgType != "AUDIO"
@@ -7023,104 +7167,6 @@ private fun MessageBubbleRow(
             Column(
                 modifier = if (useTightIntrinsicWidth || useRtlIntrinsicWidth) Modifier.width(IntrinsicSize.Max) else Modifier
             ) {
-                // Sender color label in Groups
-                val cleanSenderJid = msg.senderJid.takeIf {
-                    it.isNotBlank() && !DeviceContactFallbackResolver.isGroupJidLikeIdentifier(it, msg.chatJid)
-                }.orEmpty()
-                val senderPrimary = senderDisplay?.primary
-                    ?.takeIf { it.isNotBlank() && !DeviceContactFallbackResolver.isGroupJidLikeIdentifier(it, msg.chatJid) }
-                    ?: msg.senderName.takeIf {
-                        it.isNotBlank() && !DeviceContactFallbackResolver.isGroupJidLikeIdentifier(it, msg.chatJid)
-                    }
-                    ?: cleanSenderJid.substringBefore("@").takeIf { it.isNotBlank() }
-                    ?: "~ Member"
-                if (isGroup && !effectiveOutgoing && showSenderHeader && senderPrimary.isNotBlank()) {
-                    val palette = listOf(Color(0xFF4FB3E8), Color(0xFFFFB74D), Color(0xFF7CE8A5), Color(0xFFF48FB1))
-                    val colorKey = senderDisplay?.keyForColor?.takeIf {
-                        it.isNotBlank() && it != "participant" && it != "group"
-                    } ?: cleanSenderJid.takeIf { it.isNotBlank() } ?: msg.senderName.ifBlank { msg.id }
-                    val c = palette[abs(colorKey.hashCode()) % palette.size]
-                    val resolvedPrimary = StealthMatrixManager.maskGroupSenderIfHidden(senderPrimary, hideContactNames)
-                    val resolvedPhone = if (hideContactNames) "" else senderDisplay?.secondaryPhone.orEmpty()
-                    Row(
-                        modifier = Modifier
-                            .then(
-                                if (!isSelectionMode && !hideProfilePictures) {
-                                    Modifier.clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                        onClick = onClickSenderAvatar
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            )
-                            .then(
-                                when {
-                                    isMediaCard -> Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                    isDocCard -> Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
-                                    else -> Modifier.padding(bottom = 2.dp)
-                                }
-                            ),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = resolvedPrimary,
-                            color = c,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = WuppTextSize.BodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (isSenderAdmin || senderDisplay?.keyForColor == "admin") {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = appString(R.string.chat_group_admin),
-                                tint = colors.accentGreen,
-                                modifier = Modifier.size(12.5.dp)
-                            )
-                        }
-                        if (resolvedPhone.isNotBlank()) {
-                            Text(
-                                text = resolvedPhone,
-                                color = colors.textSecondary,
-                                fontSize = WuppTextSize.Caption,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    // Member label the person set for this group, e.g. "Moderator" (#403).
-                    val labelContext = LocalContext.current
-                    val labelVersion by MemberLabelStore.version.collectAsStateWithLifecycle()
-                    val memberLabel = remember(msg.chatJid, cleanSenderJid, msg.senderJid, labelVersion, hideContactNames) {
-                        if (hideContactNames) "" else MemberLabelStore.labelFor(
-                            labelContext,
-                            msg.chatJid,
-                            listOfNotNull(
-                                cleanSenderJid,
-                                msg.senderJid,
-                                WaRealtimeService.persistedLidToPn[cleanSenderJid]
-                            )
-                        )
-                    }
-                    if (memberLabel.isNotBlank()) {
-                        Text(
-                            text = memberLabel,
-                            color = c,
-                            fontSize = WuppTextSize.Caption,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .padding(bottom = 3.dp)
-                                .clip(RoundedCornerShape(WuppRadius.Small))
-                                .background(c.copy(alpha = 0.14f))
-                                .padding(horizontal = 6.dp, vertical = 1.dp)
-                        )
-                    }
-                }
-
                 // "Forwarded" above the message, like WhatsApp; 5 forwards or more reads "Forwarded many times".
                 if (msg.isForwarded && !msg.isDeletedBySender) {
                     ForwardedLabel(
@@ -7148,6 +7194,7 @@ private fun MessageBubbleRow(
                     val qPrimary = if (hideContactNames && rawQPrimary != com.wa.beastclient.core.i18n.appString(com.wa.beastclient.R.string.ui_call_you)) appString(R.string.chat_member) else rawQPrimary
                     val qPhone = if (hideContactNames) "" else quotedDisplay?.secondaryPhone.orEmpty()
                     val qAccent = when {
+                        bubblePalette != null -> bubblePalette.accent
                         isChannel || qPrimary == com.wa.beastclient.core.i18n.appString(com.wa.beastclient.R.string.ui_call_you) -> colors.brightGreen
                         else -> listOf(
                             Color(0xFF4FB3E8),
@@ -7851,7 +7898,9 @@ private fun MessageBubbleRow(
                                             }
                                             Text(
                                                 text = stateLabel,
-                                                color = if (showRetryColor) Color(0xFFFFB74D) else colors.textSecondary,
+                                                color = if (showRetryColor) {
+                                                    if (bubblePalette == null) Color(0xFFFFB74D) else colors.warningAmber
+                                                } else colors.textSecondary,
                                                 fontSize = WuppTextSize.BodySmall
                                             )
                                         }
@@ -8167,19 +8216,22 @@ private fun MessageBubbleRow(
                     }
                 }
             }
+            }
         }
         // Clickable overlapping Reaction pill underneath the bubble/card
-        val resolvedReactionText = reactionBadgeText.ifBlank { msg.reactionSummary }
         if (resolvedReactionText.isNotBlank()) {
             val reactInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
+                    .then(if (showGroupGutter && showSenderAvatar) {
+                        Modifier.onSizeChanged { reactionHeightPx = it.height }
+                    } else Modifier)
                     .offset(y = (-6).dp)
                     .padding(horizontal = 8.dp)
                     .expressivePressScale(reactInteraction, pressedScale = 0.88f)
                     .clip(CircleShape)
-                    .background(if (colors.isDark) Color(0xFF23282C) else colors.elevatedBar)
-                    .border(1.4.dp, colors.chatCanvas, CircleShape)
+                    .background(if (themeColors.isDark) Color(0xFF23282C) else themeColors.elevatedBar)
+                    .border(1.4.dp, themeColors.chatCanvas, CircleShape)
                     .then(
                         if (onClickReaction != null && !isSelectionMode) {
                             Modifier.clickable(
@@ -8196,7 +8248,7 @@ private fun MessageBubbleRow(
             ) {
                 Text(
                     text = resolvedReactionText,
-                    color = colors.textPrimary,
+                    color = themeColors.textPrimary,
                     fontSize = WuppTextSize.BodyLarge
                 )
             }
@@ -8209,14 +8261,14 @@ private fun MessageBubbleRow(
                     .padding(start = 10.dp)
                     .size(30.dp)
                     .clip(CircleShape)
-                    .background(if (colors.isDark) Color(0xD41F2428) else Color(0xE0FFFFFF))
+                    .background(if (themeColors.isDark) Color(0xD41F2428) else Color(0xE0FFFFFF))
                     .clickable(onClick = onQuickForward),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.Forward,
                     contentDescription = appString(R.string.chat_forward_media),
-                    tint = if (colors.isDark) Color.White else colors.textPrimary,
+                    tint = if (themeColors.isDark) Color.White else themeColors.textPrimary,
                     modifier = Modifier.size(17.dp)
                 )
             }
@@ -9225,7 +9277,7 @@ private fun formatVideoDuration(seconds: Int): String {
     return String.format(Locale.US, "%d:%02d", mins, rem)
 }
 
-private data class SenderDisplayInfo(
+internal data class SenderDisplayInfo(
     val primary: String,
     val secondaryPhone: String = "",
     val keyForColor: String = primary
