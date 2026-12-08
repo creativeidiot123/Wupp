@@ -6,6 +6,9 @@
 - If WhatsApp is also on your phone, Wupp now helps you turn off its message and call alerts too, so you don't get everything twice.
 - The lock-screen call permission prompt no longer opens on top of other prompts.
 
+### 🐛 Fixes
+- Messages pinned before you linked Wupp now show in the pinned bar at the top of the chat.
+
 ## [1.1.2] - 2026-12-05
 
 Everything from the 1.1.2 test builds, now stable.
