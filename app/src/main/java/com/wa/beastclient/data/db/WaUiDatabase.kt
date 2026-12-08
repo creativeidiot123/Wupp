@@ -27,7 +27,7 @@ import java.io.File
         ContactUsernameEntity::class,
         OutboxEntity::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = true
 )
 abstract class WaUiDatabase : RoomDatabase() {
@@ -212,6 +212,13 @@ abstract class WaUiDatabase : RoomDatabase() {
             }
         }
 
+        /** Photo albums: which album message a photo or video belongs to. */
+        internal val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN album_parent_id TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): WaUiDatabase {
             AccountManager.init(context)
             return INSTANCE ?: synchronized(this) {
@@ -236,7 +243,8 @@ abstract class WaUiDatabase : RoomDatabase() {
                         MIGRATION_13_14,
                         MIGRATION_14_15,
                         MIGRATION_15_16,
-                        MIGRATION_16_17
+                        MIGRATION_16_17,
+                        MIGRATION_17_18
                     )
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .addCallback(object : Callback() {

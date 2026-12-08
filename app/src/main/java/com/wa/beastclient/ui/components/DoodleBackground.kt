@@ -28,8 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
@@ -39,6 +41,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.theme.LocalWaColors
@@ -154,8 +157,8 @@ fun copyCustomWallpaperImage(
 }
 
 /**
- * Renders the chat background: by default a plain sheet in the theme's surface color (with the
- * line-art doodle on top if turned on), a curated preset gradient, or a user-chosen photo with an
+ * Renders the chat background: by default the theme's surface color with the doodle on top, tinted
+ * with the theme's primary color; a curated preset gradient; or a user-chosen photo with an
  * optional dimming overlay.
  */
 @Composable
@@ -216,10 +219,26 @@ fun DoodleBackground(
         } else null
     }
 
-    // Drawn once per colour and reused, instead of redrawing the pattern on every chat open.
-    val shaderBrush = remember(colors.doodleColor) { DoodleTileCache.brushFor(colors.doodleColor.toArgb()) }
+    // A local doodle image (if this build has one) is decoded once per app run and tinted at draw
+    // time; without one, the built-in line doodle is drawn once per colour and reused.
+    val appContext = LocalContext.current.applicationContext
+    val doodleTile by produceState(initialValue = ChatDoodleImage.current(), key1 = Unit) {
+        if (value == DoodleTile.Loading) {
+            value = withContext(Dispatchers.IO) { ChatDoodleImage.load(appContext) }
+        }
+    }
+    val drawnBrush = remember(colors.doodleColor) { DoodleTileCache.brushFor(colors.doodleColor.toArgb()) }
+    val doodleTint = remember(colors.doodleColor) { ColorFilter.tint(colors.doodleColor, BlendMode.SrcIn) }
 
     val tileAlpha = colors.doodleTintAlpha
+    val drawDoodle: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
+        when (val tile = doodleTile) {
+            is DoodleTile.Image -> drawRect(brush = tile.brush, alpha = tileAlpha, colorFilter = doodleTint)
+            DoodleTile.Drawn -> drawRect(brush = drawnBrush, alpha = tileAlpha)
+            // Still decoding (first chat of the run): draw nothing rather than flash the other one.
+            DoodleTile.Loading -> Unit
+        }
+    }
     Box(modifier = modifier.background(colors.chatCanvas)) {
         Box(
             modifier = Modifier
@@ -259,17 +278,13 @@ fun DoodleBackground(
                             .background(Brush.verticalGradient(listOf(preset.topColor, preset.bottomColor)))
                     )
                     if (showDoodle) {
-                        ComposeCanvas(modifier = Modifier.fillMaxSize()) {
-                            drawRect(brush = shaderBrush, alpha = tileAlpha)
-                        }
+                        ComposeCanvas(modifier = Modifier.fillMaxSize(), onDraw = drawDoodle)
                     }
                 }
-                // The default: a plain sheet in the theme's surface color, the doodle only if
-                // turned on.
+                // The default: the theme's surface color with the doodle on top (it can be
+                // turned off for a plain sheet).
                 showDoodle -> {
-                    ComposeCanvas(modifier = Modifier.fillMaxSize()) {
-                        drawRect(brush = shaderBrush, alpha = tileAlpha)
-                    }
+                    ComposeCanvas(modifier = Modifier.fillMaxSize(), onDraw = drawDoodle)
                 }
             }
         }
@@ -289,6 +304,59 @@ private object WallpaperBitmapCache {
     fun put(filePath: String, bmp: ImageBitmap) {
         path = filePath
         bitmap = bmp
+    }
+}
+
+private sealed interface DoodleTile {
+    data object Loading : DoodleTile
+    /** A local doodle image as a white coverage mask, tinted when drawn. */
+    data class Image(val brush: ShaderBrush) : DoodleTile
+    /** No local image: the built-in line doodle. */
+    data object Drawn : DoodleTile
+}
+
+/**
+ * An optional doodle image placed in this build's assets at [ASSET_PATH]. It isn't part of the
+ * repo; a build without it draws the built-in doodle. The image is light lines on a dark
+ * background (or lines on transparency), made for an xxhdpi screen, and repeats edge to edge.
+ */
+private object ChatDoodleImage {
+    private const val ASSET_PATH = "local/chat_doodle.png"
+    /** The image's pixels are sized for a 3x (xxhdpi) screen. */
+    private const val SOURCE_DENSITY = 3f
+
+    @Volatile private var tile: DoodleTile = DoodleTile.Loading
+
+    fun current(): DoodleTile = tile
+
+    @Synchronized
+    fun load(context: Context): DoodleTile {
+        if (tile != DoodleTile.Loading) return tile
+        tile = runCatching { decode(context) }.getOrNull()?.let { DoodleTile.Image(it) } ?: DoodleTile.Drawn
+        return tile
+    }
+
+    private fun decode(context: Context): ShaderBrush? {
+        val src = context.assets.open(ASSET_PATH).use { BitmapFactory.decodeStream(it) } ?: return null
+        val scale = context.resources.displayMetrics.density / SOURCE_DENSITY
+        val w = (src.width * scale).toInt().coerceAtLeast(1)
+        val h = (src.height * scale).toInt().coerceAtLeast(1)
+        val sized = if (w != src.width || h != src.height) {
+            Bitmap.createScaledBitmap(src, w, h, true).also { if (it !== src) src.recycle() }
+        } else src
+        // Brightness times opacity becomes the line coverage, so one color filter can tint it.
+        val px = IntArray(w * h)
+        sized.getPixels(px, 0, w, 0, 0, w, h)
+        sized.recycle()
+        for (i in px.indices) {
+            val c = px[i]
+            val a = (c ushr 24) and 0xFF
+            val lum = max(max((c shr 16) and 0xFF, (c shr 8) and 0xFF), c and 0xFF)
+            px[i] = ((a * lum / 255) shl 24) or 0x00FFFFFF
+        }
+        val mask = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+        mask.prepareToDraw()
+        return ShaderBrush(ImageShader(mask.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
     }
 }
 

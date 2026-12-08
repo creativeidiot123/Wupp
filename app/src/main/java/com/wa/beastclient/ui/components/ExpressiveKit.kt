@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -182,7 +183,7 @@ fun ExpressiveSwitch(
     )
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 18.dp else 2.dp,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 520f),
         label = "pill_switch_thumb"
     )
     val interactionSource = remember { MutableInteractionSource() }
@@ -614,6 +615,7 @@ internal fun sharedMorph(
 ): androidx.graphics.shapes.Morph =
     morphCache.getOrPut(start to end) { androidx.graphics.shapes.Morph(start, end) }
 
+/** A shape between [start] and [end]. Pass fixed shapes (MaterialShapes); see [sharedMorph]. */
 @Composable
 fun rememberExpressiveMorphShape(
     start: androidx.graphics.shapes.RoundedPolygon,

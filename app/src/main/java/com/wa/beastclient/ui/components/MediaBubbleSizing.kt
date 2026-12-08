@@ -24,26 +24,44 @@ internal object MediaBubbleSizing {
     fun maxWidthFor(screenWidthDp: Float): Float =
         if (screenWidthDp > 0f) minOf(MAX_WIDTH_DP, screenWidthDp * MAX_WIDTH_SCREEN_FRACTION) else MAX_WIDTH_DP
 
+    /** Photos never take more than this share of the screen's height (matters on a phone on its side). */
+    const val MAX_HEIGHT_SCREEN_FRACTION = 0.62f
+
+    /** Tallest a photo may be: [MAX_HEIGHT_DP], or less on a short (landscape) screen. */
+    fun maxHeightFor(screenHeightDp: Float): Float =
+        if (screenHeightDp > 0f) {
+            minOf(MAX_HEIGHT_DP, screenHeightDp * MAX_HEIGHT_SCREEN_FRACTION).coerceAtLeast(MIN_HEIGHT_DP + 40f)
+        } else {
+            MAX_HEIGHT_DP
+        }
+
     /**
      * @param mediaWidth photo/video width in pixels (after rotation), 0 if unknown
      * @param mediaHeight photo/video height in pixels (after rotation), 0 if unknown
      * @param maxWidthDp widest the media may be, see [maxWidthFor]
+     * @param maxHeightDp tallest the media may be, see [maxHeightFor]
      */
-    fun fit(mediaWidth: Int, mediaHeight: Int, maxWidthDp: Float = MAX_WIDTH_DP): MediaBubbleSize {
+    fun fit(
+        mediaWidth: Int,
+        mediaHeight: Int,
+        maxWidthDp: Float = MAX_WIDTH_DP,
+        maxHeightDp: Float = MAX_HEIGHT_DP
+    ): MediaBubbleSize {
         val maxW = maxWidthDp.coerceAtLeast(MIN_WIDTH_DP)
+        val maxH = maxHeightDp.coerceIn(MIN_HEIGHT_DP, MAX_HEIGHT_DP)
         if (mediaWidth <= 0 || mediaHeight <= 0) {
-            return MediaBubbleSize(minOf(UNKNOWN_WIDTH_DP, maxW), UNKNOWN_HEIGHT_DP)
+            return MediaBubbleSize(minOf(UNKNOWN_WIDTH_DP, maxW), minOf(UNKNOWN_HEIGHT_DP, maxH))
         }
         val ratio = mediaWidth.toFloat() / mediaHeight.toFloat()
         // Fill the max box along whichever side runs out first, keeping the shape.
         var w: Float
         var h: Float
-        if (ratio >= maxW / MAX_HEIGHT_DP) {
+        if (ratio >= maxW / maxH) {
             w = maxW
             h = maxW / ratio
         } else {
-            h = MAX_HEIGHT_DP
-            w = MAX_HEIGHT_DP * ratio
+            h = maxH
+            w = maxH * ratio
         }
         // Very wide or very tall: keep a usable size and crop the overflow instead.
         if (h < MIN_HEIGHT_DP) h = MIN_HEIGHT_DP

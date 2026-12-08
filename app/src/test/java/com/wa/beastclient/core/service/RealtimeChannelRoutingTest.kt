@@ -11,6 +11,7 @@ class RealtimeChannelRoutingTest {
         assertEquals(RealtimeEventRoute.SYNC, resolveEventChannelRoute("HISTORY_SYNC_BATCH"))
         assertEquals(RealtimeEventRoute.SYNC, resolveEventChannelRoute("CONTACTS_SYNC_BATCH"))
         assertEquals(RealtimeEventRoute.SYNC, resolveEventChannelRoute("MEMBER_LABELS_SYNC"))
+        assertEquals(RealtimeEventRoute.SYNC, resolveEventChannelRoute("SAVED_CONTACT_NAMES"))
     }
 
     @Test

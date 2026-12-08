@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -191,7 +190,10 @@ data class WaColors(
     val divider: Color,
     val mediaScrim: Color,
     val doodleColor: Color,
-    val doodleTintAlpha: Float
+    val doodleTintAlpha: Float,
+    /** The person picked their own bubble colours; bright group bubbles then leave that side alone. */
+    val hasCustomOutgoingBubble: Boolean = false,
+    val hasCustomIncomingBubble: Boolean = false
 )
 
 
@@ -466,10 +468,11 @@ internal fun waColorsFromScheme(preset: WaColors, mode: WuppThemeMode, scheme: C
         appSurface = scheme.surface,
         elevatedBar = scheme.surfaceContainerHigh,
         outgoingBubble = scheme.primaryContainer,
+        // Incoming bubbles sit on the plain surface sheet, so they take the strongest surface
+        // step that still reads as neutral; the lower steps blended into the background.
         incomingBubble = when {
-            amoled -> scheme.surfaceContainer
-            isDark -> scheme.surfaceContainerLow
-            else -> scheme.surfaceContainerHigh
+            amoled -> scheme.surfaceContainerHigh
+            else -> scheme.surfaceContainerHighest
         },
         accentGreen = scheme.primary,
         brightGreen = scheme.primary,
@@ -481,7 +484,14 @@ internal fun waColorsFromScheme(preset: WaColors, mode: WuppThemeMode, scheme: C
         pillInactiveBg = scheme.surfaceContainerHigh,
         antiDeleteRed = scheme.error,
         divider = scheme.outlineVariant,
-        doodleColor = scheme.onSurfaceVariant
+        // The chat doodle is tinted with the theme's primary color, so it follows the accent and
+        // Material You, and kept faint so it never competes with the bubbles.
+        doodleColor = scheme.primary,
+        doodleTintAlpha = when {
+            amoled -> 0.07f
+            isDark -> 0.08f
+            else -> 0.12f
+        }
     )
 
 fun colorsForTheme(
@@ -498,13 +508,13 @@ fun colorsForTheme(
     val scheme = wuppColorScheme(mode, accent, pureBlackOled, dynamicScheme)
     var resolved = waColorsFromScheme(preset, mode, scheme, isDark, amoled)
     if (pureBlackOled) {
-        resolved = resolved.copy(doodleTintAlpha = 0.045f)
+        resolved = resolved.copy(doodleTintAlpha = 0.06f)
     }
     if (customOutgoingBubbleArgb != 0L) {
-        resolved = resolved.copy(outgoingBubble = Color(customOutgoingBubbleArgb))
+        resolved = resolved.copy(outgoingBubble = Color(customOutgoingBubbleArgb), hasCustomOutgoingBubble = true)
     }
     if (customIncomingBubbleArgb != 0L) {
-        resolved = resolved.copy(incomingBubble = Color(customIncomingBubbleArgb))
+        resolved = resolved.copy(incomingBubble = Color(customIncomingBubbleArgb), hasCustomIncomingBubble = true)
     }
     return resolved
 }
@@ -659,9 +669,9 @@ fun WuppTheme(
     ) {
         MaterialExpressiveTheme(
             colorScheme = m3Scheme,
-            // Expressive springs: moves and shape changes settle with a light bounce; fades and
-            // color changes never overshoot. The system's animation scale still applies.
-            motionScheme = MotionScheme.expressive(),
+            // No bounce anywhere: moves and shape changes glide onto their target and stop.
+            // The system's animation scale still applies.
+            motionScheme = WuppMotionScheme,
             shapes = expressiveShapes,
             typography = typography,
             content = content

@@ -1,5 +1,6 @@
 package com.wa.beastclient.ui.components
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -27,6 +28,15 @@ object MediaOrigins {
     /** Where the bubble for [messageId] is on screen now, or null if it isn't showing. */
     fun boundsOf(messageId: String): Rect? =
         coords[messageId]?.takeIf { it.isAttached }?.boundsInWindow()?.takeIf { it.width > 0f && it.height > 0f }
+}
+
+/**
+ * Runs [content] in its own recompose scope. State read inside it only re-runs [content], not
+ * the (possibly huge) composable around it. Inline containers like `Box` don't do this.
+ */
+@Composable
+fun IsolatedRecomposeScope(content: @Composable () -> Unit) {
+    content()
 }
 
 /** Tracks this photo/video bubble's spot for [MediaOrigins]. Storing it is cheap: no math until a tap. */

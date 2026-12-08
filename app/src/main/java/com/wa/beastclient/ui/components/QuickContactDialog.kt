@@ -74,7 +74,7 @@ fun QuickContactDialog(
     LaunchedEffect(chat.jid) {
         scale.animateTo(
             targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium)
+            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
         )
     }
 

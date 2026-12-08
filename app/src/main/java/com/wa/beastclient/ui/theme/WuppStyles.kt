@@ -52,8 +52,8 @@ data class WuppThemeLook(
 )
 
 fun WuppThemeMode.look(): WuppThemeLook = when (this) {
-    WuppThemeMode.LIGHT -> WuppThemeLook(WuppIconPack.OUTLINE, WuppTickStyle.CLASSIC, WuppBubbleStyle.EXPRESSIVE)
-    WuppThemeMode.AMOLED -> WuppThemeLook(WuppIconPack.THREAD, WuppTickStyle.CLASSIC, WuppBubbleStyle.EXPRESSIVE)
+    WuppThemeMode.LIGHT -> WuppThemeLook(WuppIconPack.OUTLINE, WuppTickStyle.DOTS, WuppBubbleStyle.EXPRESSIVE)
+    WuppThemeMode.AMOLED -> WuppThemeLook(WuppIconPack.THREAD, WuppTickStyle.DOTS, WuppBubbleStyle.EXPRESSIVE)
     WuppThemeMode.SYNTHWAVE -> WuppThemeLook(WuppIconPack.PIXEL, WuppTickStyle.BARS, WuppBubbleStyle.SQUARE)
     WuppThemeMode.SAKURA -> WuppThemeLook(WuppIconPack.DUOTONE, WuppTickStyle.DOTS, WuppBubbleStyle.LEAF)
     WuppThemeMode.NOIR_GOLD -> WuppThemeLook(WuppIconPack.SHARP, WuppTickStyle.DIAMONDS, WuppBubbleStyle.LEAF)

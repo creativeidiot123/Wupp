@@ -10,14 +10,13 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -42,10 +42,6 @@ import com.wa.beastclient.core.i18n.appString
 import com.wa.beastclient.core.service.WaRealtimeService
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.ui.icons.Icon
-import com.wa.beastclient.ui.theme.LocalWaColors
-import com.wa.beastclient.ui.theme.LocalWuppBubbleRadiusDp
-import com.wa.beastclient.ui.theme.LocalWuppBubbleStyle
-import com.wa.beastclient.ui.theme.WuppTextSize
 
 /** What the other person is doing right now, from the chat's stored typing state. */
 enum class TypingKind { NONE, TYPING, RECORDING }
@@ -75,21 +71,20 @@ fun typingStatusLabel(presence: String?, senderName: String = ""): String {
 }
 
 /**
- * The bubble with three bouncing dots shown under the newest message while the other
- * person types, like the official app. It stays until they stop, their message arrives,
- * or the safety timeout passes. In groups it shows who is typing.
+ * The typing row under the newest message: their photo, a small Material You pill with
+ * bouncing dots, and "Grace is typing…" (or "recording audio…") beside it. It stays until
+ * they stop, their message arrives, or the safety timeout passes.
  *
- * Springs in (Material 3 Expressive motion): the row opens with a spatial spring while the
- * bubble pops up from its bottom corner with a little bounce, and the color fades in without
- * overshooting. When their message lands, the bubble shrinks back and the message takes its place.
+ * [senderName] is the person typing. [avatar] draws their photo when available.
+ * The row springs in from the bottom start corner and leaves as the message arrives.
  */
 @Composable
 fun TypingBubble(
     kind: TypingKind,
     senderName: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    avatar: (@Composable () -> Unit)? = null
 ) {
-    val colors = LocalWaColors.current
     val context = LocalContext.current
     val appearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
     val reducedMotion = remember(appearance.reducedMotion, context) {
@@ -104,14 +99,9 @@ fun TypingBubble(
         else WaRealtimeService.TYPING_STATE_TYPING,
         senderName
     )
-    val shape = styledBubbleShape(
-        style = LocalWuppBubbleStyle.current,
-        isFromMe = false,
-        showTail = false,
-        isFirstInCluster = true,
-        isLastInCluster = true,
-        cornerRadiusDp = LocalWuppBubbleRadiusDp.current
-    )
+    // Material You: a soft primary-container pill with primary dots, so it follows the theme.
+    val pillColor = MaterialTheme.colorScheme.primaryContainer
+    val dotColor = MaterialTheme.colorScheme.primary
 
     val motion = MaterialTheme.motionScheme
     // Grow from the bubble's bottom start corner, the side incoming messages sit on.
@@ -138,40 +128,46 @@ fun TypingBubble(
         },
         label = "typing_bubble"
     ) {
-        Row(modifier = Modifier.padding(start = 4.dp, end = 64.dp, top = 4.dp, bottom = 2.dp)) {
-            Column(
-                modifier = Modifier
-                    .widthIn(min = 64.dp)
-                    .background(colors.incomingBubble, shape)
-                    .semantics { contentDescription = label }
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                if (senderName.isNotBlank()) {
-                    Text(
-                        text = senderName,
-                        color = colors.brightGreen,
-                        fontSize = WuppTextSize.BodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (shownKind.value == TypingKind.RECORDING) {
-                        Icon(
-                            imageVector = Icons.Rounded.Mic,
-                            contentDescription = null,
-                            tint = colors.brightGreen,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                    }
-                    TypingDots(
-                        color = colors.textSecondary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
+        // [their photo] [tinted pill with the dots] "Grace is typing…"
+        Row(
+            modifier = Modifier
+                .padding(start = 4.dp, end = 24.dp, top = 8.dp, bottom = 4.dp)
+                .semantics(mergeDescendants = true) { contentDescription = label },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (avatar != null) {
+                avatar()
+                Spacer(modifier = Modifier.width(10.dp))
             }
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(pillColor)
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (shownKind.value == TypingKind.RECORDING) {
+                    Icon(
+                        imageVector = Icons.Rounded.Mic,
+                        contentDescription = null,
+                        tint = dotColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                }
+                TypingDots(
+                    color = dotColor,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = label,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

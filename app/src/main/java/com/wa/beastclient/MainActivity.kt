@@ -3,7 +3,6 @@ package com.wa.beastclient
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.ui.motion.LocalScreenSettled
 import com.wa.beastclient.ui.motion.WuppMotion
-import com.wa.beastclient.ui.motion.isSettledOnScreen
 import com.wa.beastclient.core.i18n.appString
 
 import android.content.Context
@@ -18,6 +17,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,6 +76,9 @@ import com.wa.beastclient.ui.screens.LinkDeviceScreen
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.LocaleHelper
 import com.wa.beastclient.ui.theme.WuppTheme
+import com.wa.beastclient.ui.theme.rememberScrollFrameRateBoost
+import com.wa.beastclient.ui.theme.topRefreshRate
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.wa.beastclient.ui.components.ForwardMessageDialog
 import com.wa.bridge.whatsbridge.Whatsbridge
 import androidx.compose.material3.AlertDialog
@@ -503,6 +508,11 @@ open class MainActivity : FragmentActivity() {
                 bubbleStyle = stealth.bubbleStyle,
                 assetManager = assets
             ) {
+                // A light tick when a tap opens a chat. Follows the phone's "touch feedback" setting.
+                val openChatHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+                val tickOnChatOpen: () -> Unit = {
+                    openChatHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                }
                 val isRtlLayout = androidx.compose.ui.platform.LocalLayoutDirection.current ==
                     androidx.compose.ui.unit.LayoutDirection.Rtl
                 val navAppearance by com.wa.beastclient.domain.appearance.HomeAppearanceManager.config.collectAsStateWithLifecycle()
@@ -510,7 +520,13 @@ open class MainActivity : FragmentActivity() {
                     com.wa.beastclient.domain.appearance.HomeAppearanceManager.isReducedMotionEffective(this@MainActivity, navAppearance)
                 }
 
-                Box(modifier = Modifier.fillMaxSize()) {
+                // Lists scroll at the screen's top rate (120 Hz), not the 90 fps many phones pick.
+                // Follows the "High refresh rate" setting, like the display mode above.
+                val scrollFrameRate = remember(stealth.highRefreshRate) {
+                    if (stealth.highRefreshRate) topRefreshRate(this@MainActivity) else 0f
+                }
+                val scrollBoost = rememberScrollFrameRateBoost(scrollFrameRate)
+                Box(modifier = Modifier.fillMaxSize().nestedScroll(scrollBoost)) {
 
                     if (!setupDone) {
                     FirstInstallSetupScreen(
@@ -575,26 +591,56 @@ open class MainActivity : FragmentActivity() {
                         val callsListState = rememberLazyListState()
                         val toolsListState = rememberLazyListState()
 
-                        @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+                        // Wide windows (landscape, foldables, tablets): chat list on the left, the
+                        // open chat on the right. Back closes one screen at a time.
+                        val paneDirective = com.wa.beastclient.ui.navigation.rememberWuppPaneDirective()
+                        val twoPane = paneDirective.maxHorizontalPartitions >= 2
+                        @OptIn(androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi::class)
+                        val listDetailStrategy = androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy<androidx.navigation3.runtime.NavKey>(
+                            backNavigationBehavior = androidx.compose.material3.adaptive.navigation.BackNavigationBehavior.PopLatest,
+                            directive = paneDirective
+                        )
+
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            com.wa.beastclient.ui.navigation.LocalWuppOpenChatJid provides (if (twoPane) currentChatJid else null)
+                        ) {
+                        @OptIn(ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi::class)
                         NavDisplay(
                             backStack = backStack,
+                            // Side camera cutouts and side nav buttons (landscape) are kept clear
+                            // once here, for every pane. Screens' own Scaffolds see them as used.
+                            modifier = Modifier
+                                .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                                .windowInsetsPadding(
+                                    androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(
+                                        androidx.compose.foundation.layout.WindowInsetsSides.Horizontal
+                                    )
+                                ),
                             onBack = {
                                 if (!isAppLocked) {
                                     WuppBackStackOps.popBack(backStack)
                                 }
                             },
-                            // Plain side slide, like a stock Android app (see WuppMotion).
+                            sceneStrategies = listOf(listDetailStrategy),
+                            // Android's forward/back move; the back gesture previews the screen
+                            // behind before it commits (see WuppMotion).
                             transitionSpec = { WuppMotion.push(isRtlLayout, reducedMotionNav) },
                             popTransitionSpec = { WuppMotion.pop(isRtlLayout, reducedMotionNav) },
-                            predictivePopTransitionSpec = { WuppMotion.pop(isRtlLayout, reducedMotionNav) },
+                            predictivePopTransitionSpec = { swipeEdge ->
+                                WuppMotion.predictivePop(isRtlLayout, reducedMotionNav, swipeEdge)
+                            },
                             entryProvider = entryProvider {
-                                entry<WuppRoute.Home> {
+                                entry<WuppRoute.Home>(
+                                    metadata = androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy.listPane(
+                                        detailPlaceholder = { com.wa.beastclient.ui.components.ChatPanePlaceholder() }
+                                    )
+                                ) {
                                     androidx.compose.runtime.CompositionLocalProvider(
                                         com.wa.beastclient.ui.navigation.LocalChatPrewarm provides remember(vm) { { jid: String -> vm.prewarmChat(jid) } }
                                     ) {
                                         HomeScreen(
                                             viewModel = vm,
-                                            onOpenChat = { jid -> WuppBackStackOps.openChat(backStack, jid) },
+                                            onOpenChat = { jid -> tickOnChatOpen(); WuppBackStackOps.openChat(backStack, jid) },
                                             onOpenContactInfo = { jid -> WuppBackStackOps.openContactInfo(backStack, jid) },
                                             currentTab = homeTab,
                                             onSelectTab = { homeTab = it },
@@ -625,12 +671,12 @@ open class MainActivity : FragmentActivity() {
                                         )
                                     }
                                 }
-                                entry<WuppRoute.Chat> { route ->
+                                entry<WuppRoute.Chat>(
+                                    metadata = androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy.detailPane()
+                                ) { route ->
                                     // Photo decoding and read-ahead wait until the chat has slid in.
                                     val chatNavTransition = androidx.navigation3.ui.LocalNavAnimatedContentScope.current.transition
-                                    val chatSettled: () -> Boolean = remember(chatNavTransition) {
-                                        { chatNavTransition.isSettledOnScreen() }
-                                    }
+                                    val chatSettled = com.wa.beastclient.ui.motion.rememberScreenSettled(chatNavTransition)
                                     // Frames while the chat slides in are logged as "chat-open".
                                     LaunchedEffect(chatNavTransition) {
                                         androidx.compose.runtime.snapshotFlow {
@@ -641,26 +687,51 @@ open class MainActivity : FragmentActivity() {
                                     androidx.compose.runtime.DisposableEffect(chatNavTransition) {
                                         onDispose { com.wa.beastclient.core.perf.FrameJankMonitor.opening = false }
                                     }
-                                    androidx.compose.runtime.CompositionLocalProvider(LocalScreenSettled provides chatSettled) {
-                                        ChatScreen(
+                                    // Side by side, the back arrow shows only when this chat is the top
+                                    // screen and Back leads somewhere other than the list already showing
+                                    // (with contact info open beside it, that pane has its own back).
+                                    val showChatBack = !twoPane || (backStack.lastOrNull() == route && backStack.size > 2)
+                                    // Back would close this chat (or already has): round its corners as it shrinks.
+                                    com.wa.beastclient.ui.motion.NavPageCorners(
+                                        leaving = !twoPane && WuppBackStackOps.isClosing(backStack, route),
+                                        reducedMotion = reducedMotionNav
+                                    ) {
+                                    // Photo sizes follow the pane the chat is drawn in, not the whole screen.
+                                    androidx.compose.foundation.layout.BoxWithConstraints {
+                                        androidx.compose.runtime.CompositionLocalProvider(
+                                            LocalScreenSettled provides chatSettled,
+                                            com.wa.beastclient.ui.navigation.LocalWuppChatPaneWidthDp provides maxWidth.value
+                                        ) {
+                                            ChatScreen(
+                                                chatJid = route.chatJid,
+                                                viewModel = vm,
+                                                onBack = { WuppBackStackOps.popBack(backStack) },
+                                                onOpenContactInfo = { jid -> WuppBackStackOps.openContactInfo(backStack, jid) },
+                                                onNavigateToChat = { jid -> tickOnChatOpen(); WuppBackStackOps.pushChat(backStack, jid) },
+                                                showBackButton = showChatBack
+                                            )
+                                        }
+                                    }
+                                    }
+                                }
+                                entry<WuppRoute.ContactInfo>(
+                                    metadata = androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy.extraPane()
+                                ) { route ->
+                                    com.wa.beastclient.ui.motion.NavPageCorners(
+                                        leaving = !twoPane && WuppBackStackOps.isClosing(backStack, route),
+                                        reducedMotion = reducedMotionNav
+                                    ) {
+                                        ContactInfoScreen(
                                             chatJid = route.chatJid,
                                             viewModel = vm,
                                             onBack = { WuppBackStackOps.popBack(backStack) },
-                                            onOpenContactInfo = { jid -> WuppBackStackOps.openContactInfo(backStack, jid) },
-                                            onNavigateToChat = { jid -> WuppBackStackOps.pushChat(backStack, jid) }
+                                            onOpenChat = { jid -> tickOnChatOpen(); WuppBackStackOps.pushChat(backStack, jid) }
                                         )
                                     }
                                 }
-                                entry<WuppRoute.ContactInfo> { route ->
-                                    ContactInfoScreen(
-                                        chatJid = route.chatJid,
-                                        viewModel = vm,
-                                        onBack = { WuppBackStackOps.popBack(backStack) },
-                                        onOpenChat = { jid -> WuppBackStackOps.pushChat(backStack, jid) }
-                                    )
-                                }
                             }
                         )
+                        }
                     }
                 }
 

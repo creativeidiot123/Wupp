@@ -548,6 +548,7 @@ pub async fn normalize_message(
         "memberLabelTsMs": member_label.as_ref().map(|(_, t)| *t).unwrap_or(0),
         "hasMemberLabel": member_label.is_some(),
         "hdParentId": extract_dual_upload_parent_id(raw_msg),
+        "albumParentId": extract_album_parent_id(raw_msg),
         "reactionSummary": "",
         "isSync": from_history,
         "linkPreview": link_preview,
@@ -665,6 +666,33 @@ pub(crate) fn member_label_ts_ms(label_ts_secs: Option<i64>, fallback_ms: i64) -
 /// Returns the normal copy's id for the HD one so the app can show only one (#412).
 fn extract_dual_upload_parent_id(raw: &wa::Message) -> String {
     use wa::message_association::AssociationType as A;
+    association_parent_id(raw, |t| {
+        matches!(
+            t,
+            A::HD_IMAGE_DUAL_UPLOAD
+                | A::HD_VIDEO_DUAL_UPLOAD
+                | A::HEVC_VIDEO_DUAL_UPLOAD
+                | A::AV1_VIDEO_DUAL_UPLOAD
+                | A::STREAMED_HD_VIDEO_DUAL_UPLOAD
+                | A::ORIGINAL_VIDEO_DUAL_UPLOAD
+                | A::ORIGINAL_IMAGE_DUAL_UPLOAD
+        )
+    })
+}
+
+/// Photos and videos the sender picked together arrive as separate messages, each pointing at
+/// one album message. Returns that album's id so the app can show them as one grid.
+fn extract_album_parent_id(raw: &wa::Message) -> String {
+    use wa::message_association::AssociationType as A;
+    association_parent_id(raw, |t| matches!(t, A::MEDIA_ALBUM))
+}
+
+/// The parent message id from the first message association whose type matches [wanted],
+/// looking at the message, a wrapped child message and the base message.
+fn association_parent_id(
+    raw: &wa::Message,
+    wanted: impl Fn(wa::message_association::AssociationType) -> bool,
+) -> String {
     let inner = raw
         .associated_child_message
         .as_option()
@@ -674,20 +702,7 @@ fn extract_dual_upload_parent_id(raw: &wa::Message) -> String {
         .flatten()
         .filter_map(|m| m.message_context_info.as_option())
         .filter_map(|ctx| ctx.message_association.as_option())
-        .find(|a| {
-            matches!(
-                a.association_type,
-                Some(
-                    A::HD_IMAGE_DUAL_UPLOAD
-                        | A::HD_VIDEO_DUAL_UPLOAD
-                        | A::HEVC_VIDEO_DUAL_UPLOAD
-                        | A::AV1_VIDEO_DUAL_UPLOAD
-                        | A::STREAMED_HD_VIDEO_DUAL_UPLOAD
-                        | A::ORIGINAL_VIDEO_DUAL_UPLOAD
-                        | A::ORIGINAL_IMAGE_DUAL_UPLOAD
-                )
-            )
-        })
+        .find(|a| a.association_type.as_ref().is_some_and(|t| wanted(t.clone())))
         .and_then(|a| a.parent_message_key.as_option())
         .and_then(|k| k.id.clone())
         .unwrap_or_default()

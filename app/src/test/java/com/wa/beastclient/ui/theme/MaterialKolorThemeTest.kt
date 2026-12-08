@@ -46,12 +46,15 @@ class MaterialKolorThemeTest {
         assertFalse(wa.isDark)
         assertEquals(scheme.primary, wa.accentGreen)
         assertEquals(scheme.primaryContainer, wa.outgoingBubble)
-        assertEquals(scheme.surfaceContainerHigh, wa.incomingBubble)
+        assertEquals(scheme.surfaceContainerHighest, wa.incomingBubble)
         assertEquals(scheme.surface, wa.appSurface)
         assertEquals(scheme.secondaryContainer, wa.pillActiveBg)
 
         val dark = colorsForTheme(WuppThemeMode.GLACIER)
-        assertEquals(wuppColorScheme(WuppThemeMode.GLACIER).surfaceContainerLow, dark.incomingBubble)
+        assertEquals(wuppColorScheme(WuppThemeMode.GLACIER).surfaceContainerHighest, dark.incomingBubble)
+
+        val amoled = colorsForTheme(WuppThemeMode.AMOLED)
+        assertEquals(wuppColorScheme(WuppThemeMode.AMOLED).surfaceContainerHigh, amoled.incomingBubble)
     }
 
     @Test

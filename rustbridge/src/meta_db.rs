@@ -398,6 +398,46 @@ pub async fn list_contact_lid_pn_pairs(shared: &SharedSqlite) -> Vec<(String, St
         .collect()
 }
 
+/// Every contact with an address-book name (from the phone's contact sync, not a profile name),
+/// as `(jid, lid, full_name)`. Local only.
+pub async fn list_saved_contact_names(shared: &SharedSqlite) -> Vec<(String, String, String)> {
+    shared
+        .read(move |conn| {
+            diesel::sql_query(
+                "SELECT jid, lid, full_name, push_name, business_name
+                 FROM wa_contacts
+                 WHERE full_name != ''",
+            )
+            .get_results::<ContactMetaRow>(conn)
+            .map_err(|e| StoreError::Database(Box::new(e)))
+        })
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .map(|row| (row.jid, row.lid, row.full_name))
+        .collect()
+}
+
+/// Removes our own hidden id from any contact row that isn't ours. Older builds could save it on
+/// the other person's row when we sent them a message. Local only.
+pub async fn unlink_own_lid_from_others(shared: &SharedSqlite, own_pn: &str, own_lid: &str) {
+    if !own_pn.ends_with("@s.whatsapp.net") || !own_lid.ends_with("@lid") {
+        return;
+    }
+    let pn_s = own_pn.to_string();
+    let lid_s = own_lid.to_string();
+    let _ = shared
+        .run(move |conn| {
+            diesel::sql_query("UPDATE wa_contacts SET lid = '' WHERE lid = ?1 AND jid != ?2")
+                .bind::<Text, _>(lid_s)
+                .bind::<Text, _>(pn_s)
+                .execute(conn)
+                .map_err(|e| StoreError::Database(Box::new(e)))?;
+            Ok(())
+        })
+        .await;
+}
+
 pub async fn should_skip_avatar_fetch(shared: &SharedSqlite, jid: &str) -> bool {
     let jid_s = jid.to_string();
     let row = shared

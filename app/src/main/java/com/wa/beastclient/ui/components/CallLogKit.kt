@@ -347,9 +347,9 @@ fun CallMessageCard(
     val colors = LocalWaColors.current
     val tone = if (info.isMissed) colors.antiDeleteRed else colors.accentGreen
     val metaColor = if (info.isOutgoing && colors.isDark) Color.White.copy(alpha = 0.72f) else colors.textSecondary
+    // Only as wide as what it says, like a text bubble; a fixed width left an empty strip.
     Row(
         modifier = modifier
-            .fillMaxWidth()
             .combinedClickable(
                 onClickLabel = appString(R.string.call_log_call_back),
                 onClick = onClick,
@@ -373,7 +373,7 @@ fun CallMessageCard(
             )
         }
         Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f, fill = false).padding(end = 2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = info.title,

@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.ui.theme.WuppRadius
@@ -122,54 +123,76 @@ fun styledBubbleShape(
     cornerRadiusDp: Int,
     tailOnTop: Boolean = false
 ): Shape {
+    val classic = style == com.wa.beastclient.ui.theme.WuppBubbleStyle.AUTO ||
+        style == com.wa.beastclient.ui.theme.WuppBubbleStyle.CLASSIC
+    if (classic && showTail) return TailBubbleShape(isFromMe, true, cornerRadiusDp, tailOnTop)
+    return styledBubbleCorners(style, isFromMe, isFirstInCluster, isLastInCluster, cornerRadiusDp).toShape()
+}
+
+/** The four corner sizes of a bubble, start/end following the layout direction. */
+data class BubbleCorners(val topStart: Dp, val topEnd: Dp, val bottomEnd: Dp, val bottomStart: Dp) {
+    fun toShape(): RoundedCornerShape =
+        RoundedCornerShape(topStart = topStart, topEnd = topEnd, bottomEnd = bottomEnd, bottomStart = bottomStart)
+}
+
+/**
+ * Corner sizes for the chosen [WuppBubbleStyle] (a tailed bubble counts as its plain rounded
+ * body). [isFromMe] decides which side is the sender's; first/last tell where the bubble sits in a
+ * run of messages from one person.
+ */
+fun styledBubbleCorners(
+    style: com.wa.beastclient.ui.theme.WuppBubbleStyle,
+    isFromMe: Boolean,
+    isFirstInCluster: Boolean,
+    isLastInCluster: Boolean,
+    cornerRadiusDp: Int
+): BubbleCorners {
     val r = cornerRadiusDp.coerceIn(4, 24).dp
+    // Joined corners on the sender's side, so a run of messages reads as one block.
+    fun joinedOnSenderSide(big: Dp, joined: Dp): BubbleCorners {
+        val senderTop = if (isFirstInCluster) big else joined
+        val senderBottom = if (isLastInCluster) big else joined
+        return if (isFromMe) {
+            BubbleCorners(topStart = big, topEnd = senderTop, bottomEnd = senderBottom, bottomStart = big)
+        } else {
+            BubbleCorners(topStart = senderTop, topEnd = big, bottomEnd = big, bottomStart = senderBottom)
+        }
+    }
     return when (style) {
-        // Material 3 Expressive bubbles: extra-large corners (Compose caps them at half the
-        // bubble's height) and no tail; a run of messages from one person joins with small
-        // corners on the sender's side.
-        com.wa.beastclient.ui.theme.WuppBubbleStyle.EXPRESSIVE -> {
-            val big = WuppRadius.Sheet
-            val joined = WuppRadius.XSmall
-            val senderTop = if (isFirstInCluster) big else joined
-            val senderBottom = if (isLastInCluster) big else joined
-            if (isFromMe) {
-                RoundedCornerShape(topStart = big, topEnd = senderTop, bottomEnd = senderBottom, bottomStart = big)
-            } else {
-                RoundedCornerShape(topStart = senderTop, topEnd = big, bottomEnd = big, bottomStart = senderBottom)
-            }
-        }
-
+        // Material 3 Expressive bubbles: 20dp corners and no tail. Fully round (28dp) ends made
+        // one-line bubbles look like swollen pills.
+        com.wa.beastclient.ui.theme.WuppBubbleStyle.EXPRESSIVE -> joinedOnSenderSide(WuppRadius.XLarge, WuppRadius.XSmall)
         com.wa.beastclient.ui.theme.WuppBubbleStyle.AUTO,
-        com.wa.beastclient.ui.theme.WuppBubbleStyle.CLASSIC ->
-            if (showTail) TailBubbleShape(isFromMe, true, cornerRadiusDp, tailOnTop) else whatsAppClusterInnerShape(cornerRadiusDp)
-
-        com.wa.beastclient.ui.theme.WuppBubbleStyle.ROUND -> RoundedCornerShape(maxOf(r, 20.dp))
-
-        com.wa.beastclient.ui.theme.WuppBubbleStyle.STACK -> {
-            // Joined corners on the sender's side, so a run of messages reads as one block.
-            val big = maxOf(r, 18.dp)
-            val joined = 5.dp
-            val senderTop = if (isFirstInCluster) big else joined
-            val senderBottom = if (isLastInCluster) big else joined
-            if (isFromMe) {
-                RoundedCornerShape(topStart = big, topEnd = senderTop, bottomEnd = senderBottom, bottomStart = big)
-            } else {
-                RoundedCornerShape(topStart = senderTop, topEnd = big, bottomEnd = big, bottomStart = senderBottom)
-            }
-        }
-
+        com.wa.beastclient.ui.theme.WuppBubbleStyle.CLASSIC,
+        com.wa.beastclient.ui.theme.WuppBubbleStyle.OUTLINE -> BubbleCorners(r, r, r, r)
+        com.wa.beastclient.ui.theme.WuppBubbleStyle.ROUND -> maxOf(r, 20.dp).let { BubbleCorners(it, it, it, it) }
+        com.wa.beastclient.ui.theme.WuppBubbleStyle.STACK -> joinedOnSenderSide(maxOf(r, 18.dp), 5.dp)
         com.wa.beastclient.ui.theme.WuppBubbleStyle.LEAF -> {
             val big = maxOf(r, 18.dp)
             val small = 4.dp
-            if (isFromMe) {
-                RoundedCornerShape(topStart = big, topEnd = small, bottomEnd = big, bottomStart = small)
-            } else {
-                RoundedCornerShape(topStart = small, topEnd = big, bottomEnd = small, bottomStart = big)
-            }
+            if (isFromMe) BubbleCorners(big, small, big, small) else BubbleCorners(small, big, small, big)
         }
-
-        com.wa.beastclient.ui.theme.WuppBubbleStyle.SQUARE -> RoundedCornerShape(3.dp)
-
-        com.wa.beastclient.ui.theme.WuppBubbleStyle.OUTLINE -> RoundedCornerShape(r)
+        com.wa.beastclient.ui.theme.WuppBubbleStyle.SQUARE -> BubbleCorners(3.dp, 3.dp, 3.dp, 3.dp)
     }
+}
+
+/**
+ * Shape for a photo or video set inside a bubble with an even [inset] all round: each corner is
+ * the bubble's corner minus the inset, so the gap stays the same width along the curve. A side
+ * with other content next to it (a name or reply above, a caption below) gets small inner corners.
+ */
+fun insetMediaShape(
+    bubble: BubbleCorners,
+    inset: Dp,
+    contentAbove: Boolean,
+    contentBelow: Boolean,
+    innerCorner: Dp = WuppRadius.Small
+): RoundedCornerShape {
+    fun shrink(corner: Dp) = (corner - inset).coerceAtLeast(innerCorner)
+    return RoundedCornerShape(
+        topStart = if (contentAbove) innerCorner else shrink(bubble.topStart),
+        topEnd = if (contentAbove) innerCorner else shrink(bubble.topEnd),
+        bottomEnd = if (contentBelow) innerCorner else shrink(bubble.bottomEnd),
+        bottomStart = if (contentBelow) innerCorner else shrink(bubble.bottomStart)
+    )
 }

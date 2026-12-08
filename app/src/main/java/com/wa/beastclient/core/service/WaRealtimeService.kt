@@ -69,6 +69,8 @@ import com.wa.beastclient.domain.security.AppLockManager
 import com.wa.beastclient.domain.security.AppLockMode
 import com.wa.beastclient.domain.contacts.MemberLabelStore
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
+import com.wa.beastclient.domain.storage.DownloadedMediaStore
+import com.wa.beastclient.domain.storage.isPastKeepMediaWindow
 import com.wa.beastclient.ui.components.isOwnStatusSender
 import com.wa.bridge.whatsbridge.NativeBridgeCallback
 import com.wa.bridge.whatsbridge.Whatsbridge
@@ -84,6 +86,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -274,6 +277,7 @@ internal fun resolveEventChannelRoute(eventType: String): RealtimeEventRoute = w
     "HISTORY_SYNC_BATCH",
     "CONTACTS_SYNC_BATCH",
     "LID_PN_MAPPINGS",
+    "SAVED_CONTACT_NAMES",
     "MEMBER_LABELS_SYNC" -> RealtimeEventRoute.SYNC
     "MEDIA_DOWNLOADED",
     "MEDIA_DOWNLOAD_STATUS" -> RealtimeEventRoute.MEDIA
@@ -316,6 +320,10 @@ class WaRealtimeService : Service() {
     @Volatile
     private var lastNetworkResetMs: Long = 0L
     private val pushnameCache = ConcurrentHashMap<String, String>()
+
+    /** Account whose saved names were already reconciled in this service run. */
+    @Volatile
+    private var savedNamesReconciledFor: String? = null
     private val requestedAvatarJids = ConcurrentHashMap.newKeySet<String>()
     private val pendingAvatarBatch = ConcurrentHashMap.newKeySet<String>()
 
@@ -340,6 +348,7 @@ class WaRealtimeService : Service() {
     private var lastLidHealElapsedMs: Long = 0L
     @Volatile
     private var lastStatusSweepElapsedMs: Long = 0L
+    private var mediaKeepJob: Job? = null
     private val typingExpiryJobs = ConcurrentHashMap<String, Job>()
     private var postConnectSyncJob: Job? = null
     private var missingAvatarSyncJob: Job? = null
@@ -420,19 +429,24 @@ class WaRealtimeService : Service() {
             pushnameCache[target] = "Meta AI"
             return target
         }
+        // Never join someone else's id to one of ours (their chat would merge into ours and they
+        // would show as "You").
+        val ownPn = _bridgeStatus.value.ownJid
+        val ownLid = _bridgeStatus.value.ownLid
+        val pairAlt = if (isCrossSelfPair(jid, alt, ownPn, ownLid)) "" else alt
         val mapped = when {
-            jid.endsWith("@lid") && alt.endsWith("@s.whatsapp.net") -> {
-                rememberAndPersistAlias(applicationContext, lidJid = jid, pnJid = alt)
-                mergeDuplicateAliasIfUnverified(canonicalJid = alt, duplicateJid = jid)
-                pushnameCache[jid]?.let { n -> rememberPushname(alt, n) }
-                if (activeChatJid.value == jid) activeChatJid.value = alt
-                alt
+            jid.endsWith("@lid") && pairAlt.endsWith("@s.whatsapp.net") -> {
+                rememberAndPersistAlias(applicationContext, lidJid = jid, pnJid = pairAlt)
+                mergeDuplicateAliasIfUnverified(canonicalJid = pairAlt, duplicateJid = jid)
+                pushnameCache[jid]?.let { n -> rememberPushname(pairAlt, n) }
+                if (activeChatJid.value == jid) activeChatJid.value = pairAlt
+                pairAlt
             }
-            jid.endsWith("@s.whatsapp.net") && alt.endsWith("@lid") -> {
-                rememberAndPersistAlias(applicationContext, lidJid = alt, pnJid = jid)
-                mergeDuplicateAliasIfUnverified(canonicalJid = jid, duplicateJid = alt)
-                pushnameCache[alt]?.let { n -> rememberPushname(jid, n) }
-                if (activeChatJid.value == alt) activeChatJid.value = jid
+            jid.endsWith("@s.whatsapp.net") && pairAlt.endsWith("@lid") -> {
+                rememberAndPersistAlias(applicationContext, lidJid = pairAlt, pnJid = jid)
+                mergeDuplicateAliasIfUnverified(canonicalJid = jid, duplicateJid = pairAlt)
+                pushnameCache[pairAlt]?.let { n -> rememberPushname(jid, n) }
+                if (activeChatJid.value == pairAlt) activeChatJid.value = jid
                 jid
             }
             else -> {
@@ -700,7 +714,24 @@ class WaRealtimeService : Service() {
         if (removed > 0) com.wa.beastclient.core.logging.AppLogManager.log("INFO", TAG, "Removed $removed sticker(s) wrongly saved to the gallery")
     }
 
+    /**
+     * "Keep media": clears received photos and videos nobody opened for a while, at most once a
+     * day. Restarted on account switch so it always works on the active account. Phone-only.
+     */
+    private fun launchMediaKeepCleanup() {
+        mediaKeepJob?.cancel()
+        mediaKeepJob = serviceScope.launch {
+            delay(MEDIA_KEEP_FIRST_RUN_DELAY_MS) // let startup and sync settle first
+            while (isActive) {
+                runCatching { DownloadedMediaStore.removeExpiredIfDue(applicationContext, dao) }
+                    .onFailure { Log.w(TAG, "Keep media cleanup failed: ${it.message}") }
+                delay(MEDIA_KEEP_CHECK_EVERY_MS)
+            }
+        }
+    }
+
     private fun launchStartupMaintenance() {
+        launchMediaKeepCleanup()
         serviceScope.launch {
             reloadGroupLocks(applicationContext)
             runCatching {
@@ -813,6 +844,7 @@ class WaRealtimeService : Service() {
         typingExpiryJobs.values.forEach { it.cancel() }
         typingExpiryJobs.clear()
         _typingSenderNames.value = emptyMap()
+        _typingSenderJids.value = emptyMap()
         if (drainEventChannels) {
             while (callChannel.tryReceive().isSuccess) {}
             while (realtimeChannel.tryReceive().isSuccess) {}
@@ -1594,7 +1626,8 @@ class WaRealtimeService : Service() {
                     }
                 }
                 if (pendingViewOnceMigration == null && own.endsWith("@s.whatsapp.net") && ownLid.endsWith("@lid")) {
-                    rememberAndPersistAlias(applicationContext, lidJid = ownLid, pnJid = own)
+                    purgeCrossSelfAliases(applicationContext, ownPn = own, ownLid = ownLid)
+                    rememberAndPersistAlias(applicationContext, lidJid = ownLid, pnJid = own, ownPn = own, ownLid = ownLid)
                 }
                 when (st) {
                     "CONNECTED" -> {
@@ -1740,6 +1773,7 @@ class WaRealtimeService : Service() {
                 }
             }
             "LID_PN_MAPPINGS" -> handleLidPnMappings(json)
+            "SAVED_CONTACT_NAMES" -> handleSavedContactNames(json)
             "MEMBER_LABEL_UPDATE" -> handleMemberLabelUpdate(json.optString("groupJid"), json)
             "MEMBER_LABELS_SYNC" -> {
                 val groupJid = json.optString("groupJid")
@@ -1949,14 +1983,16 @@ class WaRealtimeService : Service() {
             for (ch in chatsList) {
                 if (!ch.isGroup && !ch.isCommunityParent && !ch.jid.endsWith("@newsletter")) {
                     val bare = ch.jid.substringBefore("@")
-                    val savedName = ch.name.isNotBlank() && ch.name != bare && ch.name != ch.jid && !ch.name.startsWith("+")
                     syncedContacts.add(
                         ContactEntity(
                             jid = ch.jid,
                             name = ch.name.ifBlank { bare },
                             aboutText = ch.aboutText,
                             avatarPath = ch.avatarPath,
-                            isSaved = savedName,
+                            // A history chat's name is often just the person's profile name, so it
+                            // never makes them a saved contact. Saved names come from the phone's
+                            // contact sync (SAVED_CONTACT_NAMES, CHAT_META_UPDATE) or the phonebook.
+                            isSaved = false,
                             updatedAt = maxOf(ch.lastMessageTimestamp, System.currentTimeMillis())
                         )
                     )
@@ -3505,9 +3541,11 @@ class WaRealtimeService : Service() {
         if (isGroupChat && text.isNotBlank() && rawSender.isNotBlank()) {
             val sender = canonicalizeAndMergeAlias(rawSender, altSender).ifBlank { rawSender }
             val name = resolveSenderNameLocally(sender, altSender, "", chatJid).trim()
-            setTypingSenderName(chatJid, name.takeIf {
-                DeviceContactFallbackResolver.isUsableDisplayName(it, sender, altSender)
-            }.orEmpty())
+            setTypingSenderName(
+                chatJid,
+                name.takeIf { DeviceContactFallbackResolver.isUsableDisplayName(it, sender, altSender) }.orEmpty(),
+                senderJid = sender
+            )
         } else {
             setTypingSenderName(chatJid, "")
         }
@@ -3528,6 +3566,86 @@ class WaRealtimeService : Service() {
         if (typingExpiryJobs.remove(chatJid)?.also { it.cancel() } == null) return
         dao.updateChatTypingState(chatJid, "")
         setTypingSenderName(chatJid, "")
+    }
+
+    /**
+     * The address-book names the bridge holds (from the phone's contact sync), sent on connect.
+     * Puts saved names back where a profile name replaced them, and stops treating people as
+     * saved when they are in neither that list nor the phonebook. Local only: no server requests.
+     */
+    private suspend fun handleSavedContactNames(json: JSONObject) {
+        val arr = json.optJSONArray("contacts") ?: return
+        if (arr.length() == 0) return
+        // Sent on every reconnect; once per account is enough; later changes arrive live.
+        val account = _bridgeStatus.value.ownJid
+        if (account.isNotBlank() && savedNamesReconciledFor == account) return
+        val now = System.currentTimeMillis()
+        val preferPhonebook = DeviceContactFallbackResolver.isPreferPhonebookEnabled()
+        val contactsByJid = dao.getAllContactsOnce().associateBy { it.jid }
+        val chatsByJid = dao.getAllChatsOnce().associateBy { it.jid }
+        val savedIds = HashSet<String>(arr.length() * 3)
+        val updates = ArrayList<ContactEntity>()
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val jid = stripJidDevice(item.optString("jid"))
+            val lid = stripJidDevice(item.optString("lid"))
+            val serverName = item.optString("name").trim()
+            if (jid.isBlank() || serverName.isBlank()) continue
+            // Contacts and chats are stored under the phone id when it's known.
+            val canonical = when {
+                jid.endsWith("@s.whatsapp.net") -> jid
+                jid.endsWith("@lid") -> persistedLidToPn[jid] ?: jid
+                else -> continue
+            }
+            val alt = lid.takeIf { it.endsWith("@lid") && it != canonical }.orEmpty()
+            savedIds.add(jid)
+            savedIds.add(canonical)
+            if (alt.isNotBlank()) savedIds.add(alt)
+            val name = (if (preferPhonebook) {
+                DeviceContactFallbackResolver.lookupForParticipant(applicationContext, canonical, alt)
+            } else null) ?: serverName
+            if (!DeviceContactFallbackResolver.isUsableDisplayName(name, canonical, alt)) continue
+            pushnameCache[canonical] = name
+            if (alt.isNotBlank()) pushnameCache[alt] = name
+            val existing = contactsByJid[canonical]
+            if (existing == null || !existing.isSaved || existing.name != name) {
+                updates.add(ContactEntity(jid = canonical, name = name, isSaved = true, updatedAt = now))
+            }
+            var renamed = false
+            for (chatJid in listOf(canonical, alt)) {
+                val chat = chatsByJid[chatJid] ?: continue
+                if (chat.name != name) {
+                    dao.updateChatName(chatJid, name, overwrite = true)
+                    renamed = true
+                }
+            }
+            if (renamed || existing?.name != name) {
+                propagateStatusAndSenderName(canonical, name, overwriteStatus = true)
+            }
+        }
+        if (updates.isNotEmpty()) dao.upsertContacts(updates)
+        if (account.isNotBlank()) savedNamesReconciledFor = account
+
+        // Older builds marked anyone whose chat had a profile name as saved, so strangers from
+        // groups showed up in New chat. Keep "saved" only for people really saved somewhere.
+        if (savedIds.isEmpty()) return
+        val lidsByPn = HashMap<String, MutableList<String>>()
+        for ((l, pn) in persistedLidToPn) lidsByPn.getOrPut(pn) { ArrayList(1) }.add(l)
+        val notSaved = contactsByJid.values.filter { c ->
+            if (!c.isSaved) return@filter false
+            val clean = stripJidDevice(c.jid)
+            val aliases = if (clean.endsWith("@lid")) {
+                listOfNotNull(persistedLidToPn[clean])
+            } else {
+                lidsByPn[clean].orEmpty()
+            }
+            clean !in savedIds && aliases.none { it in savedIds } &&
+                !DeviceContactFallbackResolver.hasSavedPhonebookContact(applicationContext, clean, aliases.firstOrNull().orEmpty())
+        }.map { it.jid }
+        if (notSaved.isNotEmpty()) {
+            notSaved.chunked(500).forEach { dao.markContactsUnsaved(it) }
+            Log.i(TAG, "Saved names: fixed ${updates.size}, unmarked ${notSaved.size} profile-name-only contacts")
+        }
     }
 
     private suspend fun handleContactsSyncBatch(json: JSONObject) {
@@ -4107,7 +4225,8 @@ class WaRealtimeService : Service() {
             // A business message's buttons, list and cards (msgType INTERACTIVE).
             interactiveJson = json.optJSONObject("interactive")?.toString().orEmpty(),
             isForwarded = json.optBoolean("isForwarded", false),
-            forwardingScore = json.optInt("forwardingScore", 0).coerceAtLeast(0)
+            forwardingScore = json.optInt("forwardingScore", 0).coerceAtLeast(0),
+            albumParentId = json.optString("albumParentId").trim()
         ).withLinkPreview(
             applicationContext,
             LinkPreviewStore.fromBridgeJson(json.optJSONObject("linkPreview"))
@@ -4116,6 +4235,9 @@ class WaRealtimeService : Service() {
 
     companion object {
         private const val TAG = "WaRealtimeService"
+        private const val MEDIA_KEEP_FIRST_RUN_DELAY_MS = 2 * 60 * 1000L
+        /** The store itself skips runs closer than 20 hours apart. */
+        private const val MEDIA_KEEP_CHECK_EVERY_MS = 6 * 60 * 60 * 1000L
         const val CHANNEL_ID = "wa_realtime_channel"
         const val MESSAGES_CHANNEL_ID = "wa_messages_channel"
         private const val NOTIF_ID = 1042
@@ -4942,13 +5064,61 @@ class WaRealtimeService : Service() {
             }
         }
 
-        internal fun rememberAndPersistAliases(context: Context, pairs: List<Pair<String, String>>) {
+        /**
+         * True when exactly one of [a] and [b] is one of our own ids. That pair is never one
+         * person: saving it would show a stranger as "You". Blank own ids count as unknown.
+         */
+        internal fun isCrossSelfPair(a: String, b: String, ownPn: String, ownLid: String): Boolean {
+            fun clean(j: String): String {
+                val t = j.trim()
+                val at = t.indexOf('@')
+                return if (at <= 0) t else t.substring(0, at).substringBefore(':') + t.substring(at)
+            }
+            val ca = clean(a)
+            val cb = clean(b)
+            if (ca.isBlank() || cb.isBlank()) return false
+            val pn = clean(ownPn)
+            val lid = clean(ownLid)
+            fun isOwn(j: String) = (pn.isNotBlank() && j == pn) || (lid.isNotBlank() && j == lid)
+            return isOwn(ca) != isOwn(cb)
+        }
+
+        /**
+         * Drops saved id links that join one of our ids to someone else's. Older builds saved
+         * these when we messaged a person whose other id wasn't known yet. Local only.
+         */
+        internal fun purgeCrossSelfAliases(context: Context, ownPn: String, ownLid: String) {
+            if (!ownPn.endsWith("@s.whatsapp.net") || !ownLid.endsWith("@lid")) return
+            loadPersistedAliases(context)
+            // Stored ids are already clean, so plain comparisons do: one side ours, the other not.
+            val bad = persistedLidToPn.entries
+                .filter { (lid, pn) -> (pn == ownPn) != (lid == ownLid) }
+                .map { it.key }
+            if (bad.isEmpty()) return
+            val editor = AccountManager.getScopedPreferences(context, ALIAS_PREFS_NAME).edit()
+            for (lid in bad) {
+                persistedLidToPn.remove(lid)
+                instance?.chatAliasToCanonical?.remove(lid)
+                editor.remove(lid)
+            }
+            editor.apply()
+            ParticipantDisplayResolver.invalidateIdIndexes()
+            Log.i(TAG, "Removed ${bad.size} id links that showed other people as you")
+        }
+
+        internal fun rememberAndPersistAliases(
+            context: Context,
+            pairs: List<Pair<String, String>>,
+            ownPn: String = _bridgeStatus.value.ownJid,
+            ownLid: String = _bridgeStatus.value.ownLid
+        ) {
             if (pairs.isEmpty()) return
             var editor: android.content.SharedPreferences.Editor? = null
             for ((lidJid, pnJid) in pairs) {
                 val cleanLid = lidJid.trim()
                 val cleanPn = pnJid.trim()
                 if (!cleanLid.endsWith("@lid") || !cleanPn.endsWith("@s.whatsapp.net")) continue
+                if (isCrossSelfPair(cleanLid, cleanPn, ownPn, ownLid)) continue
                 val existing = persistedLidToPn.put(cleanLid, cleanPn)
                 if (existing != null && existing != cleanPn) ParticipantDisplayResolver.invalidateIdIndexes()
                 instance?.chatAliasToCanonical?.set(cleanLid, cleanPn)
@@ -4962,8 +5132,14 @@ class WaRealtimeService : Service() {
             editor?.apply()
         }
 
-        internal fun rememberAndPersistAlias(context: Context, lidJid: String, pnJid: String) {
-            rememberAndPersistAliases(context, listOf(lidJid to pnJid))
+        internal fun rememberAndPersistAlias(
+            context: Context,
+            lidJid: String,
+            pnJid: String,
+            ownPn: String = _bridgeStatus.value.ownJid,
+            ownLid: String = _bridgeStatus.value.ownLid
+        ) {
+            rememberAndPersistAliases(context, listOf(lidJid to pnJid), ownPn, ownLid)
         }
 
         internal fun resetAliasesForAccountSwitch(context: Context) {
@@ -5705,10 +5881,22 @@ class WaRealtimeService : Service() {
         /** Group chat JID -> name of the member typing right now (only while they type). */
         val typingSenderNames: StateFlow<Map<String, String>> = _typingSenderNames.asStateFlow()
 
-        internal fun setTypingSenderName(chatJid: String, name: String) {
+        private val _typingSenderJids = MutableStateFlow<Map<String, String>>(emptyMap())
+
+        /** Group chat JID -> JID of the member typing right now, for their photo in the typing row. */
+        val typingSenderJids: StateFlow<Map<String, String>> = _typingSenderJids.asStateFlow()
+
+        internal fun setTypingSenderName(chatJid: String, name: String, senderJid: String = "") {
             _typingSenderNames.update { current ->
                 when {
                     name.isNotBlank() -> if (current[chatJid] == name) current else current + (chatJid to name)
+                    chatJid in current -> current - chatJid
+                    else -> current
+                }
+            }
+            _typingSenderJids.update { current ->
+                when {
+                    senderJid.isNotBlank() -> if (current[chatJid] == senderJid) current else current + (chatJid to senderJid)
                     chatJid in current -> current - chatJid
                     else -> current
                 }
@@ -6126,10 +6314,9 @@ class WaRealtimeService : Service() {
                 mimeType.startsWith("video/", ignoreCase = true)
             if (!isImageOrVideo) return
 
-            if (!msg.isViewOnce) {
-                if (isHistorical) return
-                if (!StealthMatrixManager.shouldShowChatMediaInGallery(msg.chatJid, msg.senderJid)) return
-            }
+            if (!msg.isViewOnce && isHistorical) return
+            // View-once follows the same switch; its copy stays in Wupp either way (Keep media skips it).
+            if (!StealthMatrixManager.shouldShowChatMediaInGallery(msg.chatJid, msg.senderJid)) return
 
             val vaultFile = File(localPath)
             if (!vaultFile.exists() || vaultFile.length() <= 0L) return
@@ -6224,6 +6411,12 @@ class WaRealtimeService : Service() {
             if (!userInitiated && _failedMediaIds.value.containsKey(msg.id)) return
             if (!userInitiated && !msg.isViewOnce &&
                 !StealthMatrixManager.isAutoDownloadAllowed(context, msg.msgType, msg.mimeType, chatJid = msg.chatJid)
+            ) return
+            // Older than "Keep media": only on tap, so cleared photos don't come back on scroll.
+            if (!userInitiated && !msg.isViewOnce && isPastKeepMediaWindow(
+                    msg.msgType, msg.isFromMe, msg.timestamp,
+                    StealthMatrixManager.keepMediaMs(msg.chatJid), nowMs
+                )
             ) return
 
             val appCtx = context.applicationContext

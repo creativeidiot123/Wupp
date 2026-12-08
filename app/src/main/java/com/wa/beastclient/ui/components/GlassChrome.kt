@@ -8,6 +8,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,7 +82,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
@@ -903,6 +906,18 @@ fun WuppGlassNavBar(
 ) {
     val colors = LocalWaColors.current
     val navIsLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    // A light tick on every nav bar tap. Follows the phone's "touch feedback" setting.
+    val haptics = LocalHapticFeedback.current
+    val tapTab: (Int) -> Unit = { id ->
+        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+        onSelectTab(id)
+    }
+    val tapTrailingAction: (() -> Unit)? = onTrailingActionClick?.let { action ->
+        {
+            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+            action()
+        }
+    }
     val tabEditingEnabled = onMoveTab != null || onHideTab != null || onEditTabs != null
     var menuTabId by remember { mutableStateOf<Int?>(null) }
     val editBarLabel = stringResource(R.string.nav_tab_edit_bar)
@@ -987,7 +1002,7 @@ fun WuppGlassNavBar(
                                 .fillMaxHeight()
                                 .semantics { contentDescription = tab.label }
                                 .combinedClickable(
-                                    onClick = { onSelectTab(tab.index) },
+                                    onClick = { tapTab(tab.index) },
                                     onLongClick = if (tabEditingEnabled) {
                                         {
                                             menuTabId = tab.index
@@ -1072,7 +1087,7 @@ fun WuppGlassNavBar(
         MaterialFloatingNavBar(
             tabs = tabs,
             currentTab = currentTab,
-            onSelectTab = onSelectTab,
+            onSelectTab = tapTab,
             showLabels = showLabels,
             compactIcons = compactIcons,
             tabEditingEnabled = tabEditingEnabled,
@@ -1086,7 +1101,7 @@ fun WuppGlassNavBar(
             trailingActionIcon = trailingActionIcon,
             trailingActionDrawableRes = trailingActionDrawableRes,
             trailingActionDescription = trailingActionDescription,
-            onTrailingActionClick = onTrailingActionClick,
+            onTrailingActionClick = tapTrailingAction,
             modifier = modifier
         )
         return
@@ -1114,19 +1129,20 @@ fun WuppGlassNavBar(
 
     val pressProgress by animateFloatAsState(
         targetValue = if (isScrubbing) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f),
         label = "liquid_nav_press_progress"
     )
     val lensScale by animateFloatAsState(
         targetValue = if (isScrubbing) 1.12f else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f),
         label = "liquid_nav_lens_scale"
     )
 
     // Liquid stretch-and-settle animation (#67):
     // When moving forward, the leading right edge springs ahead quickly while the trailing left edge follows with a softer spring.
     // When moving backward, the leading left edge springs ahead first while the trailing right edge follows.
-    // This creates an organic jelly stretch in transit that cleanly contracts and settles back at the destination.
+    // The pill stretches a little in transit and contracts at the destination. Every spring is
+    // critically damped, so it lands and stops with no wobble.
     LaunchedEffect(activePosition, isScrubbing) {
         // Mid-swipe the active tab flips as soon as the swipe passes halfway. The pill is already
         // following the finger then (below), so springing ahead to the new tab would pull it away
@@ -1146,13 +1162,13 @@ fun WuppGlassNavBar(
                 launch {
                     rightEdge.animateTo(
                         targetValue = targetRight,
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 440f)
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 440f)
                     )
                 }
                 launch {
                     leftEdge.animateTo(
                         targetValue = targetLeft,
-                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 300f)
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 300f)
                     )
                 }
             } else if (targetLeft < currentLeft - 0.001f) {
@@ -1160,13 +1176,13 @@ fun WuppGlassNavBar(
                 launch {
                     leftEdge.animateTo(
                         targetValue = targetLeft,
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 440f)
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 440f)
                     )
                 }
                 launch {
                     rightEdge.animateTo(
                         targetValue = targetRight,
-                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 300f)
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 300f)
                     )
                 }
             } else {
@@ -1174,13 +1190,13 @@ fun WuppGlassNavBar(
                 launch {
                     leftEdge.animateTo(
                         targetValue = targetLeft,
-                        animationSpec = spring(dampingRatio = 0.75f, stiffness = 400f)
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 400f)
                     )
                 }
                 launch {
                     rightEdge.animateTo(
                         targetValue = targetRight,
-                        animationSpec = spring(dampingRatio = 0.75f, stiffness = 400f)
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 400f)
                     )
                 }
             }
@@ -1202,8 +1218,8 @@ fun WuppGlassNavBar(
                     if (following) {
                         following = false
                         val target = latestActivePosition.toFloat()
-                        launch { leftEdge.animateTo(target, spring(dampingRatio = 0.8f, stiffness = 500f)) }
-                        launch { rightEdge.animateTo(target + 1f, spring(dampingRatio = 0.8f, stiffness = 500f)) }
+                        launch { leftEdge.animateTo(target, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f)) }
+                        launch { rightEdge.animateTo(target + 1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f)) }
                     }
                     return@collect
                 }
@@ -1327,7 +1343,7 @@ fun WuppGlassNavBar(
                         onDragEnd = {
                             val snapped = scrubFraction.roundToInt().coerceIn(0, tabs.lastIndex)
                             isScrubbing = false
-                            tabs.getOrNull(snapped)?.let { onSelectTab(it.index) }
+                            tabs.getOrNull(snapped)?.let { tapTab(it.index) }
                         },
                         onDragCancel = {
                             isScrubbing = false
@@ -1417,7 +1433,7 @@ fun WuppGlassNavBar(
                             .combinedClickable(
                                 interactionSource = interactionSource,
                                 indication = null,
-                                onClick = { onSelectTab(tab.index) },
+                                onClick = { tapTab(tab.index) },
                                 onLongClick = if (tabEditingEnabled) {
                                     {
                                         menuTabId = tab.index
@@ -1551,7 +1567,7 @@ fun WuppGlassNavBar(
         }
         if (hasTrailingOrb) {
             WuppGlassCircleButton(
-                onClick = { onTrailingActionClick?.invoke() },
+                onClick = { tapTrailingAction?.invoke() },
                 contentDescription = trailingActionDescription.ifBlank { appString(R.string.glass_chrome_quick_action) },
                 imageVector = trailingActionIcon,
                 drawableRes = trailingActionDrawableRes,
@@ -1632,8 +1648,8 @@ private fun NavTabLongPressMenu(
 
 
 /**
- * The Material 3 Expressive floating navigation bar: an opaque full pill 64 dp tall across the
- * width, on surfaceContainerHigh with a level-3 shadow, holding 44 dp tabs spread evenly. The
+ * The Material 3 Expressive floating navigation bar: an opaque pill 64 dp tall, centred and only
+ * as wide as its tabs, on surfaceContainerHigh with a level-3 shadow, holding 44 dp tabs. The
  * selected tab is a tinted pill on secondaryContainer with its icon and label; the others show
  * only their icon in onSurfaceVariant (screen readers still read their label).
  */
@@ -1675,15 +1691,18 @@ private fun MaterialFloatingNavBar(
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Hugs its tabs and sits in the middle, like the Material 3 Expressive floating toolbar,
+        // instead of stretching across the screen with gaps between a few tabs. With many tabs it
+        // still grows up to the full width.
         Row(
             modifier = Modifier
-                .weight(1f)
+                .weight(1f, fill = false)
                 .shadow(6.dp, CircleShape, clip = false)
                 .clip(CircleShape)
                 .background(scheme.surfaceContainerHigh)
                 .height(64.dp)
-                .padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (tabs.size >= 5) 2.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEach { tab ->

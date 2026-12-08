@@ -105,6 +105,10 @@ object WuppBackStackOps {
         return true
     }
 
+    /** True when Back would close [key] (it is on top) or already has (it was just removed). */
+    fun isClosing(backStack: List<NavKey>, key: NavKey): Boolean =
+        backStack.lastOrNull() == key || key !in backStack
+
     fun activeChatJid(backStack: List<NavKey>): String? =
         (backStack.lastOrNull() as? WuppRoute.Chat)?.chatJid
 

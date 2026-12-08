@@ -67,4 +67,23 @@ class WuppRoutesTest {
         WuppBackStackOps.resetToHome(stack)
         assertEquals(listOf(WuppRoute.Home), stack)
     }
+
+    @Test
+    fun onlyTheTopScreenOrOneJustRemovedCountsAsClosing() {
+        val chat = WuppRoute.Chat("111@s.whatsapp.net")
+        val info = WuppRoute.ContactInfo("111@s.whatsapp.net")
+        val stack = mutableListOf<NavKey>(WuppRoute.Home, chat)
+        // The chat is on top: Back would close it.
+        assertTrue(WuppBackStackOps.isClosing(stack, chat))
+        assertFalse(WuppBackStackOps.isClosing(stack, WuppRoute.Home))
+
+        // Contact info opens over it: the chat slides under, it is not closing.
+        stack.add(info)
+        assertFalse(WuppBackStackOps.isClosing(stack, chat))
+        assertTrue(WuppBackStackOps.isClosing(stack, info))
+
+        // Contact info was popped: it is still on its way out.
+        WuppBackStackOps.popBack(stack)
+        assertTrue(WuppBackStackOps.isClosing(stack, info))
+    }
 }

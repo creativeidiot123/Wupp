@@ -17,11 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -291,4 +295,81 @@ fun ChatMediaVisibilitySelector(
             }
         }
     }
+}
+
+/** "2 days", "1 week", "1 month" or "Forever" for a "Keep media" value in days. */
+@Composable
+fun keepMediaLabel(days: Int): String = when (days) {
+    StealthMatrixManager.KEEP_MEDIA_FOREVER -> stringResource(R.string.keep_media_forever)
+    7 -> stringResource(R.string.keep_media_one_week)
+    30 -> stringResource(R.string.keep_media_one_month)
+    else -> androidx.compose.ui.res.pluralStringResource(R.plurals.keep_media_days, days, days)
+}
+
+/**
+ * Picks how long received photos and videos stay on the phone. With [globalDays] set it's the
+ * per-chat version and adds a "Default" choice (null) that follows the global setting.
+ */
+@Composable
+fun KeepMediaDialog(
+    selectedDays: Int?,
+    globalDays: Int?,
+    onSelect: (Int?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalWaColors.current
+    val choices: List<Int?> = buildList {
+        if (globalDays != null) add(null)
+        addAll(StealthMatrixManager.KEEP_MEDIA_CHOICES)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.elevatedBar,
+        title = {
+            Text(stringResource(R.string.keep_media_title), color = colors.textPrimary, fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.keep_media_desc),
+                    color = colors.textSecondary,
+                    fontSize = WuppTextSize.Label
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                choices.forEach { days ->
+                    val selected = days == selectedDays
+                    val label = if (days == null) {
+                        stringResource(R.string.media_policy_default_value, keepMediaLabel(globalDays ?: StealthMatrixManager.KEEP_MEDIA_DEFAULT_DAYS))
+                    } else {
+                        keepMediaLabel(days)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(WuppRadius.Large))
+                            .selectable(selected = selected, role = Role.RadioButton, onClick = { onSelect(days) })
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            onClick = null,
+                            colors = RadioButtonDefaults.colors(selectedColor = colors.accentGreen)
+                        )
+                        Text(
+                            text = label,
+                            color = colors.textPrimary,
+                            fontSize = WuppTextSize.Body,
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.common_close), color = colors.textSecondary)
+            }
+        }
+    )
 }
