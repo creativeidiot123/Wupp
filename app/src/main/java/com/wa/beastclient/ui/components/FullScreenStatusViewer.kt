@@ -122,8 +122,11 @@ internal data class ContactStatusGroupSummary(
 )
 
 internal fun buildContactStatusSummaries(
-    contactStatuses: List<StatusEntity>
+    contactStatuses: List<StatusEntity>,
+    /** Statuses watched in Wupp without sending a receipt (#568); they count as seen here. */
+    locallySeen: Set<String> = emptySet()
 ): List<ContactStatusGroupSummary> {
+    fun StatusEntity.seen() = isViewed || id in locallySeen
     if (contactStatuses.isEmpty()) return emptyList()
     return contactStatuses
         .groupBy { canonicalStatusGroupJid(it.senderJid) }
@@ -131,12 +134,12 @@ internal fun buildContactStatusSummaries(
         .mapNotNull { (senderKey, groupItems) ->
             if (groupItems.isEmpty()) return@mapNotNull null
             val ordered = groupItems.sortedBy { it.timestamp }
-            val representative = ordered.firstOrNull { !it.isViewed } ?: ordered.last()
+            val representative = ordered.firstOrNull { !it.seen() } ?: ordered.last()
             ContactStatusGroupSummary(
                 senderKey = senderKey,
                 representativeStatus = representative,
                 items = ordered,
-                hasUnviewed = ordered.any { !it.isViewed },
+                hasUnviewed = ordered.any { !it.seen() },
                 hasRevoked = ordered.any { it.isRevoked },
                 latestTimestamp = ordered.maxOf { it.timestamp }
             )
@@ -180,18 +183,19 @@ internal fun partitionOwnAndContactStatuses(
     statuses: List<StatusEntity>,
     ownJid: String,
     filterExpired: Boolean = false,
-    now: Long = System.currentTimeMillis()
+    now: Long = System.currentTimeMillis(),
+    /** How long other people's statuses are kept (#574); yours always go after 24 hours. */
+    keepWindowMs: Long = STATUS_EXPIRATION_WINDOW_MILLIS
 ): Pair<List<StatusEntity>, List<StatusEntity>> {
-    val cutoff = if (filterExpired) now - STATUS_EXPIRATION_WINDOW_MILLIS else 0L
+    val ownCutoff = if (filterExpired) now - STATUS_EXPIRATION_WINDOW_MILLIS else 0L
+    val othersCutoff = if (filterExpired) now - maxOf(keepWindowMs, STATUS_EXPIRATION_WINDOW_MILLIS) else 0L
     val own = ArrayList<StatusEntity>()
     val others = ArrayList<StatusEntity>()
     statuses.forEach { st ->
-        if (!filterExpired || st.timestamp >= cutoff) {
-            if (isOwnStatusSender(st.senderJid, ownJid)) {
-                own.add(st)
-            } else {
-                others.add(st)
-            }
+        if (isOwnStatusSender(st.senderJid, ownJid)) {
+            if (!filterExpired || st.timestamp >= ownCutoff) own.add(st)
+        } else {
+            if (!filterExpired || st.timestamp >= othersCutoff) others.add(st)
         }
     }
     return own to others
@@ -472,6 +476,11 @@ private fun StatusGroupPage(
         if (current.isViewed) {
             markedViewedLocally = true
         }
+    }
+
+    // #568: grey ring once watched. Local only; the "seen" receipt still waits for Mark as viewed.
+    LaunchedEffect(current.id, isPageActive) {
+        if (isPageActive) com.wa.beastclient.core.service.LocallySeenStatuses.markSeen(viewerContext, current.id)
     }
 
     LaunchedEffect(current.id, isPageActive, isMediaPending) {

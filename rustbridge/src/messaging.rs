@@ -2351,7 +2351,7 @@ pub fn set_outbound_media_meta(file_path: &str, meta: OutboundMediaMeta) {
     }
 }
 
-fn take_outbound_media_meta(file_path: &str) -> Option<OutboundMediaMeta> {
+pub(crate) fn take_outbound_media_meta(file_path: &str) -> Option<OutboundMediaMeta> {
     outbound_media_meta().lock().ok().and_then(|mut m| m.remove(file_path))
 }
 
@@ -3149,6 +3149,29 @@ fn resolve_outbound_media_type(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn album_photo(kind: wa::message_association::AssociationType, parent: &str) -> wa::Message {
+        let mut key = wa::MessageKey::default();
+        key.id = Some(parent.to_string());
+        let mut assoc = wa::MessageAssociation::default();
+        assoc.association_type = Some(kind);
+        assoc.parent_message_key = MessageField::some(key);
+        let mut ctx = wa::MessageContextInfo::default();
+        ctx.message_association = MessageField::some(assoc);
+        let mut msg = wa::Message::default();
+        msg.image_message = MessageField::some(wa::message::ImageMessage::default());
+        msg.message_context_info = MessageField::some(ctx);
+        msg
+    }
+
+    #[test]
+    fn album_photo_points_at_its_album() {
+        use wa::message_association::AssociationType as A;
+        assert_eq!(extract_album_parent_id(&album_photo(A::MEDIA_ALBUM, "ALBUM1")), "ALBUM1");
+        // An HD copy is linked too, but it is not an album.
+        assert_eq!(extract_album_parent_id(&album_photo(A::HD_IMAGE_DUAL_UPLOAD, "P1")), "");
+        assert_eq!(extract_album_parent_id(&wa::Message::default()), "");
+    }
 
     fn labelled_text(label: Option<&str>, ts: Option<i64>) -> wa::Message {
         let mut ml = wa::MemberLabel::default();

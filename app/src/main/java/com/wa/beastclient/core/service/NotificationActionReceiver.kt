@@ -44,7 +44,7 @@ open class NotificationActionReceiver : BroadcastReceiver() {
                 return
             }
         }
-        if (action != ACTION_INLINE_REPLY && action != ACTION_MARK_READ) return
+        if (action != ACTION_INLINE_REPLY && action != ACTION_MARK_READ && action != ACTION_MUTE) return
         val chatJid = intent.getStringExtra(EXTRA_CHAT_JID)?.trim().orEmpty()
         if (chatJid.isBlank()) return
         val notifId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)
@@ -63,6 +63,11 @@ open class NotificationActionReceiver : BroadcastReceiver() {
                     isPrivateConversation = isPrivateMessageNotification(dao, chatJid)
                 )
                 val allowed = if (action == ACTION_INLINE_REPLY) policy.showReplyAction else policy.showMarkReadAction
+                // Muting is always fine, even if the preview setting changed since the alert.
+                if (action == ACTION_MUTE) {
+                    muteFromNotification(appCtx, dao, chatJid, notifId)
+                    return@launch
+                }
                 if (!allowed) {
                     WaRealtimeService.refreshMessageNotificationAfterAction(appCtx, chatJid)
                     return@launch
@@ -120,6 +125,7 @@ open class NotificationActionReceiver : BroadcastReceiver() {
                 val message = when {
                     replySent -> appString(R.string.notification_action_receiver_reply_sent_but_the_notification_couldn)
                     action == ACTION_INLINE_REPLY -> err.message?.takeIf { it.isNotBlank() } ?: appString(R.string.notification_action_receiver_unable_to_send_reply)
+                    action == ACTION_MUTE -> appString(R.string.notification_action_mute_failed)
                     else -> appString(R.string.notification_action_receiver_unable_to_mark_as_read)
                 }
                 withContext(Dispatchers.Main) {
@@ -128,6 +134,21 @@ open class NotificationActionReceiver : BroadcastReceiver() {
             } finally {
                 pendingResult.finish()
             }
+        }
+    }
+
+    /** #557: mutes the chat (same as the chat menu), syncs it to WhatsApp and clears the alert. */
+    private suspend fun muteFromNotification(context: Context, dao: WaDao, chatJid: String, notifId: Int) {
+        KeptChatMutes.forget(context, chatJid)
+        dao.updateMuted(chatJid, true, 0L)
+        WaRealtimeService.syncChatMute(chatJid, true)
+        WaRealtimeService.clearNotificationHistory(chatJid)
+        if (notifId != 0) {
+            val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            mgr?.cancel(notifId)
+        }
+        withContext(Dispatchers.Main) {
+            Toast.makeText(context, appString(R.string.notification_action_muted), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -145,6 +166,7 @@ open class NotificationActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_INLINE_REPLY = "com.wupp.app.action.NOTIFICATION_INLINE_REPLY"
         const val ACTION_MARK_READ = "com.wupp.app.action.NOTIFICATION_MARK_READ"
+        const val ACTION_MUTE = "com.wupp.app.action.NOTIFICATION_MUTE"
         const val ACTION_VOICE_TOGGLE_PAUSE = "com.wupp.app.action.VOICE_TOGGLE_PAUSE"
         const val ACTION_VOICE_STOP = "com.wupp.app.action.VOICE_STOP"
         const val KEY_REPLY_TEXT = "key_notification_reply_text"

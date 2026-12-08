@@ -3384,7 +3384,12 @@ fun ChatScreen(
                                             .padding(top = 6.dp)
                                             .width(panelWidth)
                                     ) {
-                                        val gridRows = remember { (EXTRA_REACTION_EMOJIS + "").chunked(REACTION_PANEL_COLUMNS) }
+                                        // #456: emojis you added come first; long-press one to take it off.
+                                        val savedReactionEmojis = stealthConfig.savedReactionEmojis
+                                        val gridRows = remember(savedReactionEmojis) {
+                                            (savedReactionEmojis + EXTRA_REACTION_EMOJIS.filter { it !in savedReactionEmojis } + "")
+                                                .chunked(REACTION_PANEL_COLUMNS)
+                                        }
                                         Column(
                                             modifier = Modifier
                                                 .border(
@@ -3408,9 +3413,14 @@ fun ChatScreen(
                                                                 .height(38.dp)
                                                                 .expressivePressScale(cellInteraction, pressedScale = 0.80f)
                                                                 .clip(CircleShape)
-                                                                .clickable(
+                                                                .combinedClickable(
                                                                     interactionSource = cellInteraction,
-                                                                    indication = ripple()
+                                                                    indication = ripple(),
+                                                                    onLongClick = if (emoji in savedReactionEmojis) {
+                                                                        { viewModel.removeSavedReactionEmoji(emoji) }
+                                                                    } else {
+                                                                        null
+                                                                    }
                                                                 ) {
                                                                     if (isAnyEmojiCell) {
                                                                         showReactionEmojiInput = true
@@ -3466,7 +3476,11 @@ fun ChatScreen(
                                         showMoreReactionEmojis = false
                                         showSelectionOverflow = false
                                     },
-                                    onDismiss = { showReactionEmojiInput = false }
+                                    onDismiss = { showReactionEmojiInput = false },
+                                    onAddToList = { emoji ->
+                                        viewModel.addSavedReactionEmoji(emoji)
+                                        showReactionEmojiInput = false
+                                    }
                                 )
                             }
 
@@ -8575,7 +8589,7 @@ private fun FloatingScrollDate(
 }
 
 @Composable
-private fun DateHeaderPill(timestamp: Long) {
+internal fun DateHeaderPill(timestamp: Long) {
     // Material 3 Expressive date pill in the Material You tertiary colour, so it follows the
     // wallpaper or chosen theme and stands apart from the message bubbles around it.
     Box(

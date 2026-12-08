@@ -1929,7 +1929,8 @@ interface WaDao {
                     mediaHeight = effectiveMessage.mediaHeight.takeIf { it > 0 } ?: existing.mediaHeight,
                     hasHdCopy = effectiveMessage.hasHdCopy || existing.hasHdCopy,
                     isForwarded = effectiveMessage.isForwarded || existing.isForwarded,
-                    forwardingScore = maxOf(effectiveMessage.forwardingScore, existing.forwardingScore)
+                    forwardingScore = maxOf(effectiveMessage.forwardingScore, existing.forwardingScore),
+                    albumParentId = effectiveMessage.albumParentId.ifBlank { existing.albumParentId }
                 )
             )
         } else {

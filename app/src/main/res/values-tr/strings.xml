@@ -220,10 +220,21 @@
     <string name="status_composer_text_tab">Metin</string>
     <string name="status_composer_media_tab">Fotoğraf / Video</string>
     <string name="status_composer_placeholder">Bir durum yazın…</string>
-    <string name="status_composer_share_wa">WhatsApp\'ta Paylaş</string>
     <string name="status_composer_pick_media">Fotoğraf veya video seç</string>
-    <string name="status_composer_zero_risk_note">Durumum\'a eklemek için resmi WhatsApp\'ı açar.</string>
     <string name="status_composer_no_wa_fallback">WhatsApp doğrudan açılamadı; paylaşım menüsünden seçin.</string>
+    <string name="status_post_button">Durumu paylaş</string>
+    <string name="status_post_share_instead">Bunun yerine WhatsApp ile paylaş</string>
+    <string name="status_post_audience_note">Telefonunda Ayarlar › Gizlilik › Durum altında seçtiğin kişilere gider.</string>
+    <string name="status_post_too_fast">Tekrar paylaşmadan önce birkaç saniye bekle</string>
+    <string name="status_post_needs_update">Buradan durum paylaşmak için Wupp’u güncelle</string>
+    <string name="status_post_failed">Durumun paylaşılamadı. Tekrar dene.</string>
+    <string name="status_post_audience_unknown">Telefonunda Ayarlar › Gizlilik › Durum’u bir kez aç, sonra tekrar dene.</string>
+    <string name="status_post_audience_unsupported">Durum gizliliğin Yakın arkadaşlar olarak ayarlı. Telefonunda Kişilerim’i veya bir liste seç ya da WhatsApp ile paylaş.</string>
+    <string name="status_post_no_recipients">Henüz gönderilecek kimse yok. Telefonunda durum gizliliğini kontrol et.</string>
+    <plurals name="status_posted_to">
+        <item quantity="one">Durum %d kişiyle paylaşıldı</item>
+        <item quantity="other">Durum %d kişiyle paylaşıldı</item>
+    </plurals>
 
     <!-- Message Delete & Anti-Delete Device Removal (#37) -->
     <string name="chat_delete_dialog_title">Mesaj silinsin mi?</string>
@@ -762,6 +773,7 @@
     <string name="contact_info_no">Hayır</string>
     <string name="contact_info_yes">Evet</string>
     <string name="chat_photo">Fotoğraf</string>
+    <string name="chat_album_items">%1$d fotoğraf ve video</string>
     <string name="chat_group_admin">Grup yöneticisi</string>
     <string name="chat_tap_to_load">Yüklemek için dokunun</string>
     <string name="chat_download_sticker">Çıkartmayı indir</string>
@@ -2214,4 +2226,35 @@
     <string name="unified_account_badge_description">Hesap: %1$s</string>
     <string name="unified_account_not_connected">Bu hesap şu anda bağlı değil. Birazdan tekrar dene.</string>
     <string name="unified_manage_accounts_in_main">Hesapları ana Wupp ekranından ekle, yeniden adlandır veya kaldır.</string>
+    <string name="home_appearance_default_filter_title">Sohbetler şununla açılır</string>
+    <string name="notification_action_mute">Sessize al</string>
+    <string name="notification_action_muted">Sohbet sessize alındı</string>
+    <string name="notification_action_mute_failed">Bu sohbet sessize alınamadı</string>
+    <string name="settings_look_meta_ai_button_title">Meta AI düğmesi</string>
+    <string name="settings_look_meta_ai_button_subtitle">Yeni sohbet düğmesinin üstünde küçük bir Meta AI düğmesi gösterir. Wupp’ta bir Meta AI sohbetin olduğunda görünür.</string>
+    <string name="chat_lists_mute_all">Bu listedeki tüm sohbetleri sessize al</string>
+    <string name="chat_lists_unmute_all">Bu listedeki tüm sohbetlerin sesini aç</string>
+    <plurals name="chat_lists_muted_count">
+        <item quantity="one">%1$d sohbet sessize alındı</item>
+        <item quantity="other">%1$d sohbet sessize alındı</item>
+    </plurals>
+    <plurals name="chat_lists_unmuted_count">
+        <item quantity="one">%1$d sohbetin sesi açıldı</item>
+        <item quantity="other">%1$d sohbetin sesi açıldı</item>
+    </plurals>
+    <string name="settings_status_keep_title">Durumları şu süre sakla</string>
+    <string name="settings_status_keep_subtitle">Başkalarının durumları WhatsApp’ta kaybolsa bile Wupp’ta bu süre kalır. Seninkiler yine 24 saat sonra gider. Daha uzun süre daha çok yer kaplar.</string>
+    <string name="settings_status_keep_default">24 saat (WhatsApp gibi)</string>
+    <string name="reaction_quick_add_add_to_list">Listeye ekle</string>
+    <string name="reaction_saved_added">%1$s tepkilerine eklendi. Kaldırmak için orada uzun bas.</string>
+    <string name="reaction_saved_removed">%1$s tepkilerinden kaldırıldı</string>
+    <string name="settings_message_tone_title">Mesaj sesi</string>
+    <string name="settings_message_tone_subtitle">Telefon ayarlarından bir ses seç</string>
+    <string name="settings_call_ringtone_title">Arama zil sesi</string>
+    <string name="settings_call_ringtone_default">Telefonun zil sesi</string>
+    <string name="settings_call_ringtone_silent">Sessiz (yalnızca titreşim)</string>
+    <plurals name="settings_status_keep_days">
+        <item quantity="one">%1$d gün</item>
+        <item quantity="other">%1$d gün</item>
+    </plurals>
 </resources>
