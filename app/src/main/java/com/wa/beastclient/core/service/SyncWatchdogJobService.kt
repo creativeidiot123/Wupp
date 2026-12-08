@@ -53,6 +53,8 @@ class SyncWatchdogJobService : JobService() {
             }
             // Safety net for messages still waiting from an earlier offline spell.
             MessageOutbox.kick(appCtx)
+            // Unified inbox: restart any other account's process that Android stopped.
+            com.wa.beastclient.domain.accounts.AccountSlots.reconcileAsync(appCtx)
         }
         jobFinished(params, false)
         return false
@@ -102,7 +104,7 @@ class SyncWatchdogJobService : JobService() {
             scheduleOneShotRetry(appCtx, delayMs = 3_000L)
             if (!WaRealtimeService.isIgnoringBatteryOptimizations(appCtx)) return
             val alarmMgr = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-            val svcIntent = Intent(appCtx, WaRealtimeService::class.java).apply {
+            val svcIntent = Intent(appCtx, com.wa.beastclient.domain.accounts.ProcessSlot.serviceClass()).apply {
                 action = WaRealtimeService.ACTION_RECONNECT
             }
             val pi = PendingIntent.getForegroundService(

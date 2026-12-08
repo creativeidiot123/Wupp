@@ -1039,7 +1039,7 @@ object CallStateManager {
 
     fun launchCallActivity(context: Context) {
         runCatching {
-            val intent = Intent(context, CallActivity::class.java).apply {
+            val intent = Intent(context, com.wa.beastclient.domain.accounts.ProcessSlot.callActivityClass()).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
             context.startActivity(intent)

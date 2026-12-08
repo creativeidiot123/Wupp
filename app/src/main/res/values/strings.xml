@@ -2273,4 +2273,12 @@
     <string name="call_full_screen_allow">Allow</string>
     <string name="call_full_screen_not_now">Not now</string>
     <string name="call_full_screen_badge_on">On</string>
+    <!-- Unified inbox (several accounts connected at once) -->
+    <string name="unified_inbox_title">Unified inbox</string>
+    <string name="unified_inbox_description">Keep every linked account connected and show all their chats in one list. Uses a bit more battery.</string>
+    <string name="unified_switcher_all_connected">All your linked accounts stay connected. Chats, media, and settings stay separated.</string>
+    <string name="unified_switcher_connected">Connected</string>
+    <string name="unified_account_badge_description">Account: %1$s</string>
+    <string name="unified_account_not_connected">That account isn\'t connected right now. Try again in a moment.</string>
+    <string name="unified_manage_accounts_in_main">Add, rename, or remove accounts from your main Wupp screen.</string>
 </resources>

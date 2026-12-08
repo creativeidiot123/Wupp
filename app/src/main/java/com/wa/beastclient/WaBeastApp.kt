@@ -19,11 +19,37 @@ import com.wa.beastclient.domain.security.AppLockManager
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.theme.LocaleHelper
 import com.wa.beastclient.core.i18n.AppStrings
+import com.wa.beastclient.domain.accounts.AccountManager
+import com.wa.beastclient.domain.accounts.AccountSlots
+import com.wa.beastclient.domain.accounts.ProcessSlot
+import com.wa.beastclient.domain.accounts.SlotSharedPreferences
+import android.content.SharedPreferences
 
 class WaBeastApp : Application(), SingletonImageLoader.Factory {
     override fun attachBaseContext(base: Context) {
+        // First: everything below may depend on which account process this is.
+        ProcessSlot.init(base)
         AppStrings.init(base)
         super.attachBaseContext(LocaleHelper.wrapContext(base))
+    }
+
+    private val slotPrefs = java.util.concurrent.ConcurrentHashMap<String, SharedPreferences>()
+
+    /**
+     * In an extra-account process, app-wide settings files get a private write overlay so this
+     * process never overwrites what the main process saved (see SlotSharedPreferences). Files
+     * that belong to this process's own account are used directly.
+     */
+    override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences {
+        if (!ProcessSlot.isSlot || name == null || AccountManager.isAccountScopedPrefsName(name)) {
+            return super.getSharedPreferences(name, mode)
+        }
+        return slotPrefs.getOrPut(name) {
+            SlotSharedPreferences(
+                base = super.getSharedPreferences(name, mode),
+                overlay = super.getSharedPreferences(SlotSharedPreferences.overlayName(name, ProcessSlot.index), mode)
+            )
+        }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
@@ -47,6 +73,11 @@ class WaBeastApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         if (BuildConfig.DEBUG) enableStrictModeLogging()
         AppLogManager.installCrashHandler(this)
+        AccountSlots.load(this)
+        AccountManager.init(this)
+        // An extra-account process whose account was taken back by the main process: touch no
+        // account data; its service and screens close themselves right away.
+        if (ProcessSlot.isSlot && AccountManager.slotOrphaned) return
         registerActivityLifecycleCallbacks(com.wa.beastclient.core.service.AppVisibilityTracker)
         EagerMediaVault.ensureDirectories(this)
         StealthMatrixManager.init(this)

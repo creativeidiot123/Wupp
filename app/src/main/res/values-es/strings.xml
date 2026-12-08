@@ -2175,4 +2175,12 @@
     <string name="call_full_screen_allow">Permitir</string>
     <string name="call_full_screen_not_now">Ahora no</string>
     <string name="call_full_screen_badge_on">Activo</string>
+    <!-- Unified inbox (several accounts connected at once) -->
+    <string name="unified_inbox_title">Bandeja unificada</string>
+    <string name="unified_inbox_description">Mantén conectadas todas las cuentas vinculadas y ve todos sus chats en una sola lista. Gasta un poco más de batería.</string>
+    <string name="unified_switcher_all_connected">Todas tus cuentas vinculadas siguen conectadas. Los chats, archivos y ajustes se guardan por separado.</string>
+    <string name="unified_switcher_connected">Conectada</string>
+    <string name="unified_account_badge_description">Cuenta: %1$s</string>
+    <string name="unified_account_not_connected">Esa cuenta no está conectada ahora. Inténtalo de nuevo en un momento.</string>
+    <string name="unified_manage_accounts_in_main">Añade, renombra o quita cuentas desde la pantalla principal de Wupp.</string>
 </resources>

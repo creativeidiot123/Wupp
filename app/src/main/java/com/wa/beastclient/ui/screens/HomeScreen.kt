@@ -591,7 +591,7 @@ fun HomeScreen(
     LaunchedEffect(chats, hiddenLockedJids, homeLifecycle) {
         val topJids = chats.asSequence()
             .map { it.jid }
-            .filter { it !in hiddenLockedJids }
+            .filter { it !in hiddenLockedJids && !com.wa.beastclient.domain.accounts.UnifiedJid.isForeign(it) }
             .take(TOP_CHAT_PREWARM_COUNT)
             .toList()
         if (topJids.isEmpty()) return@LaunchedEffect
@@ -1835,7 +1835,10 @@ fun HomeScreen(
         val mergedChatsByJid = remember(allChats, chats, groupsChats, allArchivedThreads) {
             (allChats + chats + groupsChats + allArchivedThreads).associateBy { it.jid }
         }
-        val toggleSelection: (ChatEntity) -> Unit = { chat ->
+        val toggleSelection: (ChatEntity) -> Unit = toggle@{ chat ->
+            // Another account's chat (unified inbox) can't be selected: its actions run in that
+            // account's own screen.
+            if (com.wa.beastclient.domain.accounts.UnifiedJid.isForeign(chat.jid)) return@toggle
             chatSelectionState = applyChatTapInSelection(
                 state = chatSelectionState,
                 target = chat,
@@ -1843,7 +1846,12 @@ fun HomeScreen(
             )
             selectionOverflowExpanded = false
         }
-        val handleLongClick: (ChatEntity) -> Unit = { chat ->
+        val handleLongClick: (ChatEntity) -> Unit = longPress@{ chat ->
+            if (com.wa.beastclient.domain.accounts.UnifiedJid.isForeign(chat.jid)) {
+                // Open it in its account instead; peek and selection only work on this account's chats.
+                if (!chatSelectionState.hasAnySelection) onOpenChat(chat.jid)
+                return@longPress
+            }
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             when (resolveChatLongPressBehavior(stealth.chatPreviewOnLongPress, chatSelectionState.hasAnySelection)) {
                 ChatLongPressBehavior.PREVIEW -> peekChatTarget = chat
@@ -1858,14 +1866,18 @@ fun HomeScreen(
             selectionOverflowExpanded = false
         }
         val handleAvatarClick: (ChatEntity) -> Unit = { chat ->
-            if (chatSelectionState.hasAnySelection) toggleSelection(chat) else quickContactTarget = chat
+            when {
+                chatSelectionState.hasAnySelection -> toggleSelection(chat)
+                com.wa.beastclient.domain.accounts.UnifiedJid.isForeign(chat.jid) -> onOpenChat(chat.jid)
+                else -> quickContactTarget = chat
+            }
         }
         val handleChatClick: (ChatEntity) -> Unit = { chat ->
             if (chatSelectionState.hasAnySelection) {
                 toggleSelection(chat)
             } else {
                 // Names start loading while the chat slides in, not after it has opened.
-                viewModel.prewarmChatNames(chat.jid)
+                if (!com.wa.beastclient.domain.accounts.UnifiedJid.isForeign(chat.jid)) viewModel.prewarmChatNames(chat.jid)
                 onOpenChat(chat.jid)
             }
         }
@@ -3932,6 +3944,8 @@ private fun ChatsTabContent(
                                 }
                             }
                             val chipAccent = homeAppearance.accentStyle.resolve(colors.isDark)
+                            val unifiedUi = com.wa.beastclient.ui.components.LocalUnifiedInbox.current
+                            val accountChips = remember(unifiedUi.badges) { unifiedUi.badges.values.toList() }
                             LazyRow(
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -4001,6 +4015,18 @@ private fun ChatsTabContent(
                                             fontSize = WuppTextSize.BodySmall,
                                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                             color = if (active) chipAccent else colors.textSecondary
+                                        )
+                                    }
+                                }
+                                // Unified inbox: one chip per connected account, to show just that account.
+                                if (unifiedUi.active) {
+                                    items(accountChips, key = { "account_chip_${it.accountId}" }) { badge ->
+                                        com.wa.beastclient.ui.components.AccountFilterChip(
+                                            badge = badge,
+                                            selected = unifiedUi.filter == badge.accountId,
+                                            accent = chipAccent,
+                                            reducedMotion = reducedMotion,
+                                            onClick = { unifiedUi.onToggleFilter(badge.accountId) }
                                         )
                                     }
                                 }
@@ -4697,6 +4723,9 @@ internal fun ChatListRow(
     val homeAccent = homeAppearance.accentStyle.resolve(colors.isDark)
     val selfChat = LocalSelfChatIdentity.current
     val isSelfChat = !chat.isGroup && selfChat.isSelfChat(chat.jid)
+    // Unified inbox: which account this chat belongs to (null while only one is connected).
+    val accountBadge = com.wa.beastclient.ui.components.LocalUnifiedInbox.current.badgeFor(chat.jid)
+    val avatarJid = com.wa.beastclient.domain.accounts.UnifiedJid.realJid(chat.jid)
     val rowInteraction = remember { MutableInteractionSource() }
     // Finger down on the row: start loading this chat so it opens with messages ready.
     val prewarmChat = com.wa.beastclient.ui.navigation.LocalChatPrewarm.current
@@ -4781,10 +4810,17 @@ internal fun ChatListRow(
         ) {
             Box(modifier = Modifier.clip(avatarMorphShape)) {
                 ContactAvatar(
-                    jid = chat.jid,
+                    jid = avatarJid,
                     avatarPath = chat.avatarPath,
                     isGroup = chat.isGroup,
                     size = avatarSize
+                )
+            }
+            if (accountBadge != null) {
+                com.wa.beastclient.ui.components.AccountBadgeDot(
+                    badge = accountBadge,
+                    size = if (compactRows) 16.dp else 18.dp,
+                    modifier = Modifier.align(Alignment.BottomStart)
                 )
             }
             if (selected) {
@@ -4835,6 +4871,14 @@ internal fun ChatListRow(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Editorial rows have no avatar, so the account badge goes before the name.
+                    if (editorialRows && accountBadge != null) {
+                        com.wa.beastclient.ui.components.AccountBadgeDot(
+                            badge = accountBadge,
+                            size = 16.dp,
+                            modifier = Modifier.padding(end = 6.dp)
+                        )
+                    }
                     Text(
                         text = if (isSelfChat) selfChatTitle(chat, selfChat) else chatListTitle(chat),
                         color = colors.textPrimary,

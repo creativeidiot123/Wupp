@@ -25,7 +25,11 @@ import com.wa.beastclient.ui.calling.CallActivity
  * Foreground service active solely during ringing/dialing/in-call states,
  * isolated from WaRealtimeService so microphone/camera FGS types stay scoped to calls.
  */
-class CallForegroundService : Service() {
+open class CallForegroundService : Service() {
+
+    /** Settings files go through the app, which keeps extra-account processes from clobbering them. */
+    override fun getSharedPreferences(name: String?, mode: Int): android.content.SharedPreferences =
+        applicationContext.getSharedPreferences(name, mode)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -185,7 +189,7 @@ class CallForegroundService : Service() {
         val fullScreenIntent = PendingIntent.getActivity(
             this,
             100,
-            Intent(this, CallActivity::class.java).apply {
+            Intent(this, com.wa.beastclient.domain.accounts.ProcessSlot.callActivityClass()).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -268,7 +272,7 @@ class CallForegroundService : Service() {
     }
 
     private fun serviceActionPendingIntent(reqCode: Int, action: String): PendingIntent {
-        val intent = Intent(this, CallForegroundService::class.java).apply {
+        val intent = Intent(this, com.wa.beastclient.domain.accounts.ProcessSlot.callServiceClass()).apply {
             this.action = action
         }
         return PendingIntent.getService(
@@ -294,7 +298,7 @@ class CallForegroundService : Service() {
                 stop(context)
                 return
             }
-            val intent = Intent(context, CallForegroundService::class.java).apply {
+            val intent = Intent(context, com.wa.beastclient.domain.accounts.ProcessSlot.callServiceClass()).apply {
                 action = ACTION_SYNC
             }
             runCatching {
@@ -309,7 +313,7 @@ class CallForegroundService : Service() {
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, CallForegroundService::class.java).apply {
+            val intent = Intent(context, com.wa.beastclient.domain.accounts.ProcessSlot.callServiceClass()).apply {
                 action = ACTION_STOP
             }
             runCatching { context.applicationContext.stopService(intent) }

@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.3-pre.2] - 2026-12-08
+
+### ✨ New
+- Unified inbox: all your linked accounts stay connected, and their chats show up together in one list with a small account badge.
+
 ## [1.1.3-pre.1] - 2026-12-05
 
 ### ⚡ Improvements
