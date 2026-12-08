@@ -1,9 +1,12 @@
 # Changelog
 
-## [1.1.3-pre.2] - 2026-12-07
+## [1.1.3-pre.2] - 2026-12-08
+
+### ✨ New
+- Unified inbox shows chats from all connected accounts in one list.
 
 ### 🛠️ Fixes
-- Messages to some groups no longer fail with "Not sent" when WhatsApp refuses one member; everyone else gets the message.
+- Group messages can still reach other members when WhatsApp refuses one member.
 
 ## [1.1.3-pre.1] - 2026-12-05
 

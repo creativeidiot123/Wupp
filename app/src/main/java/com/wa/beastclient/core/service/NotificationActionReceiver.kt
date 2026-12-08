@@ -24,10 +24,15 @@ import kotlinx.coroutines.withContext
 /**
  * Handles inline quick-reply and "Mark as read" actions directly from Android message notifications.
  */
-class NotificationActionReceiver : BroadcastReceiver() {
+open class NotificationActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
+        // A stale notification of an account that left this extra-account process: the process
+        // has no account, so it must not reply or mark anything read.
+        if (com.wa.beastclient.domain.accounts.ProcessSlot.isSlot &&
+            com.wa.beastclient.domain.accounts.AccountManager.slotOrphaned
+        ) return
         val appCtx = context.applicationContext
         when (action) {
             ACTION_VOICE_TOGGLE_PAUSE -> {

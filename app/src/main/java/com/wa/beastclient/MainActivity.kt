@@ -89,6 +89,10 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.wa.beastclient.core.shortcuts.AppShortcutManager
+import com.wa.beastclient.domain.accounts.AccountManager
+import com.wa.beastclient.domain.accounts.AccountSlots
+import com.wa.beastclient.domain.accounts.ProcessSlot
+import com.wa.beastclient.domain.accounts.UnifiedJid
 import com.wa.beastclient.ui.navigation.WuppBackStackOps
 import com.wa.beastclient.ui.navigation.WuppRoute
 import com.wa.beastclient.ui.theme.WuppRadius
@@ -112,6 +116,39 @@ open class MainActivity : FragmentActivity() {
     private val pendingShortcutAction = MutableStateFlow<AppShortcutManager.StaticShortcutAction?>(null)
     private val pendingShareData = MutableStateFlow<IncomingShareData?>(null)
     private val pendingInviteLink = MutableStateFlow<com.wa.beastclient.core.links.WhatsAppLink?>(null)
+
+    /**
+     * Extra-account process opened for one chat from the unified inbox (or its notification):
+     * closing that chat closes this screen too, back to the inbox.
+     */
+    private val finishWithChat = MutableStateFlow(false)
+
+    /** Settings files go through the app, which keeps extra-account processes from clobbering them. */
+    override fun getSharedPreferences(name: String?, mode: Int): android.content.SharedPreferences =
+        applicationContext.getSharedPreferences(name, mode)
+
+    /**
+     * Opens a chat that belongs to another connected account in that account's own process.
+     * Returns false when the account isn't running there (unified inbox off, or not linked).
+     */
+    private fun openChatInOtherAccount(accountId: String, chatJid: String): Boolean {
+        if (accountId == AccountManager.activeAccountId.value) return false
+        return AccountSlots.openChat(this, accountId, chatJid) ||
+            (ProcessSlot.isSlot && accountId == mainAccountIdForSlot() &&
+                openChatInMainProcess(chatJid))
+    }
+
+    private fun mainAccountIdForSlot(): String? = AccountSlots.mainAccountId(this)
+
+    private fun openChatInMainProcess(chatJid: String): Boolean = runCatching {
+        startActivity(
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("open_chat_jid", chatJid)
+            }
+        )
+        finish()
+    }.isSuccess
 
     /**
      * Opens WhatsApp web links in Wupp (#138): chat links open the chat with the text as a draft,
@@ -176,6 +213,10 @@ open class MainActivity : FragmentActivity() {
         if (handleWhatsAppLinkIntent(targetIntent)) return
         val openJid = targetIntent.getStringExtra("open_chat_jid")?.takeIf { it.isNotBlank() }
         if (openJid != null) {
+            if (ProcessSlot.isSlot && targetIntent.getBooleanExtra(AccountSlots.EXTRA_FINISH_WITH_CHAT, false)) {
+                finishWithChat.value = true
+            }
+            targetIntent.removeExtra(AccountSlots.EXTRA_FINISH_WITH_CHAT)
             pendingOpenChatOnTop.value = false
             pendingOpenChatJid.value = openJid
             pendingOpenChatAccountId.value = targetIntent
@@ -251,6 +292,11 @@ open class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (ProcessSlot.isSlot && AccountManager.slotOrphaned) {
+            // This account's process no longer has an account (it went back to the main app).
+            finish()
+            return
+        }
         com.wa.beastclient.core.perf.FrameJankMonitor.attach(this)
         enableEdgeToEdge()
         handleShortcutAndChatIntent(intent)
@@ -399,6 +445,8 @@ open class MainActivity : FragmentActivity() {
 
             val appLockActive = appLockConfig.mode != com.wa.beastclient.domain.security.AppLockMode.OFF
             LaunchedEffect(allChats, bridgeStatus.isLoggedIn, appLockActive, activeAccountId) {
+                // Launcher shortcuts are app-wide; only the main process manages them.
+                if (ProcessSlot.isSlot) return@LaunchedEffect
                 kotlinx.coroutines.delay(250L)
                 withContext(Dispatchers.IO) {
                     AppShortcutManager.syncDynamicShortcuts(
@@ -413,8 +461,20 @@ open class MainActivity : FragmentActivity() {
 
             LaunchedEffect(currentChatJid, activeAccountId) {
                 val jid = currentChatJid
-                if (!jid.isNullOrBlank()) {
+                if (!jid.isNullOrBlank() && ProcessSlot.isMain) {
                     AppShortcutManager.reportChatOpened(this@MainActivity, activeAccountId, jid)
+                }
+            }
+
+            // Opened for one chat from the unified inbox: leaving the chat returns to the inbox.
+            val closeWithChat by finishWithChat.collectAsStateWithLifecycle()
+            var chatWasOpen by remember { mutableStateOf(false) }
+            LaunchedEffect(currentChatJid, closeWithChat) {
+                if (!closeWithChat) return@LaunchedEffect
+                if (!currentChatJid.isNullOrBlank()) {
+                    chatWasOpen = true
+                } else if (chatWasOpen && requestedChatJid.isNullOrBlank()) {
+                    finish()
                 }
             }
 
@@ -445,7 +505,15 @@ open class MainActivity : FragmentActivity() {
                         targetAccount != activeAccountId &&
                         accounts.any { it.id == targetAccount }
                     ) {
-                        if (!isSwitchingAccount) {
+                        // Unified inbox: that account is connected in its own process, so open
+                        // the chat there instead of switching this one over.
+                        if (openChatInOtherAccount(targetAccount, target)) {
+                            pendingOpenChatOnTop.value = false
+                            pendingOpenChatJid.value = null
+                            pendingOpenChatAccountId.value = null
+                            return@LaunchedEffect
+                        }
+                        if (!isSwitchingAccount && ProcessSlot.isMain) {
                             vm.switchAccount(targetAccount)
                         }
                         return@LaunchedEffect
@@ -635,12 +703,40 @@ open class MainActivity : FragmentActivity() {
                                         detailPlaceholder = { com.wa.beastclient.ui.components.ChatPanePlaceholder() }
                                     )
                                 ) {
+                                    val unifiedBadges by vm.unifiedAccountBadges.collectAsStateWithLifecycle()
+                                    val unifiedFilter by vm.accountFilter.collectAsStateWithLifecycle()
+                                    val unifiedUi = remember(unifiedBadges, activeAccountId, unifiedFilter, vm) {
+                                        com.wa.beastclient.ui.components.UnifiedInboxUi(
+                                            badges = unifiedBadges,
+                                            thisAccountId = activeAccountId,
+                                            filter = unifiedFilter,
+                                            onToggleFilter = vm::toggleAccountFilter
+                                        )
+                                    }
                                     androidx.compose.runtime.CompositionLocalProvider(
-                                        com.wa.beastclient.ui.navigation.LocalChatPrewarm provides remember(vm) { { jid: String -> vm.prewarmChat(jid) } }
+                                        com.wa.beastclient.ui.navigation.LocalChatPrewarm provides remember(vm) {
+                                            { jid: String -> if (!UnifiedJid.isForeign(jid)) vm.prewarmChat(jid) }
+                                        },
+                                        com.wa.beastclient.ui.components.LocalUnifiedInbox provides unifiedUi
                                     ) {
                                         HomeScreen(
                                             viewModel = vm,
-                                            onOpenChat = { jid -> tickOnChatOpen(); WuppBackStackOps.openChat(backStack, jid) },
+                                            onOpenChat = { jid ->
+                                                // A row of another account (unified inbox) opens in that account's process.
+                                                val other = UnifiedJid.decode(jid)
+                                                if (other != null) {
+                                                    if (!openChatInOtherAccount(other.first, other.second)) {
+                                                        android.widget.Toast.makeText(
+                                                            this@MainActivity,
+                                                            appString(R.string.unified_account_not_connected),
+                                                            android.widget.Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
+                                                } else {
+                                                    tickOnChatOpen()
+                                                    WuppBackStackOps.openChat(backStack, jid)
+                                                }
+                                            },
                                             onOpenContactInfo = { jid -> WuppBackStackOps.openContactInfo(backStack, jid) },
                                             currentTab = homeTab,
                                             onSelectTab = { homeTab = it },
@@ -877,9 +973,14 @@ open class MainActivity : FragmentActivity() {
         val setupDone = getSharedPreferences("wupp_setup_prefs", Context.MODE_PRIVATE)
             .getBoolean("setup_completed_v1", false)
         if (setupDone && Whatsbridge.isNativeLoaded) {
+            if (ProcessSlot.isSlot && AccountManager.slotOrphaned) return
             WaRealtimeService.ensureStarted(this)
-            lifecycleScope.launch {
-                WuppUpdater.onAppOpened(this@MainActivity)
+            if (ProcessSlot.isMain) {
+                // The app is on screen, so Android lets us (re)start the other accounts' processes.
+                AccountSlots.reconcileAsync(this)
+                lifecycleScope.launch {
+                    WuppUpdater.onAppOpened(this@MainActivity)
+                }
             }
         }
     }

@@ -175,5 +175,155 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Unified inbox: each extra linked account runs the normal single-account components in
+             its own process (see ProcessSlot). One identical set per slot. -->
+        <service
+            android:name=".core.slots.SlotRealtimeService1"
+            android:enabled="true"
+            android:exported="false"
+            android:process=":acct1"
+            android:foregroundServiceType="remoteMessaging" />
+        <activity
+            android:name=".core.slots.SlotMainActivity1"
+            android:exported="false"
+            android:process=":acct1"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".core.slots.SlotBubbleChatActivity1"
+            android:exported="false"
+            android:process=":acct1"
+            android:allowEmbedded="true"
+            android:documentLaunchMode="always"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.WaBeastClient" />
+        <activity
+            android:name=".core.slots.SlotCallActivity1"
+            android:exported="false"
+            android:process=":acct1"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:supportsPictureInPicture="true"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
+            android:theme="@style/Theme.WaBeastClient" />
+        <service
+            android:name=".core.slots.SlotCallForegroundService1"
+            android:enabled="true"
+            android:exported="false"
+            android:process=":acct1"
+            android:foregroundServiceType="phoneCall|microphone|camera" />
+        <receiver
+            android:name=".core.slots.SlotNotificationActionReceiver1"
+            android:exported="false"
+            android:process=":acct1" />
+        <receiver
+            android:name=".core.slots.SlotScheduledMessageReceiver1"
+            android:exported="false"
+            android:process=":acct1" />
+        <receiver
+            android:name=".core.slots.SlotControlReceiver1"
+            android:exported="false"
+            android:process=":acct1" />
+        <service
+            android:name=".core.slots.SlotRealtimeService2"
+            android:enabled="true"
+            android:exported="false"
+            android:process=":acct2"
+            android:foregroundServiceType="remoteMessaging" />
+        <activity
+            android:name=".core.slots.SlotMainActivity2"
+            android:exported="false"
+            android:process=":acct2"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".core.slots.SlotBubbleChatActivity2"
+            android:exported="false"
+            android:process=":acct2"
+            android:allowEmbedded="true"
+            android:documentLaunchMode="always"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.WaBeastClient" />
+        <activity
+            android:name=".core.slots.SlotCallActivity2"
+            android:exported="false"
+            android:process=":acct2"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:supportsPictureInPicture="true"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
+            android:theme="@style/Theme.WaBeastClient" />
+        <service
+            android:name=".core.slots.SlotCallForegroundService2"
+            android:enabled="true"
+            android:exported="false"
+            android:process=":acct2"
+            android:foregroundServiceType="phoneCall|microphone|camera" />
+        <receiver
+            android:name=".core.slots.SlotNotificationActionReceiver2"
+            android:exported="false"
+            android:process=":acct2" />
+        <receiver
+            android:name=".core.slots.SlotScheduledMessageReceiver2"
+            android:exported="false"
+            android:process=":acct2" />
+        <receiver
+            android:name=".core.slots.SlotControlReceiver2"
+            android:exported="false"
+            android:process=":acct2" />
+        <service
+            android:name=".core.slots.SlotRealtimeService3"
+            android:enabled="true"
+            android:exported="false"
+            android:process=":acct3"
+            android:foregroundServiceType="remoteMessaging" />
+        <activity
+            android:name=".core.slots.SlotMainActivity3"
+            android:exported="false"
+            android:process=":acct3"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".core.slots.SlotBubbleChatActivity3"
+            android:exported="false"
+            android:process=":acct3"
+            android:allowEmbedded="true"
+            android:documentLaunchMode="always"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.WaBeastClient" />
+        <activity
+            android:name=".core.slots.SlotCallActivity3"
+            android:exported="false"
+            android:process=":acct3"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:supportsPictureInPicture="true"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
+            android:theme="@style/Theme.WaBeastClient" />
+        <service
+            android:name=".core.slots.SlotCallForegroundService3"
+            android:enabled="true"
+            android:exported="false"
+            android:process=":acct3"
+            android:foregroundServiceType="phoneCall|microphone|camera" />
+        <receiver
+            android:name=".core.slots.SlotNotificationActionReceiver3"
+            android:exported="false"
+            android:process=":acct3" />
+        <receiver
+            android:name=".core.slots.SlotScheduledMessageReceiver3"
+            android:exported="false"
+            android:process=":acct3" />
+        <receiver
+            android:name=".core.slots.SlotControlReceiver3"
+            android:exported="false"
+            android:process=":acct3" />
     </application>
 </manifest>

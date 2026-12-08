@@ -52,6 +52,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wa.beastclient.domain.accounts.AccountManager
+import com.wa.beastclient.domain.accounts.AccountSlots
+import com.wa.beastclient.domain.accounts.ProcessSlot
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.domain.accounts.WuppAccount
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.contrastingContentColor
@@ -77,6 +83,13 @@ fun AccountSwitcherSheet(
     var showAddDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<WuppAccount?>(null) }
     var deleteTarget by remember { mutableStateOf<WuppAccount?>(null) }
+    val context = LocalContext.current
+    // Unified inbox: other linked accounts stay connected in their own processes. Accounts are
+    // added, renamed and removed from the main app only.
+    val unifiedEnabled by AccountSlots.unifiedEnabled.collectAsStateWithLifecycle()
+    val hostedAccounts by AccountSlots.hostedAccounts.collectAsStateWithLifecycle()
+    val canManageAccounts = ProcessSlot.isMain
+    val linkedCount = accounts.count { it.ownJid.isNotBlank() }
 
     ModalBottomSheet(
         onDismissRequest = { if (!isSwitching) onDismiss() },
@@ -117,7 +130,11 @@ fun AccountSwitcherSheet(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = stringResource(R.string.ui_account_switcher_one_active_session_runs_at),
+                        text = if (unifiedEnabled && linkedCount > 1) {
+                            stringResource(R.string.unified_switcher_all_connected)
+                        } else {
+                            stringResource(R.string.ui_account_switcher_one_active_session_runs_at)
+                        },
                         color = colors.textSecondary,
                         fontSize = WuppTextSize.BodySmall,
                         lineHeight = 16.sp
@@ -146,6 +163,43 @@ fun AccountSwitcherSheet(
                         color = colors.pillActiveText,
                         fontSize = WuppTextSize.BodySmall,
                         fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            if (canManageAccounts && accounts.size > 1) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(WuppRadius.Large))
+                        .background(colors.appSurface.copy(alpha = 0.72f))
+                        .clickable(enabled = !isSwitching) {
+                            AccountSlots.setUnifiedEnabled(context, !unifiedEnabled)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.unified_inbox_title),
+                            color = colors.textPrimary,
+                            fontSize = WuppTextSize.BodyLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = stringResource(R.string.unified_inbox_description),
+                            color = colors.textSecondary,
+                            fontSize = WuppTextSize.BodySmall,
+                            lineHeight = 16.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Switch(
+                        checked = unifiedEnabled,
+                        onCheckedChange = { AccountSlots.setUnifiedEnabled(context, it) },
+                        enabled = !isSwitching,
+                        colors = SwitchDefaults.colors(checkedTrackColor = colors.accentGreen)
                     )
                 }
             }
@@ -233,7 +287,8 @@ fun AccountSwitcherSheet(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
-                                if (isActive) {
+                                val connectedElsewhere = !isActive && account.id in hostedAccounts.values
+                                if (isActive || connectedElsewhere) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
@@ -249,7 +304,11 @@ fun AccountSwitcherSheet(
                                         )
                                         Spacer(modifier = Modifier.width(3.dp))
                                         Text(
-                                            text = stringResource(R.string.ui_account_switcher_active),
+                                            text = if (isActive) {
+                                                stringResource(R.string.ui_account_switcher_active)
+                                            } else {
+                                                stringResource(R.string.unified_switcher_connected)
+                                            },
                                             color = colors.pillActiveText,
                                             fontSize = WuppTextSize.Caption,
                                             fontWeight = FontWeight.SemiBold
@@ -267,7 +326,7 @@ fun AccountSwitcherSheet(
                             )
                         }
 
-                        IconButton(
+                        if (canManageAccounts) IconButton(
                             onClick = { renameTarget = account },
                             enabled = !isSwitching
                         ) {
@@ -279,7 +338,7 @@ fun AccountSwitcherSheet(
                             )
                         }
 
-                        if (!isActive && account.id != AccountManager.DEFAULT_ACCOUNT_ID) {
+                        if (canManageAccounts && !isActive && account.id != AccountManager.DEFAULT_ACCOUNT_ID) {
                             IconButton(
                                 onClick = { deleteTarget = account },
                                 enabled = !isSwitching
@@ -296,9 +355,9 @@ fun AccountSwitcherSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            if (canManageAccounts) Spacer(modifier = Modifier.height(16.dp))
 
-            Button(
+            if (canManageAccounts) Button(
                 onClick = { showAddDialog = true },
                 enabled = !isSwitching,
                 modifier = Modifier

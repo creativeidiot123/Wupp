@@ -164,7 +164,11 @@ import com.wa.beastclient.R
  * Full-screen native Voice & Video call interface backed by `whatsapp-rust` VoIP pipelines.
  * Supports lockscreen wake-up, minimize-to-banner for voice calls, and Android PiP for video calls.
  */
-class CallActivity : ComponentActivity() {
+open class CallActivity : ComponentActivity() {
+
+    /** Settings files go through the app, which keeps extra-account processes from clobbering them. */
+    override fun getSharedPreferences(name: String?, mode: Int): android.content.SharedPreferences =
+        applicationContext.getSharedPreferences(name, mode)
 
     private var inPipModeState by mutableStateOf(false)
 
@@ -186,7 +190,7 @@ class CallActivity : ComponentActivity() {
             CallStateManager.declineOrEndCall()
             if (chatJid.isNotBlank()) {
                 startActivity(
-                    android.content.Intent(this, com.wa.beastclient.MainActivity::class.java).apply {
+                    android.content.Intent(this, com.wa.beastclient.domain.accounts.ProcessSlot.mainActivityClass()).apply {
                         flags = android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or
                             android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
                             android.content.Intent.FLAG_ACTIVITY_NEW_TASK

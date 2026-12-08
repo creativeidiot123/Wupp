@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.wa.beastclient.core.service.WaRealtimeService
+import com.wa.beastclient.domain.accounts.AccountManager
+import com.wa.beastclient.domain.accounts.ProcessSlot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -12,8 +14,10 @@ import kotlinx.coroutines.launch
 /**
  * Triggered by [android.app.AlarmManager] when a scheduled message is due.
  */
-class ScheduledMessageReceiver : BroadcastReceiver() {
+open class ScheduledMessageReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        // An extra-account process with no account left (unified inbox): nothing to send here.
+        if (ProcessSlot.isSlot && AccountManager.slotOrphaned) return
         val appCtx = context.applicationContext
         Log.i(TAG, "ScheduledMessageReceiver woke up for alarm action=${intent?.action}")
 

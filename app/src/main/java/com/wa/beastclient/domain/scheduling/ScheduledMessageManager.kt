@@ -265,7 +265,7 @@ object ScheduledMessageManager {
             .minByOrNull { it.scheduledEpochMs }
 
         val alarmManager = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val intent = Intent(appCtx, ScheduledMessageReceiver::class.java).apply {
+        val intent = Intent(appCtx, com.wa.beastclient.domain.accounts.ProcessSlot.scheduledReceiverClass()).apply {
             action = ScheduledMessageReceiver.ACTION_FIRE_SCHEDULED
         }
         val pi = PendingIntent.getBroadcast(

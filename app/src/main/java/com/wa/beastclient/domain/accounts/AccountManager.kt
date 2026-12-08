@@ -67,6 +67,28 @@ object AccountManager {
     @Volatile
     private var initialized = false
 
+    /**
+     * True in an extra-account process that has no account assigned (the main process took the
+     * account back while this process was starting). Such a process must not connect anything.
+     */
+    @Volatile
+    var slotOrphaned: Boolean = false
+        private set
+
+    /**
+     * Names of the SharedPreferences files that belong to one account. In an extra-account
+     * process these are written for real; every other file is shared app-wide and only gets a
+     * private overlay there (see SlotSharedPreferences), so two processes never overwrite each
+     * other's settings.
+     */
+    private val scopedPrefNames = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun isAccountScopedPrefsName(name: String): Boolean {
+        if (name in scopedPrefNames) return true
+        val active = _activeAccountId.value
+        return active != DEFAULT_ACCOUNT_ID && name.endsWith("__acct_$active")
+    }
+
     fun init(context: Context) {
         if (initialized) return
         synchronized(this) {
@@ -74,6 +96,17 @@ object AccountManager {
             val prefs = registryPrefs(context)
             val loaded = decodeAccountsJson(prefs.getString(KEY_ACCOUNTS_JSON, null))
             val ensured = if (loaded.isEmpty()) listOf(defaultAccount()) else loaded
+            if (ProcessSlot.isSlot) {
+                // An extra-account process serves exactly the account the main process gave its
+                // slot. It never writes the shared account registry.
+                val assigned = AccountSlots.accountForSlot(context, ProcessSlot.index)
+                    ?.takeIf { id -> ensured.any { it.id == id } && AccountSlots.canHost(context, id) }
+                slotOrphaned = assigned == null
+                _accounts.value = ensured
+                _activeAccountId.value = assigned ?: ensured.first().id
+                initialized = true
+                return
+            }
             val storedActive = sanitizeAccountId(prefs.getString(KEY_ACTIVE_ACCOUNT_ID, null).orEmpty())
             val resolvedActive = if (ensured.any { it.id == storedActive }) storedActive else ensured.first().id
             _accounts.value = ensured
@@ -111,13 +144,33 @@ object AccountManager {
         context: Context,
         baseName: String,
         accountId: String = _activeAccountId.value
-    ): SharedPreferences = context.applicationContext.getSharedPreferences(
-        scopedPrefsName(baseName, accountId),
-        Context.MODE_PRIVATE
-    )
+    ): SharedPreferences {
+        val name = scopedPrefsName(baseName, accountId)
+        scopedPrefNames.add(name)
+        return context.applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE)
+    }
+
+    /**
+     * Re-reads [accountId]'s own settings files that this process has open. Android caches a
+     * settings file per process, so after an extra-account process wrote them (unified inbox),
+     * the main process must reload before it uses that account again, or it would write back
+     * its older copy.
+     */
+    @Suppress("DEPRECATION")
+    fun reloadScopedPreferences(context: Context, accountId: String) {
+        val cleanId = sanitizeAccountId(accountId)
+        val suffix = "__acct_$cleanId"
+        scopedPrefNames
+            .filter { if (cleanId == DEFAULT_ACCOUNT_ID) !it.contains("__acct_") else it.endsWith(suffix) }
+            .forEach { name ->
+                // MODE_MULTI_PROCESS makes Android reload the file if another process changed it.
+                runCatching { context.applicationContext.getSharedPreferences(name, Context.MODE_MULTI_PROCESS) }
+            }
+    }
 
     fun createAccount(context: Context, label: String = ""): WuppAccount {
         init(context)
+        check(ProcessSlot.isMain) { "Accounts are managed from the main process" }
         synchronized(this) {
             val existing = _accounts.value.toMutableList()
             val nextNum = existing.size + 1
@@ -146,7 +199,7 @@ object AccountManager {
     fun renameAccount(context: Context, accountId: String, newLabel: String) {
         init(context)
         val cleanLabel = newLabel.trim()
-        if (cleanLabel.isBlank()) return
+        if (cleanLabel.isBlank() || ProcessSlot.isSlot) return
         synchronized(this) {
             val updated = _accounts.value.map { acc ->
                 if (acc.id == accountId) acc.copy(label = cleanLabel) else acc
@@ -161,6 +214,10 @@ object AccountManager {
         val cleanJid = ownJid.trim()
         val cleanPush = pushName?.trim().orEmpty()
         if (cleanJid.isBlank() && cleanPush.isBlank()) return
+        if (cleanJid.isNotBlank() && ProcessSlot.isMain) {
+            // Linked again in the main process: the slot may host it again.
+            AccountSlots.clearLoggedOut(context, _activeAccountId.value)
+        }
         synchronized(this) {
             val targetId = _activeAccountId.value
             var changed = false
@@ -191,6 +248,11 @@ object AccountManager {
         runCatching {
             com.wa.beastclient.domain.settings.SettingsBackupPending.clear(context, _activeAccountId.value)
         }
+        if (ProcessSlot.isSlot) {
+            // Tell the main process this account needs linking again, so it stops keeping a
+            // process running for it.
+            AccountSlots.markLoggedOut(context, _activeAccountId.value)
+        }
         synchronized(this) {
             val targetId = _activeAccountId.value
             var changed = false
@@ -211,6 +273,8 @@ object AccountManager {
 
     fun setActiveAccount(context: Context, targetAccountId: String): Boolean {
         init(context)
+        // An extra-account process is tied to its one account for its whole life.
+        if (ProcessSlot.isSlot) return false
         val cleanTarget = sanitizeAccountId(targetAccountId)
         synchronized(this) {
             val current = _accounts.value
@@ -234,7 +298,7 @@ object AccountManager {
     fun removeInactiveAccount(context: Context, accountId: String): Boolean {
         init(context)
         val cleanId = sanitizeAccountId(accountId)
-        if (cleanId == _activeAccountId.value || cleanId == DEFAULT_ACCOUNT_ID) return false
+        if (ProcessSlot.isSlot || cleanId == _activeAccountId.value || cleanId == DEFAULT_ACCOUNT_ID) return false
         synchronized(this) {
             val filtered = _accounts.value.filterNot { it.id == cleanId }
             if (filtered.size == _accounts.value.size || filtered.isEmpty()) return false
@@ -276,6 +340,7 @@ object AccountManager {
         pushName: String = ""
     ): WuppAccount {
         init(context)
+        check(ProcessSlot.isMain) { "Accounts are managed from the main process" }
         val cleanId = sanitizeAccountId(accountId)
         synchronized(this) {
             val existing = _accounts.value.toMutableList()
@@ -337,6 +402,9 @@ object AccountManager {
         accounts: List<WuppAccount>,
         activeId: String
     ) {
+        // Only the main process owns the registry; an extra-account process keeps its changes
+        // (a new push name, say) in memory so it never overwrites the main process's copy.
+        if (ProcessSlot.isSlot) return
         prefs.edit()
             .putString(KEY_ACCOUNTS_JSON, encodeAccountsJson(accounts))
             .putString(KEY_ACTIVE_ACCOUNT_ID, activeId)

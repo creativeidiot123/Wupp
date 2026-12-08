@@ -547,7 +547,7 @@ object VoiceNotePlaybackManager {
         runCatching {
             ensureChannel(context)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            val openAppIntent = Intent(context, com.wa.beastclient.domain.accounts.ProcessSlot.mainActivityClass()).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             val openAppPi = PendingIntent.getActivity(
@@ -556,7 +556,7 @@ object VoiceNotePlaybackManager {
                 openAppIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val toggleIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            val toggleIntent = Intent(context, com.wa.beastclient.domain.accounts.ProcessSlot.notificationReceiverClass()).apply {
                 action = NotificationActionReceiver.ACTION_VOICE_TOGGLE_PAUSE
             }
             val togglePi = PendingIntent.getBroadcast(
@@ -565,7 +565,7 @@ object VoiceNotePlaybackManager {
                 toggleIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val stopIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            val stopIntent = Intent(context, com.wa.beastclient.domain.accounts.ProcessSlot.notificationReceiverClass()).apply {
                 action = NotificationActionReceiver.ACTION_VOICE_STOP
             }
             val stopPi = PendingIntent.getBroadcast(

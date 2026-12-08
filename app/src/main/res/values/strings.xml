@@ -2310,4 +2310,12 @@
     <string name="media_album_subtitle" translatable="false">%1$s · %2$s</string>
     <string name="chat_pane_placeholder_title">Pick a chat</string>
     <string name="chat_pane_placeholder_body">Choose a chat from the list to read and reply here.</string>
+    <!-- Unified inbox (several accounts connected at once) -->
+    <string name="unified_inbox_title">Unified inbox</string>
+    <string name="unified_inbox_description">Keep every linked account connected and show all their chats in one list. Uses a bit more battery.</string>
+    <string name="unified_switcher_all_connected">All your linked accounts stay connected. Chats, media, and settings stay separated.</string>
+    <string name="unified_switcher_connected">Connected</string>
+    <string name="unified_account_badge_description">Account: %1$s</string>
+    <string name="unified_account_not_connected">That account isn\'t connected right now. Try again in a moment.</string>
+    <string name="unified_manage_accounts_in_main">Add, rename, or remove accounts from your main Wupp screen.</string>
 </resources>

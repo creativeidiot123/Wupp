@@ -59,6 +59,8 @@ import com.wa.beastclient.data.media.OutboundQualityMode
 import com.wa.beastclient.data.media.SoundPoolManager
 import com.wa.beastclient.data.media.StickerFavoritesStore
 import com.wa.beastclient.domain.accounts.AccountManager
+import com.wa.beastclient.domain.accounts.AccountSlots
+import com.wa.beastclient.domain.accounts.ProcessSlot
 import com.wa.beastclient.domain.accounts.ViewOnceLinkResolution
 import com.wa.beastclient.domain.accounts.resolveViewOnceLinkOutcome
 import java.util.concurrent.atomic.AtomicBoolean
@@ -288,7 +290,7 @@ internal fun resolveEventChannelRoute(eventType: String): RealtimeEventRoute = w
  * Persistent remoteMessaging foreground service hosting the Rust whatsapp-rust bridge,
  * ordered event Channel consumer, sync WakeLock, and network switch socket resetter.
  */
-class WaRealtimeService : Service() {
+open class WaRealtimeService : Service() {
 
     private data class PendingDownloadedMedia(
         val localPath: String,
@@ -668,6 +670,12 @@ class WaRealtimeService : Service() {
         // update can eat that window and crash the app.
         promoteForeground(appString(R.string.wa_realtime_real_time_sync_starting))
         AccountManager.init(applicationContext)
+        if (ProcessSlot.isSlot && AccountManager.slotOrphaned) {
+            // This extra-account process has no account any more (the main process took it
+            // back). Leave without touching any account data.
+            exitSlotProcess()
+            return
+        }
         cleanupOrphanedMigrationArtifactsOnStartup(applicationContext)
         dao = WaUiDatabase.getInstance(applicationContext).waDao()
         loadPersistedAliases(applicationContext)
@@ -684,7 +692,21 @@ class WaRealtimeService : Service() {
         registerNetworkWatcher()
         initializeGoBridge()
         startSocketWatchdog()
+        // Unified inbox: bring up the other linked accounts in their own processes.
+        AccountSlots.reconcileAsync(applicationContext)
     }
+
+    /** Stops this extra-account process for good (its account left the slot or logged out). */
+    private fun exitSlotProcess() {
+        if (!ProcessSlot.isSlot) return
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        stopSelf()
+        android.os.Process.killProcess(android.os.Process.myPid())
+    }
+
+    /** Settings files go through the app, which keeps extra-account processes from clobbering them. */
+    override fun getSharedPreferences(name: String?, mode: Int): android.content.SharedPreferences =
+        applicationContext.getSharedPreferences(name, mode)
 
     /**
      * Older builds copied received stickers into Pictures/Wupp (#245, #368). Remove those copies
@@ -1010,6 +1032,9 @@ class WaRealtimeService : Service() {
                     "ViewOnceMode",
                     "[DIAG] Linked existing other account (${resolution.targetAccountId}) -> switching without touching ${pending.sourceAccountId}"
                 )
+                // That account may be running in its own process: close it before its session
+                // files are replaced.
+                AccountSlots.releaseAccount(appCtx, resolution.targetAccountId)
                 val targetDir = AccountManager.dataDir(appCtx, resolution.targetAccountId)
                 targetDir.mkdirs()
                 val logoutDir = prepareBackendLogoutDir(appCtx, targetDir)
@@ -1029,6 +1054,8 @@ class WaRealtimeService : Service() {
                 clearSessionCachesBeforeSwitch(drainEventChannels = false)
                 WaUiDatabase.closeAndResetInstance()
                 AccountManager.setActiveAccount(appCtx, resolution.targetAccountId)
+                AccountSlots.finishClaim(resolution.targetAccountId)
+                AccountSlots.reconcileAsync(appCtx)
                 if (effectiveOwnJid.isNotBlank()) {
                     AccountManager.updateActiveIdentity(appCtx, ownJid = effectiveOwnJid)
                 }
@@ -1065,6 +1092,7 @@ class WaRealtimeService : Service() {
         // already foreground Android accepts the earlier call; if it isn't (sticky restart, or a
         // failed earlier attempt), this is where it gets promoted.
         promoteForeground(lastForegroundStatusLine ?: appString(R.string.wa_realtime_real_time_sync_starting))
+        if (ProcessSlot.isSlot && AccountManager.slotOrphaned) return START_NOT_STICKY
         when (intent?.action) {
             ACTION_RECONNECT -> serviceScope.launch(Dispatchers.IO) {
                 StealthMatrixManager.init(applicationContext)
@@ -1134,6 +1162,11 @@ class WaRealtimeService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        if (ProcessSlot.isSlot && AccountManager.slotOrphaned) {
+            if (instance === this) instance = null
+            super.onDestroy()
+            return
+        }
         unregisterNetworkWatcher()
         releaseSyncWakeLock()
         runCatching { Whatsbridge.disconnectClient() }
@@ -1171,15 +1204,16 @@ class WaRealtimeService : Service() {
             lastForegroundStatusLine = statusLine
             val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val notif = buildForegroundNotification(mgr, statusLine)
+            val notifId = NOTIF_ID + ProcessSlot.index
             if (isForegroundActive) {
-                runCatching { mgr.notify(NOTIF_ID, notif) }
+                runCatching { mgr.notify(notifId, notif) }
                 return
             }
             runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
+                    startForeground(notifId, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
                 } else {
-                    startForeground(NOTIF_ID, notif)
+                    startForeground(notifId, notif)
                 }
             }.onSuccess {
                 isForegroundActive = true
@@ -1206,18 +1240,20 @@ class WaRealtimeService : Service() {
             mgr.createNotificationChannel(ch)
             ensureMessageNotificationChannel(mgr)
         }
+        // Always opens the main screen (the unified inbox), also from an extra account's process.
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pi = PendingIntent.getActivity(
             this,
-            0,
+            ProcessSlot.index,
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Wupp")
             .setContentText(statusLine)
+            .apply { unifiedAccountLabel()?.let { setSubText(it) } }
             .setSmallIcon(R.drawable.ic_stat_wupp)
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_MIN)
@@ -1717,6 +1753,18 @@ class WaRealtimeService : Service() {
                     _failedMediaIds.value = emptyMap()
                     if (!isStaging) {
                         AccountManager.clearActiveIdentity(applicationContext)
+                    }
+                    if (ProcessSlot.isSlot) {
+                        // This account needs linking again, which happens in the main app. The
+                        // logged-out mark keeps the main process from restarting this slot.
+                        serviceScope.launch(Dispatchers.IO) {
+                            delay(3_000L)
+                            bridgeLifecycleMutex.withLock {
+                                runCatching { Whatsbridge.shutdownClient() }
+                                deleteRustSessionFiles(activeBridgeDataDir(applicationContext))
+                            }
+                            exitSlotProcess()
+                        }
                     }
                     // Wipe dead Rust credentials (e.g. after 516 device-removed during pairing) so
                     // Reload QR or app restart starts cleanly unlinked while keeping chats, Vault,
@@ -5632,9 +5680,10 @@ class WaRealtimeService : Service() {
                 null
             }
 
-            val openIntent = Intent(appCtx, MainActivity::class.java).apply {
+            val openIntent = Intent(appCtx, ProcessSlot.mainActivityClass()).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra("open_chat_jid", chatJid)
+                if (ProcessSlot.isSlot) putExtra(AccountSlots.EXTRA_FINISH_WITH_CHAT, true)
                 putExtra(AppShortcutManager.EXTRA_SHORTCUT_ACCOUNT_ID, activeAccountId)
             }
             val contentPendingIntent = PendingIntent.getActivity(
@@ -5664,8 +5713,10 @@ class WaRealtimeService : Service() {
                 .setSilent(alertOnce || (isUiForeground && !alertWhileOpen))
                 .setWhen(latest?.timestamp ?: System.currentTimeMillis())
                 .setShowWhen(true)
-                .setGroup(MESSAGE_GROUP_KEY)
+                .setGroup(messageGroupKey())
                 .setContentIntent(contentPendingIntent)
+                // With several accounts connected, say which one the message came to.
+                .apply { unifiedAccountLabel()?.let { setSubText(it) } }
 
             if (conversationHandle != null) {
                 builder
@@ -5673,7 +5724,7 @@ class WaRealtimeService : Service() {
                     .setLocusId(LocusIdCompat(conversationHandle.shortcutId))
                     .addPerson(conversationHandle.person)
 
-                val bubbleIntent = Intent(appCtx, BubbleChatActivity::class.java).apply {
+                val bubbleIntent = Intent(appCtx, ProcessSlot.bubbleActivityClass()).apply {
                     action = AppShortcutManager.ACTION_SHORTCUT_OPEN_CHAT
                     data = android.net.Uri.parse("wupp://bubble/$notifId")
                     putExtra("open_chat_jid", chatJid)
@@ -5724,7 +5775,7 @@ class WaRealtimeService : Service() {
                 val remoteInput = RemoteInput.Builder(NotificationActionReceiver.KEY_REPLY_TEXT)
                     .setLabel(appString(R.string.ui_full_screen_media_viewer_reply))
                     .build()
-                val replyIntent = Intent(appCtx, NotificationActionReceiver::class.java).apply {
+                val replyIntent = Intent(appCtx, ProcessSlot.notificationReceiverClass()).apply {
                     action = NotificationActionReceiver.ACTION_INLINE_REPLY
                     data = android.net.Uri.parse("wupp://notif/reply/$notifId")
                     putExtra(NotificationActionReceiver.EXTRA_CHAT_JID, chatJid)
@@ -5753,7 +5804,7 @@ class WaRealtimeService : Service() {
             }
 
             if (policy.showMarkReadAction) {
-                val readIntent = Intent(appCtx, NotificationActionReceiver::class.java).apply {
+                val readIntent = Intent(appCtx, ProcessSlot.notificationReceiverClass()).apply {
                     action = NotificationActionReceiver.ACTION_MARK_READ
                     data = android.net.Uri.parse("wupp://notif/read/$notifId")
                     putExtra(NotificationActionReceiver.EXTRA_CHAT_JID, chatJid)
@@ -5794,6 +5845,22 @@ class WaRealtimeService : Service() {
         private const val MESSAGE_GROUP_KEY = "wupp_messages"
         private const val MESSAGE_SUMMARY_ID = 19_999
 
+        /** Each account bundles its own chat notifications. Slot 0 keeps the old key. */
+        private fun messageGroupKey(): String =
+            if (ProcessSlot.isSlot) "${MESSAGE_GROUP_KEY}_slot${ProcessSlot.index}" else MESSAGE_GROUP_KEY
+
+        private fun messageSummaryId(): Int = MESSAGE_SUMMARY_ID - ProcessSlot.index
+
+        /**
+         * The account name to show on notifications, only while more than one account is
+         * connected (the unified inbox). Null otherwise, so single-account users see no change.
+         */
+        internal fun unifiedAccountLabel(): String? {
+            val othersConnected = if (ProcessSlot.isSlot) true else AccountSlots.hostedAccounts.value.isNotEmpty()
+            if (!othersConnected) return null
+            return AccountManager.getActiveAccount().displayTitle.takeIf { it.isNotBlank() }
+        }
+
         /**
          * Bundles chat notifications under one "N messages from M chats" summary, like the
          * official app (#351). Android only bundles a group once it has a summary. The summary
@@ -5802,14 +5869,16 @@ class WaRealtimeService : Service() {
         private fun refreshMessageGroupSummary(mgr: NotificationManager?) {
             mgr ?: return
             runCatching {
+                val groupKey = messageGroupKey()
+                val summaryId = messageSummaryId()
                 val children = mgr.activeNotifications.filter {
-                    it.id != MESSAGE_SUMMARY_ID &&
-                        it.notification.group == MESSAGE_GROUP_KEY &&
+                    it.id != summaryId &&
+                        it.notification.group == groupKey &&
                         (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0
                 }
                 val ctx = com.wa.beastclient.core.i18n.AppStrings.localizedContext()
                 if (ctx == null || !StealthMatrixManager.config.value.groupMessageNotifications || children.size < 2) {
-                    mgr.cancel(MESSAGE_SUMMARY_ID)
+                    mgr.cancel(summaryId)
                     return@runCatching
                 }
                 val chatCount = children.size
@@ -5818,7 +5887,7 @@ class WaRealtimeService : Service() {
                 val summaryText = appString(R.string.notification_summary_messages_from_chats, messageCount, chatCount)
                 val openIntent = PendingIntent.getActivity(
                     ctx,
-                    MESSAGE_SUMMARY_ID,
+                    summaryId,
                     Intent(ctx, MainActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                     },
@@ -5832,14 +5901,15 @@ class WaRealtimeService : Service() {
                     .setStyle(NotificationCompat.InboxStyle().setSummaryText(summaryText))
                     .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                    .setGroup(MESSAGE_GROUP_KEY)
+                    .setGroup(groupKey)
                     .setGroupSummary(true)
                     .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
                     .setOnlyAlertOnce(true)
                     .setAutoCancel(true)
                     .setContentIntent(openIntent)
+                    .apply { unifiedAccountLabel()?.let { setSubText(it) } }
                     .build()
-                mgr.notify(MESSAGE_SUMMARY_ID, summary)
+                mgr.notify(summaryId, summary)
             }.onFailure { Log.w(TAG, "Message summary update failed: ${it.message}") }
         }
 
@@ -5862,7 +5932,7 @@ class WaRealtimeService : Service() {
         }
 
         private fun notificationIdForChat(chatJid: String): Int =
-            20_000 + (chatJid.hashCode() and 0x0FFFFFFF)
+            20_000 + (ProcessSlot.notificationKey(chatJid).hashCode() and 0x0FFFFFFF)
 
         @Volatile
         var instance: WaRealtimeService? = null
@@ -5960,7 +6030,7 @@ class WaRealtimeService : Service() {
                 svc?.promoteForeground(appString(R.string.wa_realtime_offline_mode_sync_paused))
                 if (svc != null) {
                     runCatching {
-                        val intent = Intent(appCtx, WaRealtimeService::class.java).apply {
+                        val intent = Intent(appCtx, ProcessSlot.serviceClass()).apply {
                             action = ACTION_DISCONNECT
                         }
                         appCtx.startService(intent)
@@ -5979,7 +6049,7 @@ class WaRealtimeService : Service() {
                 }
                 svc?.promoteForeground(appString(R.string.wa_realtime_reconnecting_real_time_sync))
                 runCatching {
-                    val intent = Intent(appCtx, WaRealtimeService::class.java).apply {
+                    val intent = Intent(appCtx, ProcessSlot.serviceClass()).apply {
                         action = ACTION_RECONNECT
                     }
                     if (svc?.isForegroundActive == true) {
@@ -5992,13 +6062,30 @@ class WaRealtimeService : Service() {
             }
         }
 
+        /**
+         * Closes this extra-account process's WhatsApp session cleanly before the process exits
+         * (the main process asked for the account back). Waits at most a few seconds.
+         */
+        fun prepareSlotProcessExit(context: Context) {
+            if (!ProcessSlot.isSlot) return
+            val appCtx = context.applicationContext
+            val worker = Thread({
+                runCatching { Whatsbridge.shutdownClient() }
+                    .onFailure { runCatching { Whatsbridge.disconnectClient() } }
+            }, "wupp-slot-shutdown")
+            worker.start()
+            runCatching { worker.join(4_000L) }
+            runCatching { appCtx.stopService(Intent(appCtx, ProcessSlot.serviceClass())) }
+            runCatching { WaUiDatabase.closeAndResetInstance() }
+        }
+
         fun ensureStarted(context: Context) {
             // Already running in the foreground: nothing to start. Another
             // startForegroundService() here would only open a new "must call startForeground()"
             // window, which is what kept crashing the app on reopen.
             if (instance?.isForegroundActive == true) return
             runCatching {
-                val intent = Intent(context, WaRealtimeService::class.java)
+                val intent = Intent(context, ProcessSlot.serviceClass())
                 ContextCompat.startForegroundService(context, intent)
             }
         }
@@ -8500,7 +8587,14 @@ class WaRealtimeService : Service() {
             if (!accountSwitchInFlight.compareAndSet(false, true)) {
                 return@withContext Result.failure(IllegalStateException(appString(R.string.wa_realtime_account_switch_already_in_progress)))
             }
+            if (ProcessSlot.isSlot) {
+                accountSwitchInFlight.set(false)
+                return@withContext Result.failure(IllegalStateException(appString(R.string.unified_manage_accounts_in_main)))
+            }
             try {
+                // The account may be connected in its own process for the unified inbox. Close
+                // that session first so the account is never connected twice.
+                AccountSlots.releaseAccount(appCtx, cleanTarget)
                 bridgeLifecycleMutex.withLock {
                     if (pendingViewOnceMigration != null) {
                         cancelPendingViewOnceMigrationLocked(appCtx, restoreSourceBridge = false)
@@ -8535,12 +8629,16 @@ class WaRealtimeService : Service() {
                     } else {
                         ensureStarted(appCtx)
                     }
+                    // The account just left by the main process keeps running in a slot (see the
+                    // reconcile in finally).
                     Result.success(Unit)
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "switchActiveAccount failed", t)
                 Result.failure(t)
             } finally {
+                AccountSlots.finishClaim(cleanTarget)
+                AccountSlots.reconcileAsync(appCtx)
                 accountSwitchInFlight.set(false)
             }
         }
