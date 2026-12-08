@@ -3761,7 +3761,8 @@ internal fun ContactAvatar(
     /** Null: a circle for people, a rounded square for groups. */
     shape: androidx.compose.ui.graphics.Shape? = null,
     /** A chat with only a phone number: a dial-pad icon instead of a silhouette. */
-    unknownNumber: Boolean = false
+    unknownNumber: Boolean = false,
+    placeholderShape: androidx.compose.ui.graphics.Shape? = null
 ) {
     val avatarLoad = if (hideAvatar) null else rememberAvatarLoad(jid = jid, avatarPath = avatarPath)
     val avatarBmp = avatarLoad?.bitmap
@@ -3776,7 +3777,11 @@ internal fun ContactAvatar(
         }
     }
     // People are circles; groups are rounded squares, so a group stands out at a glance.
-    val avatarShape = shape ?: if (isGroup) RoundedCornerShape(size * 0.3f) else CircleShape
+    val avatarShape = if (avatarBmp == null && !hideAvatar && placeholderShape != null) {
+        placeholderShape
+    } else {
+        shape ?: if (isGroup) RoundedCornerShape(size * 0.3f) else CircleShape
+    }
     Box(
         modifier = modifier
             .size(size)

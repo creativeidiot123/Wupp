@@ -48,6 +48,15 @@ class GroupBubbleColorsTest {
     }
 
     @Test
+    fun senderLabelsAreReadableOnTheChatCanvas() {
+        val canvases = listOf(Color(0xFFF9F2E6), Color(0xFF121218), Color(0xFF777777), Color.Black)
+        for (primary in primaries) for (dark in listOf(false, true)) for (i in 0 until 16) {
+            val tint = groupSenderBubbleTint("member$i@s.whatsapp.net", primary, dark)
+            for (canvas in canvases) assertTrue(contrast(tint.labelOn(canvas), canvas) >= 4.5)
+        }
+    }
+
+    @Test
     fun bubblesStayLightSoDarkInkWorksInDarkMode() {
         for (primary in primaries) {
             assertTrue(ownGroupBubbleTint(primary, isDarkTheme = true).container.luminance() > 0.4f)

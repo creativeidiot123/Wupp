@@ -3,6 +3,7 @@ package com.wa.beastclient.ui.theme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import com.materialkolor.hct.Hct
 import com.materialkolor.palettes.TonalPalette
@@ -25,7 +26,20 @@ data class VividBubbleTint(
     val containerHigh: Color,
     /** Two steps deeper, for picked poll options. */
     val containerHighest: Color
-)
+) {
+    /** Use the sender's hue when it reads against the chat canvas. */
+    fun labelOn(background: Color): Color {
+        val light = background.luminance()
+        val backgroundLuminance = light + 0.05f
+        for (color in listOf(accent, container)) {
+            val foregroundLuminance = color.luminance() + 0.05f
+            val contrast = maxOf(foregroundLuminance, backgroundLuminance) /
+                minOf(foregroundLuminance, backgroundLuminance)
+            if (contrast >= 4.5f) return color
+        }
+        return if (light >= 0.179f) Color.Black else Color.White
+    }
+}
 
 /** The tint of the bubble being drawn, or null when the bubble uses the theme's own colours. */
 val LocalVividBubbleTint = staticCompositionLocalOf<VividBubbleTint?> { null }
