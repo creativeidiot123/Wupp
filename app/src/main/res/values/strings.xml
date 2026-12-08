@@ -246,10 +246,21 @@
     <string name="status_composer_text_tab">Text</string>
     <string name="status_composer_media_tab">Photo / Video</string>
     <string name="status_composer_placeholder">Type a status…</string>
-    <string name="status_composer_share_wa">Post in WhatsApp</string>
     <string name="status_composer_pick_media">Choose photo or video</string>
-    <string name="status_composer_zero_risk_note">Opens official WhatsApp to post cleanly to My Status.</string>
     <string name="status_composer_no_wa_fallback">WhatsApp could not be opened directly; choose it from the share sheet.</string>
+    <string name="status_post_button">Post status</string>
+    <string name="status_post_share_instead">Share via WhatsApp instead</string>
+    <string name="status_post_audience_note">Goes to the people you picked on your phone in Settings › Privacy › Status.</string>
+    <string name="status_post_too_fast">Wait a few seconds before posting again</string>
+    <string name="status_post_needs_update">Update Wupp to post statuses from here</string>
+    <string name="status_post_failed">Couldn’t post your status. Try again.</string>
+    <string name="status_post_audience_unknown">Open Settings › Privacy › Status on your phone once, then try again.</string>
+    <string name="status_post_audience_unsupported">Your status privacy is set to Close friends. Pick My contacts or a list on your phone, or share via WhatsApp.</string>
+    <string name="status_post_no_recipients">No one to send it to yet. Check your status privacy on your phone.</string>
+    <plurals name="status_posted_to">
+        <item quantity="one">Status posted to %d person</item>
+        <item quantity="other">Status posted to %d people</item>
+    </plurals>
 
     <!-- Message Delete & Anti-Delete Device Removal (#37) -->
     <string name="chat_delete_dialog_title">Delete message?</string>
@@ -1172,6 +1183,7 @@
     <string name="contact_info_yes">Yes</string>
     <!-- Moved out of ChatScreen.kt -->
     <string name="chat_photo">Photo</string>
+    <string name="chat_album_items">%1$d photos and videos</string>
     <string name="chat_group_admin">Group admin</string>
     <string name="chat_tap_to_load">Tap to load</string>
     <string name="chat_download_sticker">Download sticker</string>
@@ -2318,4 +2330,36 @@
     <string name="unified_account_badge_description">Account: %1$s</string>
     <string name="unified_account_not_connected">That account isn\'t connected right now. Try again in a moment.</string>
     <string name="unified_manage_accounts_in_main">Add, rename, or remove accounts from your main Wupp screen.</string>
+    <string name="home_appearance_default_filter_title">Chats opens on</string>
+    <string name="notification_action_mute">Mute</string>
+    <string name="notification_action_muted">Chat muted</string>
+    <string name="notification_action_mute_failed">Couldn’t mute this chat</string>
+    <string name="settings_look_meta_ai_button_title">Meta AI button</string>
+    <string name="settings_look_meta_ai_button_subtitle">Shows a small Meta AI button above New chat. It appears once you have a Meta AI chat in Wupp.</string>
+    <string name="chat_lists_mute_all">Mute all chats in this list</string>
+    <string name="chat_lists_unmute_all">Unmute all chats in this list</string>
+    <string name="home_meta_ai_button" translatable="false">Meta AI</string>
+    <plurals name="chat_lists_muted_count">
+        <item quantity="one">%1$d chat muted</item>
+        <item quantity="other">%1$d chats muted</item>
+    </plurals>
+    <plurals name="chat_lists_unmuted_count">
+        <item quantity="one">%1$d chat unmuted</item>
+        <item quantity="other">%1$d chats unmuted</item>
+    </plurals>
+    <string name="settings_status_keep_title">Keep statuses for</string>
+    <string name="settings_status_keep_subtitle">Other people’s statuses stay in Wupp this long, even after they disappear on WhatsApp. Your own still go after 24 hours. Longer uses more storage.</string>
+    <string name="settings_status_keep_default">24 hours (like WhatsApp)</string>
+    <string name="reaction_quick_add_add_to_list">Add to list</string>
+    <string name="reaction_saved_added">%1$s added to your reactions. Long-press it there to remove it.</string>
+    <string name="reaction_saved_removed">%1$s removed from your reactions</string>
+    <string name="settings_message_tone_title">Message tone</string>
+    <string name="settings_message_tone_subtitle">Pick a sound in your phone’s settings</string>
+    <string name="settings_call_ringtone_title">Call ringtone</string>
+    <string name="settings_call_ringtone_default">Phone ringtone</string>
+    <string name="settings_call_ringtone_silent">Silent (vibrate only)</string>
+    <plurals name="settings_status_keep_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
 </resources>

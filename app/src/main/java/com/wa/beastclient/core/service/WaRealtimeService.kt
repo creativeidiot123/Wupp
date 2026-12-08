@@ -762,8 +762,9 @@ open class WaRealtimeService : Service() {
                 dao.deleteShowcaseChats()
                 dao.deleteShowcaseMessages()
                 dao.deleteShowcaseStatuses()
-                // Issue #65: Auto-purge expired statuses (>24h) and remove stale cached files
-                val statusCutoff = System.currentTimeMillis() - 86_400_000L
+                // Issue #65: Auto-purge expired statuses and remove stale cached files. Kept as
+                // long as "Keep statuses for" says (#574), 24 hours by default.
+                val statusCutoff = System.currentTimeMillis() - StealthMatrixManager.statusKeepWindowMs()
                 val expiredStatuses = dao.getExpiredStatuses(statusCutoff)
                 expiredStatuses.forEach { old ->
                     com.wa.beastclient.data.media.MediaThumbs.delete(applicationContext, old.id)
@@ -2701,6 +2702,13 @@ open class WaRealtimeService : Service() {
         if (msg.chatJid == "status@broadcast" || msg.chatJid.endsWith("@newsletter")) return
         val chat = dao.getChat(msg.chatJid)
         if (chat?.isMuted == true || chat?.isArchived == true) return
+        // #569: a chat deleted while muted comes back muted.
+        if (chat != null) {
+            KeptChatMutes.take(applicationContext, msg.chatJid)?.let { muteEnd ->
+                dao.updateMuted(msg.chatJid, true, muteEnd)
+                return
+            }
+        }
         if (AppLockManager.shouldSuppressAlertsForChat(chat?.isLocked == true)) return
         val stealthCfg = StealthMatrixManager.config.value
         if (isGroup && !stealthCfg.notifyGroupEnabled) return
@@ -2863,7 +2871,7 @@ open class WaRealtimeService : Service() {
         }
         lastStatusSweepElapsedMs = elapsed
         // Issue #65: Periodically sweep expired statuses (>24h) so old stories never linger
-        val sweepCutoff = System.currentTimeMillis() - 86_400_000L
+        val sweepCutoff = System.currentTimeMillis() - StealthMatrixManager.statusKeepWindowMs()
         val expiredList = dao.getExpiredStatuses(sweepCutoff)
         if (expiredList.isNotEmpty()) {
             expiredList.forEach { old ->
@@ -3954,6 +3962,13 @@ open class WaRealtimeService : Service() {
             "MUTE" -> {
                 val muted = json.optBoolean("muted")
                 val muteEnd = json.optLong("muteEnd")
+                // The phone's choice wins over a mute kept from a deleted chat (#569); a mute
+                // for a chat that has no row yet waits until the chat shows up.
+                if (muted && dao.getChat(jid) == null) {
+                    KeptChatMutes.remember(applicationContext, jid, muteEnd)
+                } else {
+                    KeptChatMutes.forget(applicationContext, jid)
+                }
                 dao.updateMuted(jid, muted, muteEnd)
                 if (altJid.isNotBlank() && altJid != jid) {
                     dao.updateMuted(altJid, muted, muteEnd)
@@ -4299,6 +4314,8 @@ open class WaRealtimeService : Service() {
         const val ACTION_RECONNECT = "com.wupp.app.action.RECONNECT"
         const val ACTION_DISCONNECT = "com.wupp.app.action.DISCONNECT"
         const val OFFLINE_OUTBOUND_ERROR = "Wupp is in Offline mode — tap Offline to go Live"
+        /** At most one status post from Wupp this often (#496), so a double tap never posts twice. */
+        const val STATUS_POST_COOLDOWN_MS = 15_000L
         const val MAX_FORWARD_RECIPIENTS = 5
         const val META_AI_BOT_JID = "13135550002@bot"
         internal val DEFAULT_ANDROID_COMPANION_VERSION = listOf(2, 26, 48, 5)
@@ -5611,6 +5628,16 @@ open class WaRealtimeService : Service() {
             dispatchChatNotification(appCtx, chatJid, state, alertOnce = true)
         }
 
+        /**
+         * #535: opens Android's own settings for the message channel, where the tone is picked
+         * from the phone's sounds. Apps can't change a channel's sound themselves once it exists.
+         */
+        fun openMessageToneSettings(context: Context) {
+            val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            mgr?.let { ensureMessageNotificationChannel(it) }
+            openNotificationChannelSettings(context, MESSAGES_CHANNEL_ID)
+        }
+
         private fun ensureMessageNotificationChannel(mgr: NotificationManager) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val msgCh = NotificationChannel(
@@ -5769,6 +5796,31 @@ open class WaRealtimeService : Service() {
                 builder.setStyle(style)
             } else {
                 builder.setStyle(NotificationCompat.BigTextStyle().bigText(fallbackText))
+            }
+
+            // #557: Mute to the left of Reply. Same mute as in the chat menu, synced to WhatsApp.
+            if (policy.showMarkReadAction) {
+                val muteIntent = Intent(appCtx, NotificationActionReceiver::class.java).apply {
+                    action = NotificationActionReceiver.ACTION_MUTE
+                    data = android.net.Uri.parse("wupp://notif/mute/$notifId")
+                    putExtra(NotificationActionReceiver.EXTRA_CHAT_JID, chatJid)
+                    putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notifId)
+                }
+                val mutePendingIntent = PendingIntent.getBroadcast(
+                    appCtx,
+                    notifId,
+                    muteIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val muteAction = NotificationCompat.Action.Builder(
+                    R.drawable.ic_stat_wupp,
+                    appString(R.string.notification_action_mute),
+                    mutePendingIntent
+                )
+                    .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MUTE)
+                    .setShowsUserInterface(false)
+                    .build()
+                builder.addAction(muteAction)
             }
 
             if (policy.showReplyAction) {
@@ -7141,6 +7193,85 @@ open class WaRealtimeService : Service() {
             }
         }
 
+        /** When the last status went out from Wupp, for the posting cooldown (#496). */
+        @Volatile
+        private var lastStatusPostAtMs = 0L
+
+        /**
+         * Posts a status straight from Wupp (#496): text when [sourceFile] is null, otherwise
+         * the photo or video. WhatsApp sends it to the people chosen on the phone under
+         * Settings › Privacy › Status; we never pick the audience ourselves. One post per
+         * [STATUS_POST_COOLDOWN_MS] at most. Returns how many people it went to.
+         */
+        suspend fun postStatus(
+            context: Context,
+            text: String,
+            backgroundArgb: Int,
+            sourceFile: File?,
+            mimeType: String,
+            caption: String
+        ): Result<Int> = withContext(Dispatchers.IO) {
+            runCatching {
+                ensureOnlineForOutbound()
+                val now = System.currentTimeMillis()
+                if (now - lastStatusPostAtMs < STATUS_POST_COOLDOWN_MS) {
+                    error(appString(R.string.status_post_too_fast))
+                }
+                var kind = "text"
+                var filePath = ""
+                var outMime = ""
+                var durationSec = 0
+                if (sourceFile != null) {
+                    val prepared = EagerMediaVault.prepareOutboundMedia(context, sourceFile, mimeType, OutboundQualityMode.HD)
+                    outMime = prepared.mimeType
+                    val isVideo = outMime.startsWith("video/", ignoreCase = true)
+                    kind = if (isVideo) "video" else "image"
+                    filePath = prepared.file.absolutePath
+                    if (isVideo) durationSec = probeOutboundVideoDurationSec(prepared.file)
+                    com.wa.beastclient.data.media.OutboundMediaMeta
+                        .build(prepared.file, isVideo = isVideo, cacheDir = context.applicationContext.cacheDir)
+                        ?.let { meta ->
+                            runCatching {
+                                Whatsbridge.setOutboundMediaMeta(filePath, meta.width, meta.height, meta.thumbnail?.absolutePath.orEmpty())
+                            }
+                        }
+                }
+                val raw = try {
+                    Whatsbridge.postStatus(kind, text.trim(), backgroundArgb, filePath, caption.trim(), durationSec)
+                } catch (_: UnsatisfiedLinkError) {
+                    error(appString(R.string.status_post_needs_update))
+                } catch (e: Exception) {
+                    error(statusPostErrorMessage(e.message.orEmpty()))
+                }
+                lastStatusPostAtMs = now
+                val result = JSONObject(raw)
+                val id = result.optString("id").ifBlank { error(appString(R.string.status_post_failed)) }
+                // Show it under My status right away; the phone's copy merges in by id later.
+                WaUiDatabase.getInstance(context).waDao().upsertStatus(
+                    StatusEntity(
+                        id = id,
+                        senderJid = _bridgeStatus.value.ownJid,
+                        caption = if (kind == "text") text.trim() else caption.trim(),
+                        msgType = kind.uppercase(java.util.Locale.ROOT),
+                        mimeType = outMime,
+                        localMediaPath = filePath.ifBlank { null },
+                        timestamp = now,
+                        isViewed = true
+                    )
+                )
+                result.optInt("recipients")
+            }
+        }
+
+        /** Turns the bridge's STATUS_* codes into something a person can act on. */
+        private fun statusPostErrorMessage(raw: String): String = when {
+            raw.contains("STATUS_AUDIENCE_UNKNOWN") -> appString(R.string.status_post_audience_unknown)
+            raw.contains("STATUS_AUDIENCE_UNSUPPORTED") -> appString(R.string.status_post_audience_unsupported)
+            raw.contains("STATUS_NO_RECIPIENTS") -> appString(R.string.status_post_no_recipients)
+            raw.contains("no LID", ignoreCase = true) -> appString(R.string.status_post_audience_unknown)
+            else -> appString(R.string.status_post_failed)
+        }
+
         suspend fun sendStatusReaction(
             context: Context,
             status: StatusEntity,
@@ -7621,6 +7752,11 @@ open class WaRealtimeService : Service() {
                     dao.markStatusViewed(status.id)
 
                     if (status.isViewed) return@runCatching false
+                    // #574: a status kept past its 24 hours is gone on WhatsApp; never send a
+                    // receipt for it.
+                    if (System.currentTimeMillis() - status.timestamp > StealthMatrixManager.statusKeepWindowMs(StealthMatrixManager.STATUS_LIFETIME_HOURS)) {
+                        return@runCatching false
+                    }
                     val cfg = StealthMatrixManager.config.value
                     val sender = status.senderJid.trim()
                     val isOwnOrSystem = sender.isBlank() ||
@@ -7897,6 +8033,8 @@ open class WaRealtimeService : Service() {
 
                 chatJids.distinct().forEach { jid ->
                     val latest = dao.getLatestMessageForChat(jid)
+                    // #569: the mute lives on the chat row; keep it so the chat comes back muted.
+                    dao.getChat(jid)?.takeIf { it.isMuted }?.let { KeptChatMutes.remember(appCtx, jid, it.muteEndTime) }
 
                     runCatching { mgr?.cancel(notificationIdForChat(jid)) }; refreshMessageGroupSummary(mgr)
                     UnreadMentionManager.clearChatMentions(jid)

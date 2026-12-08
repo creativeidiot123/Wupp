@@ -108,6 +108,25 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 
+/** Key of the "list:<id>" choice in the "Chats opens on" setting (#537). */
+internal const val DEFAULT_FILTER_LIST_PREFIX = "list:"
+
+/** Chips the Chats tab can open on (#537). Locked, Deleted and Edited always need a tap. */
+internal val DEFAULT_FILTER_CHIPS = listOf(HomeFilterChip.ALL, HomeFilterChip.UNREAD, HomeFilterChip.FAVORITES)
+
+/**
+ * The chip and list the Chats tab opens on, from the saved [key]. A list that was deleted, or
+ * a key we don't know, falls back to All.
+ */
+internal fun resolveDefaultHomeFilter(key: String, listIds: Collection<String>): Pair<HomeFilterChip, String?> {
+    if (key.startsWith(DEFAULT_FILTER_LIST_PREFIX)) {
+        val id = key.removePrefix(DEFAULT_FILTER_LIST_PREFIX)
+        return HomeFilterChip.ALL to id.takeIf { it in listIds }
+    }
+    val chip = DEFAULT_FILTER_CHIPS.firstOrNull { it.name == key } ?: HomeFilterChip.ALL
+    return chip to null
+}
+
 enum class HomeFilterChip(@androidx.annotation.StringRes val labelRes: Int) {
     ALL(R.string.home_filter_all),
     UNREAD(R.string.home_filter_unread),
@@ -121,6 +140,9 @@ enum class HomeFilterChip(@androidx.annotation.StringRes val labelRes: Int) {
 }
 
 internal const val MAX_PINNED_CHATS = 3
+
+/** Gap between WhatsApp mute syncs when a whole list is muted at once (#533). */
+internal const val LIST_MUTE_SYNC_GAP_MS = 400L
 
 internal const val INVITE_KIND_CHANNEL = "channel"
 internal const val INVITE_KIND_GROUP = "group"
@@ -552,6 +574,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedGroupsListId = MutableStateFlow<String?>(null)
     val selectedGroupsListId: StateFlow<String?> = _selectedGroupsListId.asStateFlow()
 
+    /** Opens the Chats tab on the chip or list picked in Home appearance (#537). */
+    private fun applyDefaultHomeFilter() {
+        // With the chips hidden there would be no way back to All, so it always opens there.
+        val key = if (HomeAppearanceManager.config.value.showFilterChips) {
+            StealthMatrixManager.config.value.defaultHomeFilter
+        } else {
+            HomeFilterChip.ALL.name
+        }
+        val (chip, listId) = resolveDefaultHomeFilter(key, ChatListStore.current(appContext).map { it.id })
+        _selectedFilter.value = chip
+        _selectedListId.value = listId
+    }
+
     private val _homeSearchQuery = MutableStateFlow("")
     val homeSearchQuery: StateFlow<String> = _homeSearchQuery.asStateFlow()
 
@@ -590,6 +625,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         StealthMatrixManager.init(appContext)
         AppLockManager.init(appContext)
         WuppUpdater.init(appContext)
+        applyDefaultHomeFilter()
         viewModelScope.launch {
             WuppUpdater.checkForUpdates(appContext, silent = true)
         }
@@ -623,10 +659,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 AppLockManager.setLockedChatsRevealed(false)
                 ChatDraftManager.reloadForActiveAccount()
                 UnreadMentionManager.reloadForActiveAccount()
-                _selectedFilter.value = HomeFilterChip.ALL
                 _selectedGroupsFilter.value = HomeFilterChip.ALL
-                _selectedListId.value = null
                 _selectedGroupsListId.value = null
+                applyDefaultHomeFilter()
                 _archivedScreenOpen.value = false
                 _archivedScreenGroupFilter.value = null
                 _participantMeta.value = emptyMap()
@@ -937,17 +972,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
-    val statuses: StateFlow<List<StatusEntity>> = activeDaoFlow
-        .flatMapLatest { it.observeStatuses() }
-        .map { list ->
-            val cutoff = System.currentTimeMillis() - 86_400_000L
-            list.filter { it.timestamp >= cutoff }
-        }
+    // #574: other people's statuses stay for the "Keep statuses for" time; the screens still
+    // drop your own after 24 hours, since they're gone on WhatsApp by then.
+    val statuses: StateFlow<List<StatusEntity>> = combine(
+        activeDaoFlow.flatMapLatest { it.observeStatuses() },
+        StealthMatrixManager.config.map { it.statusKeepHours }.distinctUntilChanged()
+    ) { list, keepHours ->
+        val cutoff = System.currentTimeMillis() - StealthMatrixManager.statusKeepWindowMs(keepHours)
+        list.filter { it.timestamp >= cutoff }
+    }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     suspend fun purgeExpiredStatuses() {
         runCatching {
-            val cutoff = System.currentTimeMillis() - 86_400_000L
+            val cutoff = System.currentTimeMillis() - StealthMatrixManager.statusKeepWindowMs()
             val expired = dao.getExpiredStatuses(cutoff)
             if (expired.isNotEmpty()) {
                 expired.forEach { old ->
@@ -1998,10 +2036,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (jids.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
             jids.forEach { jid ->
+                com.wa.beastclient.core.service.KeptChatMutes.forget(getApplication(), jid)
                 dao.updateMuted(jid, muted, 0L)
                 WaRealtimeService.syncChatMute(jid, muted)
             }
         }
+    }
+
+    /**
+     * #533: mutes or unmutes every chat in one of your lists, synced to WhatsApp like the chat
+     * menu does. Changes show here at once; the phone sync is spaced out so a long list doesn't
+     * send a burst of changes to WhatsApp in one go.
+     */
+    fun muteChatList(jids: Collection<String>, muted: Boolean) {
+        if (jids.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            // Only chats that exist here and actually change, so nothing extra goes to WhatsApp.
+            val targets = jids.distinct().filter { jid -> dao.getChat(jid)?.let { it.isMuted != muted } == true }
+            if (targets.isEmpty()) return@launch
+            targets.forEach { jid ->
+                com.wa.beastclient.core.service.KeptChatMutes.forget(getApplication(), jid)
+                dao.updateMuted(jid, muted, 0L)
+            }
+            showToast(
+                getApplication<Application>().resources.getQuantityString(
+                    if (muted) R.plurals.chat_lists_muted_count else R.plurals.chat_lists_unmuted_count,
+                    targets.size,
+                    targets.size
+                )
+            )
+            targets.forEachIndexed { idx, jid ->
+                if (idx > 0) kotlinx.coroutines.delay(LIST_MUTE_SYNC_GAP_MS)
+                WaRealtimeService.syncChatMute(jid, muted)
+            }
+        }
+    }
+
+    /** #456: keeps an emoji in the big reaction grid, first in line. */
+    fun addSavedReactionEmoji(emoji: String) {
+        updateGlobalStealth { c -> c.copy(savedReactionEmojis = StealthMatrixManager.withSavedReactionEmoji(c.savedReactionEmojis, emoji)) }
+        showToast(appString(R.string.reaction_saved_added, emoji))
+    }
+
+    /** #456: long-press on an added emoji takes it back off the grid. */
+    fun removeSavedReactionEmoji(emoji: String) {
+        updateGlobalStealth { c -> c.copy(savedReactionEmojis = c.savedReactionEmojis - emoji) }
+        showToast(appString(R.string.reaction_saved_removed, emoji))
     }
 
     fun archiveChats(jids: Collection<String>, archived: Boolean) {

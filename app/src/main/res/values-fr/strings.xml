@@ -245,10 +245,22 @@
     <string name="status_composer_text_tab">Texte</string>
     <string name="status_composer_media_tab">Photo / vidéo</string>
     <string name="status_composer_placeholder">Écrivez un statut…</string>
-    <string name="status_composer_share_wa">Publier dans WhatsApp</string>
     <string name="status_composer_pick_media">Choisir une photo ou une vidéo</string>
-    <string name="status_composer_zero_risk_note">Ouvre l’application officielle WhatsApp pour publier proprement dans Mon statut.</string>
     <string name="status_composer_no_wa_fallback">Impossible d’ouvrir WhatsApp directement. Choisissez-le dans le menu de partage.</string>
+    <string name="status_post_button">Publier le statut</string>
+    <string name="status_post_share_instead">Partager via WhatsApp à la place</string>
+    <string name="status_post_audience_note">Visible par les personnes choisies sur votre téléphone dans Paramètres › Confidentialité › Statut.</string>
+    <string name="status_post_too_fast">Attendez quelques secondes avant de republier</string>
+    <string name="status_post_needs_update">Mettez Wupp à jour pour publier des statuts d’ici</string>
+    <string name="status_post_failed">Impossible de publier votre statut. Réessayez.</string>
+    <string name="status_post_audience_unknown">Ouvrez une fois Paramètres › Confidentialité › Statut sur votre téléphone, puis réessayez.</string>
+    <string name="status_post_audience_unsupported">La confidentialité de votre statut est réglée sur Amis proches. Choisissez Mes contacts ou une liste sur votre téléphone, ou partagez via WhatsApp.</string>
+    <string name="status_post_no_recipients">Personne à qui l’envoyer pour l’instant. Vérifiez la confidentialité de votre statut sur le téléphone.</string>
+    <plurals name="status_posted_to">
+        <item quantity="one">Statut publié pour %d personne</item>
+        <item quantity="many">Statut publié pour %d personnes</item>
+        <item quantity="other">Statut publié pour %d personnes</item>
+    </plurals>
 
     <!-- Message Delete & Anti-Delete Device Removal (#37) -->
     <string name="chat_delete_dialog_title">Supprimer le message ?</string>
@@ -1117,6 +1129,7 @@
     <string name="contact_info_no">Non</string>
     <string name="contact_info_yes">Oui</string>
     <string name="chat_photo">Photo</string>
+    <string name="chat_album_items">%1$d photos et vidéos</string>
     <string name="chat_group_admin">Admin du groupe</string>
     <string name="chat_tap_to_load">Touchez pour charger</string>
     <string name="chat_download_sticker">Télécharger le sticker</string>
@@ -2223,4 +2236,38 @@
     <string name="unified_account_badge_description">Compte : %1$s</string>
     <string name="unified_account_not_connected">Ce compte n\'est pas connecté pour le moment. Réessayez dans un instant.</string>
     <string name="unified_manage_accounts_in_main">Ajoutez, renommez ou supprimez des comptes depuis l\'écran principal de Wupp.</string>
+    <string name="home_appearance_default_filter_title">Discussions s’ouvre sur</string>
+    <string name="notification_action_mute">Couper le son</string>
+    <string name="notification_action_muted">Discussion en sourdine</string>
+    <string name="notification_action_mute_failed">Impossible de mettre cette discussion en sourdine</string>
+    <string name="settings_look_meta_ai_button_title">Bouton Meta AI</string>
+    <string name="settings_look_meta_ai_button_subtitle">Affiche un petit bouton Meta AI au-dessus de Nouvelle discussion. Il apparaît dès que vous avez une discussion Meta AI dans Wupp.</string>
+    <string name="chat_lists_mute_all">Mettre en sourdine toutes les discussions de cette liste</string>
+    <string name="chat_lists_unmute_all">Réactiver le son de toutes les discussions de cette liste</string>
+    <plurals name="chat_lists_muted_count">
+        <item quantity="one">%1$d discussion en sourdine</item>
+        <item quantity="many">%1$d discussions en sourdine</item>
+        <item quantity="other">%1$d discussions en sourdine</item>
+    </plurals>
+    <plurals name="chat_lists_unmuted_count">
+        <item quantity="one">Son réactivé pour %1$d discussion</item>
+        <item quantity="many">Son réactivé pour %1$d discussions</item>
+        <item quantity="other">Son réactivé pour %1$d discussions</item>
+    </plurals>
+    <string name="settings_status_keep_title">Garder les statuts pendant</string>
+    <string name="settings_status_keep_subtitle">Les statuts des autres restent dans Wupp aussi longtemps, même après leur disparition sur WhatsApp. Les vôtres partent après 24 heures. Plus long prend plus de place.</string>
+    <string name="settings_status_keep_default">24 heures (comme WhatsApp)</string>
+    <string name="reaction_quick_add_add_to_list">Ajouter à la liste</string>
+    <string name="reaction_saved_added">%1$s ajouté à vos réactions. Appuyez longuement dessus pour le retirer.</string>
+    <string name="reaction_saved_removed">%1$s retiré de vos réactions</string>
+    <string name="settings_message_tone_title">Son des messages</string>
+    <string name="settings_message_tone_subtitle">Choisissez un son dans les réglages du téléphone</string>
+    <string name="settings_call_ringtone_title">Sonnerie d’appel</string>
+    <string name="settings_call_ringtone_default">Sonnerie du téléphone</string>
+    <string name="settings_call_ringtone_silent">Silencieux (vibreur seul)</string>
+    <plurals name="settings_status_keep_days">
+        <item quantity="one">%1$d jour</item>
+        <item quantity="many">%1$d jours</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
 </resources>

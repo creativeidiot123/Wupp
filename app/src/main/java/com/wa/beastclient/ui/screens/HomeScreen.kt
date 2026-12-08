@@ -93,6 +93,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Mic
@@ -1818,6 +1819,27 @@ fun HomeScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        // #560: Meta AI above New chat, like WhatsApp. Only when a working Meta AI
+                        // chat already exists here; the old fixed address no longer answers.
+                        val metaAiChatJid = if (stealth.showHomeMetaAiButton && bridgeStatus.isLoggedIn) {
+                            remember(allChats) { findHomeMetaAiChatJid(allChats) }
+                        } else {
+                            null
+                        }
+                        if (metaAiChatJid != null) {
+                            androidx.compose.material3.SmallFloatingActionButton(
+                                onClick = { onOpenChat(metaAiChatJid) },
+                                containerColor = colors.elevatedBar,
+                                contentColor = colors.textPrimary,
+                                shape = CircleShape
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = appString(R.string.home_meta_ai_button),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                         // #384: a separate camera button above New chat (hidden with the camera shortcut setting).
                         if (!stealth.hideHomeCameraShortcut && bridgeStatus.isLoggedIn) {
                             androidx.compose.material3.SmallFloatingActionButton(
@@ -2663,7 +2685,10 @@ fun HomeScreen(
                 editing?.let { viewModel.deleteChatList(it.id) }
                 chatListEditor = null
             },
-            onDismiss = { chatListEditor = null }
+            onDismiss = { chatListEditor = null },
+            onMuteAll = editing?.let { list ->
+                { muted -> viewModel.muteChatList(list.chatJids, muted) }
+            }
         )
     }
 
@@ -2836,12 +2861,14 @@ fun HomeScreen(
     activeStatusViewer?.let { st ->
         val myStatusLabel = stringResource(R.string.status_my_status)
         val lockedSenderOrder = remember(st.id) {
-            val (_, initialContacts) = partitionOwnAndContactStatuses(statuses, bridgeStatus.ownJid, filterExpired = true)
-            buildContactStatusSummaries(initialContacts).map { it.senderKey }
+            val (_, initialContacts) = partitionOwnAndContactStatuses(statuses, bridgeStatus.ownJid, filterExpired = true, keepWindowMs = StealthMatrixManager.statusKeepWindowMs(stealth.statusKeepHours))
+            buildContactStatusSummaries(initialContacts, com.wa.beastclient.core.service.LocallySeenStatuses.ids.value).map { it.senderKey }
         }
-        val statusGroups = remember(statuses, allChats, bridgeStatus.ownJid, myStatusLabel, st.id, lockedSenderOrder) {
+        val preferPhonebookStatusNames = stealth.preferPhonebookContactNames
+        val statusGroups = remember(statuses, allChats, allContacts, preferPhonebookStatusNames, bridgeStatus.ownJid, myStatusLabel, st.id, lockedSenderOrder) {
             val (chatsByJid, chatsByUser) = buildStatusChatLookup(allChats)
-            val (ownStatuses, contactStatuses) = partitionOwnAndContactStatuses(statuses, bridgeStatus.ownJid, filterExpired = true)
+            val (contactsByJid, contactsByUser) = buildStatusContactLookup(allContacts)
+            val (ownStatuses, contactStatuses) = partitionOwnAndContactStatuses(statuses, bridgeStatus.ownJid, filterExpired = true, keepWindowMs = StealthMatrixManager.statusKeepWindowMs(stealth.statusKeepHours))
             val viewedOwn = isOwnStatusSender(st.senderJid, bridgeStatus.ownJid)
 
             fun toStatusGroup(senderJid: String, items: List<StatusEntity>, isOwn: Boolean): StatusGroup {
@@ -2853,10 +2880,16 @@ fun HomeScreen(
                     senderName = if (isOwn) {
                         myStatusLabel
                     } else {
+                        // #568: the same saved contact name the status list shows.
+                        val nameJid = firstItem?.senderJid ?: senderJid
+                        val norm = normalizeStatusSenderJid(nameJid)
                         resolveStatusDisplayName(
-                            senderJid = firstItem?.senderJid ?: senderJid,
+                            senderJid = nameJid,
                             storedName = firstItem?.senderName.orEmpty(),
-                            senderChat = senderChat
+                            senderChat = senderChat,
+                            senderContact = contactsByJid[nameJid] ?: contactsByJid[norm]
+                                ?: contactsByUser[norm.substringBefore("@").trim()],
+                            preferPhonebookNames = preferPhonebookStatusNames
                         )
                     },
                     senderAvatarPath = senderChat?.avatarPath,
@@ -3148,7 +3181,7 @@ private const val HOME_WALLPAPER_SURFACE_ALPHA = 0.55f
 private const val HOME_IDLE_PREWARM_DELAY_MS = 1_500L
 
 @Composable
-private fun IosInlineSearchBar(
+internal fun IosInlineSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String = appString(R.string.ui_home_appearance_search),
@@ -5274,33 +5307,30 @@ private fun UpdatesStatusTab(
 ) {
     val colors = LocalWaColors.current
     val (chatsByJid, chatsByUser) = remember(allChats) { buildStatusChatLookup(allChats) }
-    val (contactsByJid, contactsByUser) = remember(allContacts) {
-        val byJid = HashMap<String, ContactEntity>(allContacts.size * 2)
-        val byUser = HashMap<String, ContactEntity>(allContacts.size * 2)
-        for (c in allContacts) {
-            val norm = normalizeStatusSenderJid(c.jid)
-            byJid[c.jid] = c
-            byJid[norm] = c
-            val user = norm.substringBefore("@").trim()
-            if (user.isNotBlank()) byUser[user] = c
-        }
-        byJid to byUser
-    }
+    val (contactsByJid, contactsByUser) = remember(allContacts) { buildStatusContactLookup(allContacts) }
+    val statusContext = LocalContext.current
+    remember(statusContext) { com.wa.beastclient.core.service.LocallySeenStatuses.ensureLoaded(statusContext) }
+    val locallySeenStatuses by com.wa.beastclient.core.service.LocallySeenStatuses.ids.collectAsStateWithLifecycle()
     val (ownStatuses, contactStatuses) = remember(statuses, ownJid) {
-        partitionOwnAndContactStatuses(statuses, ownJid, filterExpired = true)
+        partitionOwnAndContactStatuses(
+            statuses,
+            ownJid,
+            filterExpired = true,
+            keepWindowMs = com.wa.beastclient.domain.stealth.StealthMatrixManager.statusKeepWindowMs()
+        )
     }
     val latestOwnStatus = remember(ownStatuses) { ownStatuses.maxByOrNull { it.timestamp } }
     val ownAvatarPath = remember(ownJid, chatsByJid, chatsByUser) {
         if (ownJid.isBlank()) null else resolveStatusSenderChat(ownJid, chatsByJid, chatsByUser)?.avatarPath
     }
-    val groupedStatuses = remember(contactStatuses, allChats, allContacts, hiddenLockedJids, preferPhonebookNames, searchQuery) {
+    val groupedStatuses = remember(contactStatuses, allChats, allContacts, hiddenLockedJids, preferPhonebookNames, searchQuery, locallySeenStatuses) {
         val visibleStatuses = if (hiddenLockedJids.isEmpty()) contactStatuses else contactStatuses.filter { st ->
             val norm = normalizeStatusSenderJid(st.senderJid)
             val bare = norm.substringBefore("@").trim()
             st.senderJid !in hiddenLockedJids && norm !in hiddenLockedJids && bare !in hiddenLockedJids
         }
         val q = searchQuery.trim().lowercase()
-        val summaries = buildContactStatusSummaries(visibleStatuses)
+        val summaries = buildContactStatusSummaries(visibleStatuses, locallySeenStatuses)
         if (q.isEmpty()) summaries
         else summaries.filter { summary ->
             val st = summary.representativeStatus
@@ -6024,6 +6054,102 @@ private fun resolveStatusSenderChat(
         ?: mappedPn?.let { chatsByJid[it] }
         ?: chatsByUser[norm.substringBefore("@").trim()]
         ?: mappedPn?.let { chatsByUser[it.substringBefore("@").trim()] }
+}
+
+/**
+ * The Meta AI chat the Home button opens (#560): a working @bot chat named Meta AI, never the
+ * old fixed address, which no longer answers. Null hides the button.
+ */
+internal fun findHomeMetaAiChatJid(chats: List<ChatEntity>): String? =
+    chats.firstOrNull { chat ->
+        com.wa.beastclient.core.service.MetaAiJids.isFreshBotJid(chat.jid) &&
+            com.wa.beastclient.core.service.MetaAiJids.isMetaAi(chat.jid, chat.name)
+    }?.jid
+
+/** "24 hours (WhatsApp)", "3 days", "1 week", "30 days" for the "Keep statuses for" choice (#574). */
+@Composable
+private fun statusKeepLabel(hours: Int): String = when {
+    hours <= StealthMatrixManager.STATUS_LIFETIME_HOURS -> stringResource(R.string.settings_status_keep_default)
+    else -> pluralStringResource(R.plurals.settings_status_keep_days, hours / 24, hours / 24)
+}
+
+/**
+ * "Call ringtone" (#535): opens Android's ringtone picker and shows the chosen sound's name.
+ * "" keeps the phone's ringtone, [StealthMatrixManager.CALL_RINGTONE_SILENT] only vibrates.
+ */
+@Composable
+private fun CallRingtoneRow(selectedUri: String, onPicked: (String) -> Unit) {
+    val context = LocalContext.current
+    val defaultLabel = stringResource(R.string.settings_call_ringtone_default)
+    val silentLabel = stringResource(R.string.settings_call_ringtone_silent)
+    val label by androidx.compose.runtime.produceState(initialValue = defaultLabel, selectedUri, defaultLabel, silentLabel) {
+        value = when (selectedUri) {
+            "" -> defaultLabel
+            StealthMatrixManager.CALL_RINGTONE_SILENT -> silentLabel
+            else -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    android.media.RingtoneManager.getRingtone(context, android.net.Uri.parse(selectedUri))?.getTitle(context)
+                }.getOrNull()
+            } ?: defaultLabel
+        }
+    }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != android.app.Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val uri: android.net.Uri? = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            result.data?.getParcelableExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI, android.net.Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            result.data?.getParcelableExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+        }
+        val defaultUri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE)
+        onPicked(
+            when {
+                uri == null -> StealthMatrixManager.CALL_RINGTONE_SILENT
+                uri == defaultUri || uri == android.provider.Settings.System.DEFAULT_RINGTONE_URI -> ""
+                else -> uri.toString()
+            }
+        )
+    }
+    ExpressiveSegmentedActionRow(
+        icon = WuppGlyphs.CallSetup,
+        title = stringResource(R.string.settings_call_ringtone_title),
+        subtitle = label,
+        position = ExpressiveSegmentPosition.MIDDLE,
+        onClick = {
+            val existing = when (selectedUri) {
+                "" -> android.provider.Settings.System.DEFAULT_RINGTONE_URI
+                StealthMatrixManager.CALL_RINGTONE_SILENT -> null
+                else -> android.net.Uri.parse(selectedUri)
+            }
+            val intent = android.content.Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_RINGTONE)
+                putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, android.provider.Settings.System.DEFAULT_RINGTONE_URI)
+                putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existing)
+                putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, context.getString(R.string.settings_call_ringtone_title))
+            }
+            runCatching { picker.launch(intent) }
+        }
+    )
+}
+
+/** Saved contacts by full jid, normalized jid and bare number, for status names. */
+internal fun buildStatusContactLookup(
+    allContacts: List<ContactEntity>
+): Pair<Map<String, ContactEntity>, Map<String, ContactEntity>> {
+    val byJid = HashMap<String, ContactEntity>(allContacts.size * 2)
+    val byUser = HashMap<String, ContactEntity>(allContacts.size * 2)
+    for (c in allContacts) {
+        val norm = normalizeStatusSenderJid(c.jid)
+        byJid[c.jid] = c
+        byJid[norm] = c
+        val user = norm.substringBefore("@").trim()
+        if (user.isNotBlank()) byUser[user] = c
+    }
+    return byJid to byUser
 }
 
 internal fun resolveStatusDisplayName(
@@ -7030,6 +7156,7 @@ private fun ToolsVaultTab(
     var showAppLockDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showClockFormatDialog by remember { mutableStateOf(false) }
+    var showStatusKeepDialog by remember { mutableStateOf(false) }
     var showHideNotifGuide by remember { mutableStateOf(false) }
     var showCallingSetupDialog by remember { mutableStateOf(false) }
     var showAntiCallDialog by remember { mutableStateOf(false) }
@@ -8301,6 +8428,18 @@ private fun ToolsVaultTab(
                                 viewModel.updateGlobalStealth { c -> c.copy(statusAutoAdvance = it) }
                             }
                         )
+                        // #574: keep other people's statuses longer than WhatsApp's 24 hours.
+                        ExpressiveSegmentedActionRow(
+                            icon = WuppGlyphs.Clock24,
+                            title = stringResource(R.string.settings_status_keep_title),
+                            subtitle = statusKeepLabel(stealth.statusKeepHours),
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onInfoClick = {
+                                infoDialogContent = context.getString(R.string.settings_status_keep_title) to
+                                    context.getString(R.string.settings_status_keep_subtitle)
+                            },
+                            onClick = { showStatusKeepDialog = true }
+                        )
                         ExpressiveSegmentedSwitchRow(
                             icon = WuppGlyphs.IdCard,
                             title = stringResource(R.string.settings_look_always_bio_title),
@@ -8422,6 +8561,19 @@ private fun ToolsVaultTab(
                             },
                             onCheckedChange = {
                                 viewModel.updateGlobalStealth { c -> c.copy(hideHomeCameraShortcut = it) }
+                            }
+                        )
+                        ExpressiveSegmentedSwitchRow(
+                            icon = Icons.Rounded.AutoAwesome,
+                            title = stringResource(R.string.settings_look_meta_ai_button_title),
+                            checked = stealth.showHomeMetaAiButton,
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onInfoClick = {
+                                infoDialogContent = context.getString(R.string.settings_look_meta_ai_button_title) to
+                                    context.getString(R.string.settings_look_meta_ai_button_subtitle)
+                            },
+                            onCheckedChange = {
+                                viewModel.updateGlobalStealth { c -> c.copy(showHomeMetaAiButton = it) }
                             }
                         )
                         ExpressiveSegmentedSwitchRow(
@@ -8621,6 +8773,18 @@ private fun ToolsVaultTab(
                             onCheckedChange = {
                                 viewModel.updateGlobalStealth { c -> c.copy(notifyVibrateEnabled = it) }
                             }
+                        )
+                        // #535: pick the message tone and the call ringtone from the phone's sounds.
+                        ExpressiveSegmentedActionRow(
+                            icon = WuppGlyphs.Speaker,
+                            title = stringResource(R.string.settings_message_tone_title),
+                            subtitle = stringResource(R.string.settings_message_tone_subtitle),
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onClick = { WaRealtimeService.openMessageToneSettings(context) }
+                        )
+                        CallRingtoneRow(
+                            selectedUri = stealth.callRingtoneUri,
+                            onPicked = { picked -> viewModel.updateGlobalStealth { c -> c.copy(callRingtoneUri = picked) } }
                         )
                         ExpressiveSegmentedSwitchRow(
                             icon = WuppGlyphs.Speaker,
@@ -9164,6 +9328,68 @@ private fun ToolsVaultTab(
                 }
             },
             onDismiss = { showLanguageDialog = false }
+        )
+    }
+
+    if (showStatusKeepDialog) {
+        val colors = LocalWaColors.current
+        AlertDialog(
+            onDismissRequest = { showStatusKeepDialog = false },
+            containerColor = colors.elevatedBar,
+            titleContentColor = colors.textPrimary,
+            textContentColor = colors.textPrimary,
+            title = {
+                Text(
+                    text = stringResource(R.string.settings_status_keep_title),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = WuppTextSize.TitleLarge
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_status_keep_subtitle),
+                        color = colors.textSecondary,
+                        fontSize = WuppTextSize.BodySmall
+                    )
+                    StealthMatrixManager.STATUS_KEEP_HOURS_OPTIONS.forEach { hours ->
+                        val selected = hours == stealth.statusKeepHours
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(WuppRadius.Medium))
+                                .background(if (selected) colors.pillActiveBg else Color.Transparent)
+                                .clickable {
+                                    viewModel.updateGlobalStealth { c -> c.copy(statusKeepHours = hours) }
+                                    showStatusKeepDialog = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = statusKeepLabel(hours),
+                                color = if (selected) colors.pillActiveText else colors.textPrimary,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                fontSize = WuppTextSize.BodyLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = appString(R.string.home_appearance_selected),
+                                    tint = colors.accentGreen,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showStatusKeepDialog = false }) {
+                    Text(stringResource(R.string.common_close), color = colors.accentGreen)
+                }
+            }
         )
     }
 

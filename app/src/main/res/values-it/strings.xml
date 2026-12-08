@@ -245,10 +245,22 @@
     <string name="status_composer_text_tab">Testo</string>
     <string name="status_composer_media_tab">Foto / video</string>
     <string name="status_composer_placeholder">Scrivi uno stato…</string>
-    <string name="status_composer_share_wa">Pubblica su WhatsApp</string>
     <string name="status_composer_pick_media">Scegli foto o video</string>
-    <string name="status_composer_zero_risk_note">Apre l’app ufficiale di WhatsApp per pubblicare senza problemi nel tuo stato.</string>
     <string name="status_composer_no_wa_fallback">Impossibile aprire WhatsApp direttamente. Sceglilo dal menu di condivisione.</string>
+    <string name="status_post_button">Pubblica stato</string>
+    <string name="status_post_share_instead">Condividi con WhatsApp</string>
+    <string name="status_post_audience_note">Lo vedono le persone scelte sul telefono in Impostazioni › Privacy › Stato.</string>
+    <string name="status_post_too_fast">Aspetta qualche secondo prima di pubblicare di nuovo</string>
+    <string name="status_post_needs_update">Aggiorna Wupp per pubblicare stati da qui</string>
+    <string name="status_post_failed">Impossibile pubblicare lo stato. Riprova.</string>
+    <string name="status_post_audience_unknown">Apri una volta Impostazioni › Privacy › Stato sul telefono, poi riprova.</string>
+    <string name="status_post_audience_unsupported">La privacy dello stato è impostata su Amici più stretti. Scegli I miei contatti o un elenco sul telefono, oppure condividi con WhatsApp.</string>
+    <string name="status_post_no_recipients">Ancora nessuno a cui inviarlo. Controlla la privacy dello stato sul telefono.</string>
+    <plurals name="status_posted_to">
+        <item quantity="one">Stato pubblicato per %d persona</item>
+        <item quantity="many">Stato pubblicato per %d persone</item>
+        <item quantity="other">Stato pubblicato per %d persone</item>
+    </plurals>
 
     <!-- Message Delete & Anti-Delete Device Removal (#37) -->
     <string name="chat_delete_dialog_title">Eliminare il messaggio?</string>
@@ -1117,6 +1129,7 @@
     <string name="contact_info_no">No</string>
     <string name="contact_info_yes">Sì</string>
     <string name="chat_photo">Foto</string>
+    <string name="chat_album_items">%1$d foto e video</string>
     <string name="chat_group_admin">Admin del gruppo</string>
     <string name="chat_tap_to_load">Tocca per caricare</string>
     <string name="chat_download_sticker">Scarica sticker</string>
@@ -2223,4 +2236,38 @@
     <string name="unified_account_badge_description">Account: %1$s</string>
     <string name="unified_account_not_connected">Quell\'account non è connesso al momento. Riprova tra poco.</string>
     <string name="unified_manage_accounts_in_main">Aggiungi, rinomina o rimuovi gli account dalla schermata principale di Wupp.</string>
+    <string name="home_appearance_default_filter_title">Chat si apre su</string>
+    <string name="notification_action_mute">Silenzia</string>
+    <string name="notification_action_muted">Chat silenziata</string>
+    <string name="notification_action_mute_failed">Impossibile silenziare questa chat</string>
+    <string name="settings_look_meta_ai_button_title">Pulsante Meta AI</string>
+    <string name="settings_look_meta_ai_button_subtitle">Mostra un piccolo pulsante Meta AI sopra Nuova chat. Compare quando hai già una chat con Meta AI in Wupp.</string>
+    <string name="chat_lists_mute_all">Silenzia tutte le chat di questa lista</string>
+    <string name="chat_lists_unmute_all">Riattiva l’audio di tutte le chat di questa lista</string>
+    <plurals name="chat_lists_muted_count">
+        <item quantity="one">%1$d chat silenziata</item>
+        <item quantity="many">%1$d chat silenziate</item>
+        <item quantity="other">%1$d chat silenziate</item>
+    </plurals>
+    <plurals name="chat_lists_unmuted_count">
+        <item quantity="one">Audio riattivato per %1$d chat</item>
+        <item quantity="many">Audio riattivato per %1$d chat</item>
+        <item quantity="other">Audio riattivato per %1$d chat</item>
+    </plurals>
+    <string name="settings_status_keep_title">Conserva gli stati per</string>
+    <string name="settings_status_keep_subtitle">Gli stati degli altri restano in Wupp per questo tempo, anche dopo che spariscono su WhatsApp. I tuoi spariscono dopo 24 ore. Più a lungo occupa più spazio.</string>
+    <string name="settings_status_keep_default">24 ore (come WhatsApp)</string>
+    <string name="reaction_quick_add_add_to_list">Aggiungi all’elenco</string>
+    <string name="reaction_saved_added">%1$s aggiunto alle tue reazioni. Tienilo premuto lì per toglierlo.</string>
+    <string name="reaction_saved_removed">%1$s tolto dalle tue reazioni</string>
+    <string name="settings_message_tone_title">Suono dei messaggi</string>
+    <string name="settings_message_tone_subtitle">Scegli un suono nelle impostazioni del telefono</string>
+    <string name="settings_call_ringtone_title">Suoneria chiamate</string>
+    <string name="settings_call_ringtone_default">Suoneria del telefono</string>
+    <string name="settings_call_ringtone_silent">Silenzioso (solo vibrazione)</string>
+    <plurals name="settings_status_keep_days">
+        <item quantity="one">%1$d giorno</item>
+        <item quantity="many">%1$d giorni</item>
+        <item quantity="other">%1$d giorni</item>
+    </plurals>
 </resources>

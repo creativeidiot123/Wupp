@@ -138,4 +138,34 @@ class DatabaseSchemaMigrationTest {
             executedSql
         )
     }
+
+    @Test
+    fun migration17To18AddsAlbumColumnWithDefault() {
+        val executedSql = mutableListOf<String>()
+        val db = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java)
+        ) { _, method, args ->
+            if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
+                executedSql.add(args[0] as String)
+            }
+            when (method.returnType) {
+                Boolean::class.javaPrimitiveType -> false
+                Int::class.javaPrimitiveType -> 0
+                Long::class.javaPrimitiveType -> 0L
+                else -> null
+            }
+        } as SupportSQLiteDatabase
+
+        WaUiDatabase.MIGRATION_17_18.migrate(db)
+
+        assertEquals(17, WaUiDatabase.MIGRATION_17_18.startVersion)
+        assertEquals(18, WaUiDatabase.MIGRATION_17_18.endVersion)
+        assertEquals(
+            listOf(
+                "ALTER TABLE messages ADD COLUMN album_parent_id TEXT NOT NULL DEFAULT ''"
+            ),
+            executedSql
+        )
+    }
 }

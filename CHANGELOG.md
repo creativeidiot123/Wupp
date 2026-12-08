@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.1.3-pre.4] - 2026-12-08
+
+### ✨ New
+- Post a text, photo or video status right from Wupp. It goes to the people picked in your phone's status privacy.
+- Mute a chat straight from its notification.
+- Pick which chip or list the Chats tab opens on, in Home appearance.
+- A Meta AI button above New chat, once you have a Meta AI chat.
+- Mute or unmute every chat in one of your lists at once.
+- Keep other people's statuses for up to 30 days, in Settings.
+- Pick your call ringtone, and open your message tone from Settings.
+- Add any emoji to the reaction list for next time. Long-press it to remove it.
+
+### ⚡ Improvements
+- Status rings turn grey once you've watched them, without telling the sender.
+- The status viewer shows your saved contact names.
+- Enter sends a photo from the preview, handy on watches and keyboards.
+- Very long lists and other tall messages now fold with "Read more".
+
+### 🛠️ Fixes
+- A muted chat stays muted after you delete it.
+- Voice notes no longer get stuck after you hold the phone to your ear.
+- Message history search results now have room on screen.
+
 ## [1.1.3-pre.3] - 2026-12-08
 
 ### ⚡ Improvements
