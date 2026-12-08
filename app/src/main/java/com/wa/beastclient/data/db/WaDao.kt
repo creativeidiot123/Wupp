@@ -20,6 +20,12 @@ data class GroupLastSenderRow(
     @ColumnInfo(name = "sender_jid") val senderJid: String
 )
 
+/** A chat's disappearing-message timer, to hand back to the bridge after a restart. */
+data class ChatTimerRow(
+    val jid: String,
+    @ColumnInfo(name = "ephemeral_duration") val ephemeralDuration: Int
+)
+
 data class ChatReactionCountRow(
     @ColumnInfo(name = "message_id") val messageId: String,
     val emoji: String,
@@ -668,6 +674,17 @@ interface WaDao {
 
     @Query("UPDATE chats SET ephemeral_duration = :ephemeralSec WHERE jid = :jid")
     suspend fun updateChatEphemeralDuration(jid: String, ephemeralSec: Int)
+
+    @Query("SELECT jid, ephemeral_duration FROM chats WHERE ephemeral_duration > 0")
+    suspend fun getChatTimers(): List<ChatTimerRow>
+
+    /**
+     * Older builds saved a contact's default timer for new chats as the timer of the chat you
+     * already had with them, so one-to-one chat timers can't be trusted. Groups never went
+     * through that path. A real timer comes back from the chat itself.
+     */
+    @Query("UPDATE chats SET ephemeral_duration = 0 WHERE ephemeral_duration > 0 AND jid NOT LIKE '%@g.us'")
+    suspend fun clearOneToOneChatTimers(): Int
 
     @Query(
         """

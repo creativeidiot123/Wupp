@@ -369,6 +369,18 @@ impl BridgeRuntime {
         }
     }
 
+    /// Loads chat timers the app saved before a restart. The bridge only keeps them in memory,
+    /// so without this every restart forgot them and messages sent into a disappearing chat went
+    /// out without its timer until the other person wrote again. A timer the bridge already
+    /// learned since it started is newer than the saved one, so it is kept.
+    pub fn seed_chat_ephemeral_json(&self, json_str: &str) {
+        let Ok(saved) = serde_json::from_str::<HashMap<String, u32>>(json_str) else {
+            return;
+        };
+        let mut guard = self.chat_ephemeral.write().unwrap_or_else(|e| e.into_inner());
+        merge_saved_chat_timers(&mut guard, saved);
+    }
+
     pub fn chat_ephemeral_secs(&self, chat_jid: &str) -> u32 {
         self.chat_ephemeral
             .read()
@@ -560,6 +572,17 @@ pub fn now_millis() -> i64 {
         .unwrap_or(0)
 }
 
+/// Adds saved chat timers without overwriting ones already known, and skips empty or zero
+/// entries (zero means the chat has no timer).
+fn merge_saved_chat_timers(live: &mut HashMap<String, u32>, saved: HashMap<String, u32>) {
+    for (jid, secs) in saved {
+        if jid.is_empty() || secs == 0 {
+            continue;
+        }
+        live.entry(jid).or_insert(secs);
+    }
+}
+
 fn pump_events(runtime: Arc<BridgeRuntime>, mut rx: mpsc::Receiver<(Cow<'static, str>, String)>) {
     let mut env = match runtime.jvm.attach_current_thread_permanently() {
         Ok(env) => env,
@@ -601,7 +624,25 @@ fn pump_events(runtime: Arc<BridgeRuntime>, mut rx: mpsc::Receiver<(Cow<'static,
 
 #[cfg(test)]
 mod tests {
-    use super::is_express_media_download;
+    use super::{is_express_media_download, merge_saved_chat_timers};
+    use std::collections::HashMap;
+
+    #[test]
+    fn saved_chat_timers_fill_gaps_but_never_override_live_ones() {
+        let mut live = HashMap::from([("a@s.whatsapp.net".to_string(), 86_400u32)]);
+        let saved = HashMap::from([
+            ("a@s.whatsapp.net".to_string(), 604_800u32),
+            ("b@s.whatsapp.net".to_string(), 7_776_000u32),
+            ("c@s.whatsapp.net".to_string(), 0u32),
+            (String::new(), 86_400u32),
+        ]);
+        merge_saved_chat_timers(&mut live, saved);
+        assert_eq!(live.get("a@s.whatsapp.net"), Some(&86_400));
+        assert_eq!(live.get("b@s.whatsapp.net"), Some(&7_776_000));
+        assert!(!live.contains_key("c@s.whatsapp.net"));
+        assert!(!live.contains_key(""));
+        assert_eq!(live.len(), 2);
+    }
 
     #[test]
     fn live_voice_notes_and_user_requests_use_express_lane() {
