@@ -34,4 +34,13 @@ class ExpressiveMorphTest {
             assertTrue("Expected non-empty cubics at progress=$p", cubics.isNotEmpty())
         }
     }
+
+    @Test
+    fun sameShapesShareOneMorph() {
+        val start = RoundedPolygon.circle(numVertices = 8)
+        val end = RoundedPolygon.star(numVerticesPerRadius = 8, innerRadius = 0.72f)
+        val first = sharedMorph(start, end)
+        assertTrue(first === sharedMorph(start, end))
+        assertTrue(first !== sharedMorph(end, start))
+    }
 }

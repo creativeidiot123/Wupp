@@ -595,13 +595,32 @@ class MorphPolygonShape(
     }
 }
 
+private val morphCache = java.util.concurrent.ConcurrentHashMap<
+    Pair<androidx.graphics.shapes.RoundedPolygon, androidx.graphics.shapes.RoundedPolygon>,
+    androidx.graphics.shapes.Morph
+    >()
+
+/**
+ * Building a [androidx.graphics.shapes.Morph] matches up the two outlines, which is slow. Every
+ * chat row has one, so a fresh one per row made each row that scrolled into view cost more.
+ * A morph only depends on its two shapes, so one is built per pair and shared.
+ *
+ * Pass shapes that live as long as the app (the MaterialShapes ones): each new shape object is a
+ * new entry here, and entries are never removed.
+ */
+internal fun sharedMorph(
+    start: androidx.graphics.shapes.RoundedPolygon,
+    end: androidx.graphics.shapes.RoundedPolygon
+): androidx.graphics.shapes.Morph =
+    morphCache.getOrPut(start to end) { androidx.graphics.shapes.Morph(start, end) }
+
 @Composable
 fun rememberExpressiveMorphShape(
     start: androidx.graphics.shapes.RoundedPolygon,
     end: androidx.graphics.shapes.RoundedPolygon,
     progress: Float
 ): Shape {
-    val morph = remember(start, end) { androidx.graphics.shapes.Morph(start, end) }
+    val morph = remember(start, end) { sharedMorph(start, end) }
     val clamped = clampMorphProgress(progress)
     return remember(morph, clamped) { MorphPolygonShape(morph, clamped) }
 }
@@ -651,6 +670,9 @@ fun rememberAvatarSelectionMorphShape(
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "avatar_selection_morph"
     )
+    // Not selected (nearly every row, nearly all the time): a plain circle. It clips much more
+    // cheaply than a morph path and is the same outline as the morph's starting shape.
+    if (progress == 0f) return CircleShape
     return rememberExpressiveMorphShape(
         start = if (isGroup) MaterialShapes.Square else MaterialShapes.Circle,
         end = MaterialShapes.Cookie9Sided,
