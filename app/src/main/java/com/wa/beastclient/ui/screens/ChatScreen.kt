@@ -1681,7 +1681,7 @@ fun ChatScreen(
                     } else {
                         selectedMsg.mimeType
                     }
-                    viewModel.exportMediaToGallery(mediaPath, exportName, exportMime)
+                    viewModel.exportMediaToGallery(mediaPath, exportName, exportMime, keepMessageId = selectedMsg.id)
                 }
                 actionMenuTarget = null
                 showMoreReactionEmojis = false
@@ -6157,7 +6157,8 @@ fun ChatScreen(
                 viewModel.exportMediaToGallery(
                     item.localMediaPath,
                     "WA_Vault_${item.id}.$ext",
-                    mime
+                    mime,
+                    keepMessageId = item.id
                 )
             },
             onReply = if (isChannel || isGroupComposerBlocked) null else {

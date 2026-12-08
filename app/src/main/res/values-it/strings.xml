@@ -1779,6 +1779,15 @@
     <string name="full_screen_status_viewer_status_lower">stato</string>
     <string name="full_screen_status_viewer_reply_to">Rispondi a %1$s…</string>
     <string name="media_policy_default_value">Predefinito (%1$s)</string>
+    <string name="keep_media_title">Conserva media</string>
+    <string name="keep_media_desc">Le foto e i video ricevuti restano su questo telefono per questo tempo dopo il download o l\'ultima apertura. Puoi scaricarli di nuovo finché WhatsApp li conserva. Quello che salvi resta.</string>
+    <string name="keep_media_forever">Per sempre</string>
+    <string name="keep_media_one_week">1 settimana</string>
+    <string name="keep_media_one_month">1 mese</string>
+    <plurals name="keep_media_days">
+        <item quantity="one">%d giorno</item>
+        <item quantity="other">%d giorni</item>
+    </plurals>
     <string name="scheduled_messages_current">Attuale</string>
     <string name="scheduled_messages_this_chat_title">Questa chat (%1$s)</string>
     <string name="main_view_model_not_connected">non connesso</string>

@@ -316,6 +316,8 @@ import com.wa.beastclient.ui.calling.CallingSetupDialog
 import com.wa.beastclient.ui.components.AppLanguageDialog
 import com.wa.beastclient.ui.components.AppLockConfigDialog
 import com.wa.beastclient.ui.components.AutoDownloadNetworkDialog
+import com.wa.beastclient.ui.components.KeepMediaDialog
+import com.wa.beastclient.ui.components.keepMediaLabel
 import com.wa.beastclient.ui.components.BlockedContactsDialog
 import com.wa.beastclient.ui.components.ChatFontSizeDialog
 import com.wa.beastclient.ui.components.CompanionScopeInfoDialog
@@ -6897,6 +6899,7 @@ private fun ToolsVaultTab(
     var showStorageUsageDialog by remember { mutableStateOf(false) }
     var showFontSizeDialog by remember { mutableStateOf(false) }
     var editingAutoDlNetwork by remember { mutableStateOf<AutoDownloadNetwork?>(null) }
+    var showKeepMediaDialog by remember { mutableStateOf(false) }
     var showGalleryContactsDialog by remember { mutableStateOf(false) }
     var showWallpaperDialog by remember { mutableStateOf(false) }
     var showHomeWallpaperDialog by remember { mutableStateOf(false) }
@@ -7909,6 +7912,13 @@ private fun ToolsVaultTab(
                             position = ExpressiveSegmentPosition.MIDDLE,
                             onClick = { editingAutoDlNetwork = AutoDownloadNetwork.ROAMING }
                         )
+                        ExpressiveSegmentedActionRow(
+                            icon = WuppGlyphs.Hourglass,
+                            title = stringResource(R.string.keep_media_title),
+                            subtitle = keepMediaLabel(stealth.keepMediaDays),
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onClick = { showKeepMediaDialog = true }
+                        )
                         ExpressiveSegmentedSwitchRow(
                             icon = WuppGlyphs.PhotoStack,
                             title = appString(R.string.ui_contact_info_media_visibility),
@@ -8781,6 +8791,18 @@ private fun ToolsVaultTab(
             onConfirmMask = { updatedMask ->
                 viewModel.setAutoDownloadMask(net, updatedMask)
             }
+        )
+    }
+
+    if (showKeepMediaDialog) {
+        KeepMediaDialog(
+            selectedDays = stealth.keepMediaDays,
+            globalDays = null,
+            onSelect = { days ->
+                if (days != null) viewModel.setKeepMediaDays(days)
+                showKeepMediaDialog = false
+            },
+            onDismiss = { showKeepMediaDialog = false }
         )
     }
 

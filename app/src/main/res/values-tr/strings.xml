@@ -1423,6 +1423,15 @@
     <string name="full_screen_status_viewer_status_lower">durum</string>
     <string name="full_screen_status_viewer_reply_to">Yanıtla: %1$s…</string>
     <string name="media_policy_default_value">Varsayılan (%1$s)</string>
+    <string name="keep_media_title">Medyayı sakla</string>
+    <string name="keep_media_desc">Alınan fotoğraf ve videolar, indirdikten ya da son açtıktan sonra bu süre kadar telefonda kalır. WhatsApp hâlâ saklıyorsa yeniden indirebilirsin. Kaydettiklerin kalır.</string>
+    <string name="keep_media_forever">Sonsuza dek</string>
+    <string name="keep_media_one_week">1 hafta</string>
+    <string name="keep_media_one_month">1 ay</string>
+    <plurals name="keep_media_days">
+        <item quantity="one">%d gün</item>
+        <item quantity="other">%d gün</item>
+    </plurals>
     <string name="scheduled_messages_current">Geçerli</string>
     <string name="scheduled_messages_this_chat_title">Bu sohbet (%1$s)</string>
     <string name="main_view_model_not_connected">bağlı değil</string>

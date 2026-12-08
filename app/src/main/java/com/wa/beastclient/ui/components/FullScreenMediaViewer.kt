@@ -183,6 +183,13 @@ fun FullScreenMediaViewer(
         androidx.compose.runtime.snapshotFlow { centeredLightboxPageKey(pagerState.layoutInfo.visiblePagesInfo) }
             .collect { key -> if (key != null) currentId = key }
     }
+    // Opening a photo or video restarts its "Keep media" clock, so what you look at stays.
+    LaunchedEffect(currentId, pages) {
+        val path = pages.firstOrNull { it.id == currentId }?.localMediaPath
+        withContext(Dispatchers.IO) {
+            com.wa.beastclient.domain.storage.DownloadedMediaStore.markOpened(zoomContext, path)
+        }
+    }
     var closing by remember(msg.id) { mutableStateOf(false) }
     val requestClose: () -> Unit = {
         if (!closing) {

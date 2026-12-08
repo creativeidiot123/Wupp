@@ -69,6 +69,8 @@ import com.wa.beastclient.domain.security.AppLockManager
 import com.wa.beastclient.domain.security.AppLockMode
 import com.wa.beastclient.domain.contacts.MemberLabelStore
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
+import com.wa.beastclient.domain.storage.DownloadedMediaStore
+import com.wa.beastclient.domain.storage.isPastKeepMediaWindow
 import com.wa.beastclient.ui.components.isOwnStatusSender
 import com.wa.bridge.whatsbridge.NativeBridgeCallback
 import com.wa.bridge.whatsbridge.Whatsbridge
@@ -84,6 +86,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -340,6 +343,7 @@ class WaRealtimeService : Service() {
     private var lastLidHealElapsedMs: Long = 0L
     @Volatile
     private var lastStatusSweepElapsedMs: Long = 0L
+    private var mediaKeepJob: Job? = null
     private val typingExpiryJobs = ConcurrentHashMap<String, Job>()
     private var postConnectSyncJob: Job? = null
     private var missingAvatarSyncJob: Job? = null
@@ -700,7 +704,24 @@ class WaRealtimeService : Service() {
         if (removed > 0) com.wa.beastclient.core.logging.AppLogManager.log("INFO", TAG, "Removed $removed sticker(s) wrongly saved to the gallery")
     }
 
+    /**
+     * "Keep media": clears received photos and videos nobody opened for a while, at most once a
+     * day. Restarted on account switch so it always works on the active account. Phone-only.
+     */
+    private fun launchMediaKeepCleanup() {
+        mediaKeepJob?.cancel()
+        mediaKeepJob = serviceScope.launch {
+            delay(MEDIA_KEEP_FIRST_RUN_DELAY_MS) // let startup and sync settle first
+            while (isActive) {
+                runCatching { DownloadedMediaStore.removeExpiredIfDue(applicationContext, dao) }
+                    .onFailure { Log.w(TAG, "Keep media cleanup failed: ${it.message}") }
+                delay(MEDIA_KEEP_CHECK_EVERY_MS)
+            }
+        }
+    }
+
     private fun launchStartupMaintenance() {
+        launchMediaKeepCleanup()
         serviceScope.launch {
             reloadGroupLocks(applicationContext)
             runCatching {
@@ -4116,6 +4137,9 @@ class WaRealtimeService : Service() {
 
     companion object {
         private const val TAG = "WaRealtimeService"
+        private const val MEDIA_KEEP_FIRST_RUN_DELAY_MS = 2 * 60 * 1000L
+        /** The store itself skips runs closer than 20 hours apart. */
+        private const val MEDIA_KEEP_CHECK_EVERY_MS = 6 * 60 * 60 * 1000L
         const val CHANNEL_ID = "wa_realtime_channel"
         const val MESSAGES_CHANNEL_ID = "wa_messages_channel"
         private const val NOTIF_ID = 1042
@@ -6126,10 +6150,9 @@ class WaRealtimeService : Service() {
                 mimeType.startsWith("video/", ignoreCase = true)
             if (!isImageOrVideo) return
 
-            if (!msg.isViewOnce) {
-                if (isHistorical) return
-                if (!StealthMatrixManager.shouldShowChatMediaInGallery(msg.chatJid, msg.senderJid)) return
-            }
+            if (!msg.isViewOnce && isHistorical) return
+            // View-once follows the same switch; its copy stays in Wupp either way (Keep media skips it).
+            if (!StealthMatrixManager.shouldShowChatMediaInGallery(msg.chatJid, msg.senderJid)) return
 
             val vaultFile = File(localPath)
             if (!vaultFile.exists() || vaultFile.length() <= 0L) return
@@ -6224,6 +6247,12 @@ class WaRealtimeService : Service() {
             if (!userInitiated && _failedMediaIds.value.containsKey(msg.id)) return
             if (!userInitiated && !msg.isViewOnce &&
                 !StealthMatrixManager.isAutoDownloadAllowed(context, msg.msgType, msg.mimeType, chatJid = msg.chatJid)
+            ) return
+            // Older than "Keep media": only on tap, so cleared photos don't come back on scroll.
+            if (!userInitiated && !msg.isViewOnce && isPastKeepMediaWindow(
+                    msg.msgType, msg.isFromMe, msg.timestamp,
+                    StealthMatrixManager.keepMediaMs(msg.chatJid), nowMs
+                )
             ) return
 
             val appCtx = context.applicationContext

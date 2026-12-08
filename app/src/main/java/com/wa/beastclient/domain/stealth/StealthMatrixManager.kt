@@ -250,7 +250,11 @@ data class GlobalStealthConfig(
     val autoDownloadMobileMask: Int = StealthMatrixManager.MEDIA_ALL,
     val autoDownloadWifiMask: Int = StealthMatrixManager.MEDIA_ALL,
     val autoDownloadRoamingMask: Int = StealthMatrixManager.MEDIA_NONE,
-    val mediaVisibilityInGallery: Boolean = true,
+    val mediaVisibilityInGallery: Boolean = false,
+    /** How long received photos and videos stay after download or last open; 0 = forever. */
+    val keepMediaDays: Int = StealthMatrixManager.KEEP_MEDIA_DEFAULT_DAYS,
+    /** Per-chat "Keep media" in days (0 = forever); chats not listed follow [keepMediaDays]. */
+    val perChatKeepMediaDays: Map<String, Int> = emptyMap(),
     val hiddenGalleryJids: Set<String> = emptySet(),
     val visibleGalleryJids: Set<String> = emptySet(),
     val primaryLastSeenEpochMs: Long = System.currentTimeMillis(),
@@ -394,6 +398,10 @@ data class PrimaryHeartbeatStatus(
  */
 object StealthMatrixManager {
     const val MEDIA_NONE = 0
+    const val KEEP_MEDIA_DEFAULT_DAYS = 7
+    const val KEEP_MEDIA_FOREVER = 0
+    /** The "Keep media" choices, in days; [KEEP_MEDIA_FOREVER] means never remove. */
+    val KEEP_MEDIA_CHOICES = listOf(2, 7, 30, KEEP_MEDIA_FOREVER)
     const val MEDIA_PHOTO = 1
     const val MEDIA_AUDIO = 2
     const val MEDIA_VIDEO = 4
@@ -458,6 +466,10 @@ object StealthMatrixManager {
     private const val KEY_AUTO_DL_WIFI = "auto_download_wifi_mask"
     private const val KEY_AUTO_DL_ROAMING = "auto_download_roaming_mask"
     private const val KEY_MEDIA_VISIBILITY = "media_visibility_gallery"
+    /** Set once the gallery copy has been switched off for existing installs. */
+    private const val KEY_GALLERY_OFF_MIGRATED = "media_visibility_gallery_off_v1"
+    private const val KEY_KEEP_MEDIA_DAYS = "keep_media_days"
+    private const val KEY_PER_CHAT_KEEP_MEDIA = "per_chat_keep_media_json"
     private const val KEY_HIDDEN_GALLERY_JIDS = "hidden_gallery_jids"
     private const val KEY_VISIBLE_GALLERY_JIDS = "visible_gallery_jids"
     private const val KEY_PRIMARY_HEARTBEAT_MS = "primary_last_seen_ms"
@@ -559,6 +571,14 @@ object StealthMatrixManager {
         if (!prefs.contains(KEY_PRIMARY_HEARTBEAT_MS)) {
             prefs.edit().putLong(KEY_PRIMARY_HEARTBEAT_MS, now).apply()
         }
+        // Copying every received photo to the phone gallery filled it with junk. Switch it off
+        // once for existing installs; people who want it can turn it back on.
+        if (!prefs.getBoolean(KEY_GALLERY_OFF_MIGRATED, false)) {
+            prefs.edit()
+                .putBoolean(KEY_MEDIA_VISIBILITY, false)
+                .putBoolean(KEY_GALLERY_OFF_MIGRATED, true)
+                .apply()
+        }
         val loaded = readConfigFromPrefs(prefs, now)
         // Language is app-wide; carry it across accounts (and migrate older installs once).
         val globalLang = LocaleHelper.storedGlobalLanguage(context)
@@ -629,7 +649,9 @@ object StealthMatrixManager {
             autoDownloadMobileMask = prefs.getInt(KEY_AUTO_DL_MOBILE, MEDIA_ALL),
             autoDownloadWifiMask = prefs.getInt(KEY_AUTO_DL_WIFI, MEDIA_ALL),
             autoDownloadRoamingMask = prefs.getInt(KEY_AUTO_DL_ROAMING, MEDIA_NONE),
-            mediaVisibilityInGallery = prefs.getBoolean(KEY_MEDIA_VISIBILITY, true),
+            mediaVisibilityInGallery = prefs.getBoolean(KEY_MEDIA_VISIBILITY, false),
+            keepMediaDays = prefs.getInt(KEY_KEEP_MEDIA_DAYS, KEEP_MEDIA_DEFAULT_DAYS).coerceAtLeast(KEEP_MEDIA_FOREVER),
+            perChatKeepMediaDays = parsePerChatAutoDownload(prefs.getString(KEY_PER_CHAT_KEEP_MEDIA, null)),
             hiddenGalleryJids = prefs.getStringSet(KEY_HIDDEN_GALLERY_JIDS, emptySet())?.toSet() ?: emptySet(),
             visibleGalleryJids = prefs.getStringSet(KEY_VISIBLE_GALLERY_JIDS, emptySet())?.toSet() ?: emptySet(),
             primaryLastSeenEpochMs = prefs.getLong(KEY_PRIMARY_HEARTBEAT_MS, now),
@@ -754,6 +776,8 @@ object StealthMatrixManager {
                 .putInt(KEY_AUTO_DL_WIFI, updated.autoDownloadWifiMask)
                 .putInt(KEY_AUTO_DL_ROAMING, updated.autoDownloadRoamingMask)
                 .putBoolean(KEY_MEDIA_VISIBILITY, updated.mediaVisibilityInGallery)
+                .putInt(KEY_KEEP_MEDIA_DAYS, updated.keepMediaDays)
+                .putString(KEY_PER_CHAT_KEEP_MEDIA, encodePerChatAutoDownload(updated.perChatKeepMediaDays))
                 .putStringSet(KEY_HIDDEN_GALLERY_JIDS, updated.hiddenGalleryJids.toSet())
                 .putStringSet(KEY_VISIBLE_GALLERY_JIDS, updated.visibleGalleryJids.toSet())
                 .putLong(KEY_PRIMARY_HEARTBEAT_MS, updated.primaryLastSeenEpochMs)
@@ -815,6 +839,8 @@ object StealthMatrixManager {
         KEY_CHAT_WALLPAPER_OVERRIDES,
         KEY_PER_CHAT_AUTO_DL,
         KEY_PER_CHAT_TEXT_DIR,
+        KEY_PER_CHAT_KEEP_MEDIA,
+        KEY_GALLERY_OFF_MIGRATED,
         KEY_HIDDEN_GALLERY_JIDS,
         KEY_VISIBLE_GALLERY_JIDS,
         KEY_PRIMARY_HEARTBEAT_MS,
@@ -1252,6 +1278,24 @@ object StealthMatrixManager {
         }
         runCatching {
             com.wa.bridge.whatsbridge.Whatsbridge.setChatAutoDownload(chatJid, mask ?: -1)
+        }
+    }
+
+    // Per-chat "Keep media"
+    /** Days this chat keeps received photos and videos (0 = forever), or null to follow the global setting. */
+    fun getPerChatKeepMediaDays(chatJid: String, cfg: GlobalStealthConfig = _config.value): Int? =
+        cfg.perChatKeepMediaDays[chatJid]
+
+    /** How long [chatJid] keeps received photos and videos, in ms, or null to keep them forever. */
+    fun keepMediaMs(chatJid: String, cfg: GlobalStealthConfig = _config.value): Long? =
+        (cfg.perChatKeepMediaDays[chatJid] ?: cfg.keepMediaDays).takeIf { it > 0 }?.let { it * 86_400_000L }
+
+    fun setPerChatKeepMediaDays(chatJid: String, days: Int?) {
+        if (chatJid.isBlank()) return
+        updateConfig { cfg ->
+            val next = cfg.perChatKeepMediaDays.toMutableMap()
+            if (days == null) next.remove(chatJid) else next[chatJid] = days.coerceAtLeast(KEEP_MEDIA_FOREVER)
+            cfg.copy(perChatKeepMediaDays = next)
         }
     }
 

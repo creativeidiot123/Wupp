@@ -2,7 +2,11 @@
 
 ## [1.1.3-pre.1] - 2026-12-05
 
+### ✨ New
+- Keep media: received photos and videos you don't open or save are cleared from Wupp after a week. Pick 2 days, a month or forever, for all chats or just one. Tap to download them again while WhatsApp still has them.
+
 ### ⚡ Improvements
+- Received photos and videos no longer fill your phone's gallery. Use Save for the ones you want, or turn the gallery copy back on in settings.
 - If WhatsApp is also on your phone, Wupp now helps you turn off its message and call alerts too, so you don't get everything twice.
 - The lock-screen call permission prompt no longer opens on top of other prompts.
 
