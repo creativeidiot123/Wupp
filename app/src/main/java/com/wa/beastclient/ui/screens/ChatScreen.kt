@@ -235,7 +235,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -2644,19 +2646,17 @@ fun ChatScreen(
                         }
                         val showDateHeader = !aboveNotLoaded &&
                             (above == null || !isSameCalendarDay(msg.timestamp, above.timestamp))
-                        val msgSenderKey = msg.senderJid.takeIf {
-                            it.isNotBlank() && !DeviceContactFallbackResolver.isGroupJidLikeIdentifier(it, msg.chatJid)
-                        } ?: msg.senderName.trim()
-                        val aboveSenderKey = above?.let { a ->
-                            a.senderJid.takeIf {
-                                it.isNotBlank() && !DeviceContactFallbackResolver.isGroupJidLikeIdentifier(it, a.chatJid)
-                            } ?: a.senderName.trim()
-                        }.orEmpty()
+                        val isGroupChat = chat?.isGroup == true && !isChannel
+                        val lidToPn = WaRealtimeService.persistedLidToPn
+                        fun senderKey(message: MessageEntity) =
+                            messageClusterSenderKey(message, isGroupChat, participantMeta, lidToPn)
+
+                        val msgSenderKey = senderKey(msg)
                         val isFirstInCluster = above == null ||
                             showDateHeader ||
+                            above.msgType == "SYSTEM" ||
                             above.isFromMe != msg.isFromMe ||
-                            (msgSenderKey.isBlank() && aboveSenderKey.isNotBlank()) ||
-                            aboveSenderKey != msgSenderKey
+                            senderKey(above) != msgSenderKey
                         // For an album, below its newest photo.
                         var prevVisibleIdx = ((albumRole as? AlbumRole.Anchor)?.newestIndex ?: index) - 1
                         val rowEndTs = albumNewestFirst.firstOrNull()?.timestamp ?: msg.timestamp
@@ -2669,17 +2669,11 @@ fun ChatScreen(
                             }
                             prevVisibleIdx--
                         }
-                        val belowSenderKey = below?.let { b ->
-                            b.senderJid.takeIf {
-                                it.isNotBlank() && !DeviceContactFallbackResolver.isGroupJidLikeIdentifier(it, b.chatJid)
-                            } ?: b.senderName.trim()
-                        }.orEmpty()
                         val isLastInCluster = below == null ||
                             !isSameCalendarDay(rowEndTs, below.timestamp) ||
                             below.msgType == "SYSTEM" ||
                             below.isFromMe != msg.isFromMe ||
-                            (msgSenderKey.isBlank() && belowSenderKey.isNotBlank()) ||
-                            belowSenderKey != msgSenderKey
+                            senderKey(below) != msgSenderKey
                         // An album marks its picked photos on the tiles, not with a bubble outline.
                         val isSelected = albumNewestFirst.isEmpty() &&
                             (actionMenuTarget?.id == msg.id || selectedMessages.containsKey(msg.id))
@@ -2724,7 +2718,6 @@ fun ChatScreen(
                                 SystemNoticePill(text = msg.body)
                             } else {
                                 val channelDisplayName = chat?.name?.takeIf { it.isNotBlank() } ?: chatJid.substringBefore("@")
-                                val isGroupChat = chat?.isGroup == true && !isChannel
                                 val senderMeta = participantMeta[msg.senderJid]
                                 val altJid = senderMeta?.altJid.orEmpty()
                                 val senderAvatarPath = senderMeta?.avatarPath?.takeIf { it.isNotBlank() }
@@ -2928,6 +2921,7 @@ fun ChatScreen(
                                         senderLabelOnWallpaper = effectiveWallpaper.uri.isNotBlank(),
                                         isSenderAdmin = isGroupChat && isGroupAnnounceLocked && !msg.isFromMe,
                                         senderDisplay = senderDisplay,
+                                        groupSenderKey = msgSenderKey.takeIf { isGroupChat },
                                         senderAvatarPath = senderAvatarPath,
                                         quotedDisplay = quotedDisplay,
                                         quotedMentionsCsv = quotedMentionsCsv,
@@ -2990,6 +2984,7 @@ fun ChatScreen(
                                             showSenderHeader = showSenderForRow,
                                             senderLabelOnWallpaper = effectiveWallpaper.uri.isNotBlank(),
                                             senderDisplay = senderDisplay,
+                                            groupSenderKey = msgSenderKey.takeIf { isGroupChat },
                                             senderAvatarPath = senderAvatarPath,
                                             quotedDisplay = quotedDisplay,
                                             quotedMentionsCsv = quotedMentionsCsv,
@@ -6713,6 +6708,8 @@ private fun ActionSheetRow(
     }
 }
 
+private val MessageBubbleBottom = HorizontalAlignmentLine(::maxOf)
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MessageBubbleRow(
@@ -6730,6 +6727,7 @@ internal fun MessageBubbleRow(
     tailOnTop: Boolean = false,
     isSenderAdmin: Boolean = false,
     senderDisplay: SenderDisplayInfo? = null,
+    groupSenderKey: String? = null,
     senderAvatarPath: String? = null,
     quotedDisplay: SenderDisplayInfo? = null,
     quotedMentionsCsv: String = "",
@@ -6786,6 +6784,8 @@ internal fun MessageBubbleRow(
     val hasSenderLabel = isGroupMessage && !effectiveOutgoing && showSenderHeader
     val senderLabelOutside = expressiveGroup && hasSenderLabel
     val senderLabelInside = hasSenderLabel && !senderLabelOutside
+    val showGroupGutter = isGroupMessage && !effectiveOutgoing
+    val alignSenderAvatar = showGroupGutter && showSenderAvatar
     val isSticker = msg.msgType == "STICKER" && !msg.isDeletedBySender
     val isMediaCard = (msg.msgType == "IMAGE" || msg.msgType == "VIDEO" || msg.msgType == "GIF") &&
         !msg.isViewOnce &&
@@ -6833,7 +6833,7 @@ internal fun MessageBubbleRow(
         ""
     }
     val senderColorKey = if (isGroupMessage && !effectiveOutgoing) {
-        senderDisplay?.keyForColor?.takeIf {
+        groupSenderKey?.takeIf { it.isNotBlank() } ?: senderDisplay?.keyForColor?.takeIf {
             it.isNotBlank() && it != "participant" && it != "group" && it != "admin"
         } ?: cleanSenderJid.ifBlank { msg.senderName.ifBlank { msg.id } }
     } else {
@@ -7006,15 +7006,12 @@ internal fun MessageBubbleRow(
         // Text bubbles may use most of the row; the row padding on the other side still keeps a clear gap.
         else -> 340.dp
     }
-    val showGroupGutter = isGroupMessage && !effectiveOutgoing
     // A round forward button next to a photo or video that is saved on the phone.
     val showQuickForward = isMediaCard && hasVaultFile && onQuickForward != null && !isSelectionMode && !isChannel && !isAlbum
     val nonTailStartAlign = if (classicBubbles && !isChannel && !isSticker && !isBareJumboEmoji && !effectiveOutgoing && !showTail) tailOffsetDp else 0.dp
     val nonTailEndAlign = if (classicBubbles && !isChannel && !isSticker && !isBareJumboEmoji && effectiveOutgoing && !showTail) tailOffsetDp else 0.dp
     val resolvedReactionText = reactionBadgeText.ifBlank { msg.reactionSummary }
     val hasReactionPill = resolvedReactionText.isNotBlank()
-    // Height of the reaction pill under the bubble, so the sender's picture can sit above it.
-    var reactionPillHeightPx by remember { mutableIntStateOf(0) }
 
     Row(
         modifier = Modifier
@@ -7054,11 +7051,10 @@ internal fun MessageBubbleRow(
             // The sender's picture sits beside the last bubble of their run, level with its
             // bottom edge, so the name starts the run and the face ends it.
             if (showSenderAvatar) {
-                val reactionLift = if (hasReactionPill) with(LocalDensity.current) { reactionPillHeightPx.toDp() } else 0.dp
                 Box(
                     modifier = Modifier
-                        .align(Alignment.Bottom)
-                        .padding(bottom = reactionLift, end = 6.dp)
+                        .alignBy { it.measuredHeight }
+                        .padding(end = 6.dp)
                         .then(
                             if (!hideProfilePictures) {
                                 Modifier.clickable {
@@ -7111,7 +7107,9 @@ internal fun MessageBubbleRow(
         Column(
             // With a forward button beside it, a wide photo shrinks to leave the button its room
             // instead of squeezing it to a sliver.
-            modifier = if (showQuickForward) Modifier.weight(1f, fill = false) else Modifier,
+            modifier = Modifier
+                .then(if (showQuickForward) Modifier.weight(1f, fill = false) else Modifier)
+                .then(if (alignSenderAvatar) Modifier.alignBy(MessageBubbleBottom) else Modifier),
             horizontalAlignment = if (effectiveOutgoing) Alignment.End else Alignment.Start
         ) {
             val senderLabel: @Composable () -> Unit = {
@@ -7220,6 +7218,15 @@ internal fun MessageBubbleRow(
         ) {
         Box(
             modifier = Modifier
+                // The avatar aligns to the bubble edge even when a reaction sits below it.
+                .then(
+                    if (alignSenderAvatar) Modifier.layout { measurable, constraints ->
+                        val bubble = measurable.measure(constraints)
+                        layout(bubble.width, bubble.height, mapOf(MessageBubbleBottom to bubble.height)) {
+                            bubble.placeRelative(0, 0)
+                        }
+                    } else Modifier
+                )
                 .then(if (isChannel) Modifier.fillMaxWidth().widthIn(max = 390.dp) else Modifier.widthIn(max = bubbleMaxW))
                 .onGloballyPositioned { coords ->
                     onBubbleBoundsChanged?.invoke(coords.boundsInRoot())
@@ -8387,7 +8394,6 @@ internal fun MessageBubbleRow(
             val reactInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
-                    .onSizeChanged { reactionPillHeightPx = it.height }
                     .offset(y = (-6).dp)
                     .padding(horizontal = 8.dp)
                     .expressivePressScale(reactInteraction, pressedScale = 0.88f)
@@ -8473,6 +8479,26 @@ private fun isHiddenPlaceholderMessage(msg: MessageEntity): Boolean {
         msg.localMediaPath.isNullOrBlank() &&
         !msg.isViewOnce &&
         !msg.isDeletedBySender
+}
+
+internal fun messageClusterSenderKey(
+    message: MessageEntity,
+    isGroup: Boolean,
+    participantMeta: Map<String, ResolvedParticipantUi>,
+    lidToPn: Map<String, String>
+): String {
+    // All outgoing group messages share a sender. The cluster also compares message direction.
+    if (isGroup && message.isFromMe) return ""
+    val rawJid = message.senderJid
+    if (rawJid.isBlank() || DeviceContactFallbackResolver.isGroupJidLikeIdentifier(rawJid, message.chatJid)) {
+        return message.senderName.trim()
+    }
+    if (!isGroup) return rawJid
+
+    val jid = ParticipantDisplayResolver.stripDevice(rawJid)
+    if (jid.endsWith("@s.whatsapp.net", ignoreCase = true)) return jid
+    val meta = ParticipantDisplayResolver.lookupMeta(jid, participantMeta, lidToPn)
+    return ParticipantDisplayResolver.resolveCanonicalJid(jid, meta, lidToPn)
 }
 
 private fun isSameCalendarDay(ts1: Long, ts2: Long): Boolean {
