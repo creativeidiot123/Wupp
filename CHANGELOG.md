@@ -18,6 +18,7 @@
 - More color across the app: header buttons, filter chips, the nav bar and chat buttons each use a different shade from your theme.
 - If WhatsApp is also on your phone, Wupp now helps you turn off its message and call alerts too, so you don't get everything twice.
 - The lock-screen call permission prompt no longer opens on top of other prompts.
+- Long text under a chat's name, like a group's member list, stops scrolling after a few passes, so an open chat no longer drains the battery.
 
 ## [1.1.2] - 2026-12-05
 
