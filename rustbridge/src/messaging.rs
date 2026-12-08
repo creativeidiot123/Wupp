@@ -708,25 +708,6 @@ fn association_parent_id(
         .unwrap_or_default()
 }
 
-/// Photos and videos sent together carry a link to the album message they belong to
-/// (`MEDIA_ALBUM`). Returns that album's id so the app can show them in one bubble.
-fn extract_album_parent_id(raw: &wa::Message) -> String {
-    use wa::message_association::AssociationType as A;
-    let inner = raw
-        .associated_child_message
-        .as_option()
-        .and_then(|fp| fp.message.as_option());
-    [Some(raw), inner, Some(raw.get_base_message())]
-        .into_iter()
-        .flatten()
-        .filter_map(|m| m.message_context_info.as_option())
-        .filter_map(|ctx| ctx.message_association.as_option())
-        .find(|a| a.association_type == Some(A::MEDIA_ALBUM))
-        .and_then(|a| a.parent_message_key.as_option())
-        .and_then(|k| k.id.clone())
-        .unwrap_or_default()
-}
-
 /// What a message says about the message it replies to, its mentions and its timer.
 #[derive(Default)]
 struct ContextFields {
