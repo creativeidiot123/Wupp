@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.3-pre.3] - 2026-12-08
+
+### ⚡ Improvements
+- Group chat bubbles, names, and placeholder pictures now share softer theme colors for each sender.
+
 ## [1.1.3-pre.2] - 2026-12-08
 
 ### ✨ New

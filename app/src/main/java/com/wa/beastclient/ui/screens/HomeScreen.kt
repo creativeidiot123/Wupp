@@ -3762,7 +3762,9 @@ internal fun ContactAvatar(
     shape: androidx.compose.ui.graphics.Shape? = null,
     /** A chat with only a phone number: a dial-pad icon instead of a silhouette. */
     unknownNumber: Boolean = false,
-    placeholderShape: androidx.compose.ui.graphics.Shape? = null
+    placeholderShape: androidx.compose.ui.graphics.Shape? = null,
+    /** Colours for the no-photo placeholder (a group sender's own scheme); null uses the theme. */
+    placeholderColors: androidx.compose.material3.ColorScheme? = null
 ) {
     val avatarLoad = if (hideAvatar) null else rememberAvatarLoad(jid = jid, avatarPath = avatarPath)
     val avatarBmp = avatarLoad?.bitmap
@@ -3806,7 +3808,8 @@ internal fun ContactAvatar(
                     unknownNumber && !hideAvatar -> com.wa.beastclient.ui.components.AvatarPlaceholderGlyph.PHONE_NUMBER
                     else -> com.wa.beastclient.ui.components.AvatarPlaceholderGlyph.PERSON
                 },
-                size = size
+                size = size,
+                personalScheme = placeholderColors
             )
         }
     }

@@ -395,6 +395,7 @@ import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.LocalVividBubbleTint
 import com.wa.beastclient.ui.theme.WuppBubbleStyle
 import com.wa.beastclient.ui.theme.groupSenderBubbleTint
+import com.wa.beastclient.ui.theme.groupBubbleTint
 import com.wa.beastclient.ui.theme.insideVividBubble
 import com.wa.beastclient.ui.theme.LocalWuppStickerSizeDp
 import com.wa.beastclient.ui.theme.LocalWaMonoFamily
@@ -6839,22 +6840,28 @@ internal fun MessageBubbleRow(
     } else {
         ""
     }
-    // Material 3 Expressive group chats: each person's bubbles get their own bright colour and
-    // yours take the theme's colour at the same brightness, so a busy group is easy to follow.
+    // Material 3 Expressive group chats: each person gets their own dynamic colour scheme and
+    // their bubbles use its primaryContainer; yours use the app's, so a busy group is easy to follow.
     // Classic and Outline keep their own look, and a bubble colour the person picked is kept.
     val vividGroupBubble = expressiveGroup && !isSticker && !isBareJumboEmoji && !framelessMedia &&
         (if (effectiveOutgoing) !themeColors.hasCustomOutgoingBubble else !themeColors.hasCustomIncomingBubble)
-    val themePrimary = MaterialTheme.colorScheme.primary
-    val vividTint = if (vividGroupBubble) {
-        remember(senderColorKey, effectiveOutgoing, themePrimary, themeColors.isDark) {
-            if (effectiveOutgoing) {
-                com.wa.beastclient.ui.theme.ownGroupBubbleTint(themePrimary, themeColors.isDark)
-            } else {
-                groupSenderBubbleTint(senderColorKey, themePrimary, themeColors.isDark)
-            }
+    val themeScheme = MaterialTheme.colorScheme
+    // The sender's colours: their bubble, their name above it and their placeholder picture.
+    val senderTint = if (expressiveGroup && !effectiveOutgoing) {
+        remember(senderColorKey, themeScheme.primary, themeColors.isDark) {
+            groupSenderBubbleTint(
+                senderKey = senderColorKey,
+                themePrimary = themeScheme.primary,
+                isDarkTheme = themeColors.isDark
+            )
         }
     } else {
         null
+    }
+    val vividTint = when {
+        !vividGroupBubble -> null
+        effectiveOutgoing -> remember(themeScheme) { themeScheme.groupBubbleTint() }
+        else -> senderTint
     }
     // The colours everything inside the bubble reads (text, times, ticks, quotes, cards).
     val colors = if (vividTint != null) {
@@ -6906,7 +6913,7 @@ internal fun MessageBubbleRow(
     // A picked message gets a thick outline in the theme colour around its bubble, keeping its fill.
     // Stickers and big emoji have no bubble, so they get a rounded box drawn around them.
     val selectionOutlineColor by animateColorAsState(
-        // A bright bubble can be the same tone as the theme's primary, so it takes its own deep accent.
+        // In a group the outline is the bubble's own primary colour.
         targetValue = (vividTint?.accent ?: MaterialTheme.colorScheme.primary).copy(alpha = if (isSelected) 1f else 0f),
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "bubble_selection_outline"
@@ -7078,7 +7085,9 @@ internal fun MessageBubbleRow(
                             com.wa.beastclient.ui.components.expressiveTileShape(Math.floorMod(senderColorKey.hashCode(), 4))
                         } else {
                             null
-                        }
+                        },
+                        // No photo: the placeholder takes the sender's colours, like their bubble.
+                        placeholderColors = if (showSenderIdentity) senderTint?.scheme else null
                     )
                 }
             } else {
@@ -7113,13 +7122,10 @@ internal fun MessageBubbleRow(
             horizontalAlignment = if (effectiveOutgoing) Alignment.End else Alignment.Start
         ) {
             val senderLabel: @Composable () -> Unit = {
-                val c = if (senderLabelOutside) {
-                    val tint = vividTint ?: groupSenderBubbleTint(senderColorKey, themePrimary, themeColors.isDark)
-                    tint.labelOn(themeColors.chatCanvas)
-                } else {
-                    val palette = listOf(Color(0xFF4FB3E8), Color(0xFFFFB74D), Color(0xFF7CE8A5), Color(0xFFF48FB1))
-                    vividTint?.accent ?: palette[Math.floorMod(senderColorKey.hashCode(), palette.size)]
-                }
+                // Above the bubble the name is the sender's primary colour, made to read on the chat
+                // background; inside a Classic or Outline bubble it keeps the old name colours.
+                val palette = listOf(Color(0xFF4FB3E8), Color(0xFFFFB74D), Color(0xFF7CE8A5), Color(0xFFF48FB1))
+                val c = senderTint?.label ?: palette[Math.floorMod(senderColorKey.hashCode(), palette.size)]
                 val labelBackground = if (senderLabelOutside && senderLabelOnWallpaper) {
                     themeColors.chatCanvas
                 } else {

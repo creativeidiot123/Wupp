@@ -43,10 +43,16 @@ fun GeneratedAvatarPlaceholder(
     seedKey: String,
     glyph: AvatarPlaceholderGlyph,
     size: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * A person's own colour scheme (a group sender's): the picture then takes that scheme's primary
+     * colours, so it matches their bubble. Null uses the app's theme.
+     */
+    personalScheme: ColorScheme? = null
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val spec = remember(seedKey, scheme) { placeholderSpec(seedKey, scheme) }
+    val scheme = personalScheme ?: MaterialTheme.colorScheme
+    val personal = personalScheme != null
+    val spec = remember(seedKey, scheme, personal) { placeholderSpec(seedKey, scheme, personal) }
     Box(
         modifier = modifier
             .size(size)
@@ -143,16 +149,25 @@ private val placeholderShapes: List<RoundedPolygon> by lazy {
     )
 }
 
-private fun placeholderSpec(seedKey: String, scheme: ColorScheme): PlaceholderSpec {
+private fun placeholderSpec(seedKey: String, scheme: ColorScheme, personal: Boolean = false): PlaceholderSpec {
     val rng = SeededRandom(stableSeed(seedKey))
     // The "fixed" roles stay bright in light and dark mode alike, so placeholders don't sink into
     // a dark list. Each family: light tone, deeper tone, and the ink that reads on both.
-    val families = listOf(
+    // A person's own scheme (a group sender) uses the dynamic container roles instead, like their
+    // bubble: primaryContainer behind, a secondary or tertiary container shape, onPrimaryContainer ink.
+    val families = if (personal) listOf(
+        Triple(scheme.primaryContainer, scheme.primaryContainer, scheme.onPrimaryContainer),
+        Triple(scheme.secondaryContainer, scheme.secondaryContainer, scheme.onSecondaryContainer),
+        Triple(scheme.tertiaryContainer, scheme.tertiaryContainer, scheme.onTertiaryContainer)
+    ) else listOf(
         Triple(scheme.primaryFixed, scheme.primaryFixedDim, scheme.onPrimaryFixedVariant),
         Triple(scheme.secondaryFixed, scheme.secondaryFixedDim, scheme.onSecondaryFixedVariant),
         Triple(scheme.tertiaryFixed, scheme.tertiaryFixedDim, scheme.onTertiaryFixedVariant)
     )
-    val main = rng.nextInt(families.size)
+    // Always drawn, so the rest of the pattern is the same whichever colours it takes.
+    val drawnMain = rng.nextInt(families.size)
+    // A personal scheme leads with its primary colours, so the picture matches the person's bubble.
+    val main = if (personal) 0 else drawnMain
     val other = (main + 1 + rng.nextInt(families.size - 1)) % families.size
     val (light, _, ink) = families[main]
 
