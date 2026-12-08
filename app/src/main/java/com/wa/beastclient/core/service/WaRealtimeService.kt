@@ -3068,9 +3068,15 @@ class WaRealtimeService : Service() {
             if (pendingPins.size > 500) {
                 pendingPins.clear()
             }
-            pendingPins[targetId] = json
+            // History can hold both a pin and an unpin for one message, in any order: keep the newest.
+            val queuedTs = pendingPins[targetId]?.optLong("timestamp", 0L) ?: 0L
+            if (ts >= queuedTs) {
+                pendingPins[targetId] = json
+            }
             return
         }
+        // Same here: an older pin or unpin (say from a history sync) never undoes a newer one.
+        if (existing.pinnedAt > 0L && ts < existing.pinnedAt) return
         dao.updateMessagePinnedStatus(
             messageId = targetId,
             isPinned = !isUnpin,

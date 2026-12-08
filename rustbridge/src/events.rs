@@ -1427,6 +1427,17 @@ async fn process_history_sync(runtime: Arc<BridgeRuntime>, lazy: LazyHistorySync
                 }));
                 continue;
             }
+            // History never resends the pin message itself. A pin made before linking comes as a
+            // "pinned a message" system record whose pin field points at the pinned message, so
+            // read it here, before the body-less record is skipped below. Nothing is sent.
+            if let Some(pin) = web_msg.pin_in_chat.as_option() {
+                if let Some(pin_json) = history_pin_json(pin, &web_msg, &msg_id, &chat_jid, &alt_chat_jid) {
+                    pins_batch.push(pin_json);
+                }
+                if web_msg.message.as_option().is_none() {
+                    continue;
+                }
+            }
             if let Some(call_stub_body) = match web_msg.message_stub_type {
                 Some(t) if t == wa::web_message_info::StubType::CALL_MISSED_VOICE.into() => {
                     Some("Missed voice call|Tap to call back")
@@ -1719,6 +1730,60 @@ async fn process_history_sync(runtime: Arc<BridgeRuntime>, lazy: LazyHistorySync
             "isFinal": true,
         }),
     );
+}
+
+/// WhatsApp's default pin length, used when a synced pin carries no length of its own.
+const HISTORY_PIN_DEFAULT_SECS: u32 = 7 * 24 * 60 * 60;
+
+/// Turns the pin field of a history record into the same shape the live pin event uses, so the
+/// app applies both the same way. `None` when it doesn't say which message was pinned.
+fn history_pin_json(
+    pin: &wa::PinInChat,
+    web_msg: &wa::WebMessageInfo,
+    record_id: &str,
+    chat_jid: &str,
+    alt_chat_jid: &str,
+) -> Option<Value> {
+    // Usually the pin sits on a separate "pinned a message" record and its key names the target.
+    // If it sits on the pinned message itself, that message is the target.
+    let target_id = pin
+        .key
+        .as_option()
+        .and_then(|k| k.id.as_deref())
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
+        .or_else(|| web_msg.message.as_option().map(|_| record_id.to_string()))?;
+    let is_unpin = pin.r#type == Some(wa::pin_in_chat::Type::UNPIN_FOR_ALL.into());
+    let ts_ms = pin
+        .server_timestamp_ms
+        .filter(|t| *t > 0)
+        .or(pin.sender_timestamp_ms.filter(|t| *t > 0))
+        .or_else(|| web_msg.message_timestamp.map(|s| (s as i64) * 1000))
+        .unwrap_or_else(now_millis);
+    let dur_secs = pin
+        .message_add_on_context_info
+        .as_option()
+        .and_then(|c| c.message_add_on_duration_in_secs)
+        .filter(|d| *d > 0)
+        .unwrap_or(HISTORY_PIN_DEFAULT_SECS);
+    let sender = web_msg
+        .key
+        .as_option()
+        .and_then(|k| k.participant.as_deref())
+        .or(web_msg.participant.as_deref())
+        .map(canonical_jid_str)
+        .unwrap_or_default();
+    Some(json!({
+        "chatJid": chat_jid,
+        "altChatJid": alt_chat_jid,
+        "targetMessageId": target_id,
+        "senderJid": sender,
+        "isFromMe": web_msg.key.as_option().and_then(|k| k.from_me).unwrap_or(false),
+        "isUnpin": is_unpin,
+        "durationSec": if is_unpin { 0 } else { dur_secs },
+        "timestamp": ts_ms,
+    }))
 }
 
 #[cfg(test)]

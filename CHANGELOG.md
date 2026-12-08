@@ -46,6 +46,9 @@
 ### 🐛 Fixes
 - Normal chats no longer turn into disappearing chats when a contact changes their default message timer, and real disappearing chats keep their timer after Wupp restarts.
 
+### 🐛 Fixes
+- Messages pinned before you linked Wupp now show in the pinned bar at the top of the chat.
+
 ## [1.1.2] - 2026-12-05
 
 Everything from the 1.1.2 test builds, now stable.
