@@ -918,6 +918,17 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeSetPerCh
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeSeedChatTimersJson<'a>(
+    mut env: JNIEnv<'a>,
+    _cls: JClass<'a>,
+    json_str: JString<'a>,
+) {
+    let s = jstr(&mut env, &json_str);
+    let Some(rt) = BridgeRuntime::get() else { return };
+    rt.seed_chat_ephemeral_json(&s);
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeVerifyNumbersOnWhatsApp<'a>(
     mut env: JNIEnv<'a>,
     _cls: JClass<'a>,

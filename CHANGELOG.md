@@ -43,6 +43,9 @@
 - Saved contacts show your saved name again instead of their profile name.
 - New chat now lists only your contacts and people you've chatted with, not strangers from groups.
 
+### 🐛 Fixes
+- Normal chats no longer turn into disappearing chats when a contact changes their default message timer, and real disappearing chats keep their timer after Wupp restarts.
+
 ## [1.1.2] - 2026-12-05
 
 Everything from the 1.1.2 test builds, now stable.

@@ -1429,6 +1429,7 @@ class WaRealtimeService : Service() {
             Whatsbridge.initClient(dataRoot.absolutePath, callback)
             Whatsbridge.setGhostPresence(effectiveGhostPresence(StealthMatrixManager.config.value.ghostPresence, AppVisibilityTracker.isAnyScreenVisible))
             syncAutoDownloadPolicy(applicationContext)
+            syncChatTimers(applicationContext, dao)
             val loggedIn = runCatching { Whatsbridge.isLoggedIn() }.getOrDefault(false)
             val own = if (loggedIn) runCatching { Whatsbridge.getOwnJID() }.getOrDefault("") else ""
             if (loggedIn && StealthMatrixManager.config.value.offlineMode && pendingViewOnceMigration == null) {
@@ -6254,6 +6255,36 @@ class WaRealtimeService : Service() {
                 Whatsbridge.setPerChatAutoDownloadJson(StealthMatrixManager.getPerChatAutoDownloadJson())
             }.onFailure {
                 Log.w(TAG, "syncAutoDownloadPolicy failed: ${it.message}")
+            }
+        }
+
+        private const val CHAT_TIMER_PREFS = "wupp_chat_timer_prefs"
+
+        /**
+         * Hands the saved disappearing-message timers back to the bridge, which forgets them on
+         * every restart. Without this, messages sent into a disappearing chat right after a
+         * restart went out without the chat's timer. The first time per account it drops the
+         * one-to-one timers older builds saved by mistake (see [WaDao.clearOneToOneChatTimers]).
+         */
+        internal suspend fun syncChatTimers(context: Context, dao: WaDao) {
+            runCatching {
+                val appCtx = context.applicationContext
+                val prefs = appCtx.getSharedPreferences(CHAT_TIMER_PREFS, Context.MODE_PRIVATE)
+                val cleanupKey = "one_to_one_cleared:" + AccountManager.roomDatabaseFile(appCtx).absolutePath
+                if (!prefs.getBoolean(cleanupKey, false)) {
+                    val cleared = dao.clearOneToOneChatTimers()
+                    prefs.edit().putBoolean(cleanupKey, true).apply()
+                    Log.i(TAG, "Cleared $cleared one-to-one chat timers saved by older builds")
+                }
+                val timers = JSONObject()
+                dao.getChatTimers().forEach { row ->
+                    if (row.jid.isNotBlank() && row.ephemeralDuration > 0) {
+                        timers.put(row.jid, row.ephemeralDuration)
+                    }
+                }
+                Whatsbridge.seedChatTimersJson(timers.toString())
+            }.onFailure {
+                Log.w(TAG, "syncChatTimers failed: ${it.message}")
             }
         }
 

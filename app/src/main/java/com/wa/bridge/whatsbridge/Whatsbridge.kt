@@ -399,6 +399,12 @@ object Whatsbridge {
         runCatching { nativeSetPerChatAutoDownloadJson(jsonStr) }
     }
 
+    /** Gives the bridge the chat timers saved before a restart: `{"<jid>": seconds}`. */
+    @JvmStatic
+    fun seedChatTimersJson(jsonStr: String) {
+        runCatching { nativeSeedChatTimersJson(jsonStr) }
+    }
+
     @JvmStatic
     fun verifyNumbersOnWhatsApp(phonesCsv: String): String =
         nativeVerifyNumbersOnWhatsApp(phonesCsv) ?: "[]"
@@ -683,6 +689,7 @@ object Whatsbridge {
     )
     private external fun nativeSetChatAutoDownload(chatJid: String, mask: Int)
     private external fun nativeSetPerChatAutoDownloadJson(jsonStr: String)
+    private external fun nativeSeedChatTimersJson(jsonStr: String)
     private external fun nativeVerifyNumbersOnWhatsApp(phonesCsv: String): String?
     private external fun nativeSyncContactsAndAvatars(filterCsv: String)
     private external fun nativeFetchNewsletterMessages(nlJid: String)

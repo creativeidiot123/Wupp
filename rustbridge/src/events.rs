@@ -845,21 +845,13 @@ pub async fn handle_sdk_event(runtime: Arc<BridgeRuntime>, event: Arc<Event>, cl
                 );
             }
         }
-        Event::DisappearingModeChanged(dm) => {
-            let raw_jid = canonical_jid_str(&dm.from.to_string());
-            let (jid_s, alt_jid) = resolve_dm_chat_pair_local(&runtime, &raw_jid, &[]).await;
-            runtime.set_chat_ephemeral(&jid_s, dm.duration);
-            runtime.emit_json(
-                "CHAT_META_UPDATE",
-                json!({
-                    "kind": "EPHEMERAL",
-                    "jid": jid_s,
-                    "altJid": alt_jid,
-                    "ephemeralSec": dm.duration,
-                    "timestamp": dm.setting_timestamp.as_millis(),
-                }),
-            );
-        }
+        // A contact (or this account) changed their *default* timer for new chats. That is not
+        // the timer of the chat you already have with them: WhatsApp only applies it when a new
+        // chat starts. Treating it as the chat's timer made Wupp mark normal chats as
+        // disappearing and send your messages there with a timer the chat doesn't have.
+        // A chat's real timer arrives as a timer-change message in the chat, in history sync,
+        // or on the other person's messages, and those still set it.
+        Event::DisappearingModeChanged(_) => {}
         Event::IncomingCall(call) => {
             runtime.voip.on_incoming_call_event(call, &runtime);
         }
