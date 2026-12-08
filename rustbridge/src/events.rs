@@ -11,7 +11,10 @@ use whatsapp_rust::waproto::whatsapp as wa;
 
 use crate::contacts_groups::{fetch_and_cache_avatar_if_needed, resolve_dm_chat_pair_local};
 use crate::jid_helpers::canonical_jid_str;
-use crate::meta_db::{clear_avatar_miss, get_contact_meta, list_contact_lid_pn_pairs, upsert_contact_meta};
+use crate::meta_db::{
+    clear_avatar_miss, get_contact_meta, list_contact_lid_pn_pairs, list_saved_contact_names,
+    unlink_own_lid_from_others, upsert_contact_meta,
+};
 use crate::messaging::{
     clean_member_label, format_call_record_body, member_label_ts_ms, normalize_message,
     NormalizedItem,
@@ -173,6 +176,7 @@ pub async fn handle_sdk_event(runtime: Arc<BridgeRuntime>, event: Arc<Event>, cl
             if let Some(shared) = runtime.shared_db_arc() {
                 if own_pn.ends_with("@s.whatsapp.net") && own_lid.ends_with("@lid") {
                     let _ = upsert_contact_meta(&shared, &own_pn, &own_lid, "", "", "").await;
+                    unlink_own_lid_from_others(&shared, &own_pn, &own_lid).await;
                 }
                 let mut pairs = list_contact_lid_pn_pairs(&shared).await;
                 if own_pn.ends_with("@s.whatsapp.net")
@@ -188,6 +192,14 @@ pub async fn handle_sdk_event(runtime: Arc<BridgeRuntime>, event: Arc<Event>, cl
                         .collect();
                     runtime.emit_json("LID_PN_MAPPINGS", json!({ "mappings": mappings }));
                 }
+                // Address-book names we already hold, so the app can fix names that a profile
+                // name replaced and stop treating strangers as saved. Nothing is sent to WhatsApp.
+                let saved: Vec<Value> = list_saved_contact_names(&shared)
+                    .await
+                    .into_iter()
+                    .map(|(jid, lid, name)| json!({ "jid": jid, "lid": lid, "name": name }))
+                    .collect();
+                runtime.emit_json("SAVED_CONTACT_NAMES", json!({ "contacts": saved }));
             }
 
             if runtime.ghost_presence.load(Ordering::Relaxed) {

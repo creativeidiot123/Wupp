@@ -28,9 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Archive
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
@@ -57,13 +54,8 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.material.icons.rounded.DragHandle
-import androidx.compose.runtime.key
-import androidx.compose.ui.graphics.graphicsLayer
-import sh.calvin.reorderable.ReorderableColumn
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -93,7 +85,6 @@ import com.wa.beastclient.domain.appearance.HomeNewChatStyle
 import com.wa.beastclient.domain.appearance.HomeRowDensity
 import com.wa.beastclient.domain.appearance.HomeSectionKind
 import com.wa.beastclient.domain.appearance.HomeSurfaceTone
-import com.wa.beastclient.domain.appearance.moveSectionInOrder
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.contrastingContentColor
 import com.wa.beastclient.ui.theme.WuppTextSize
@@ -464,26 +455,8 @@ private fun HomeAppearanceLivePreview(cfg: HomeAppearanceConfig) {
                             }
                         }
                     }
-                    HomeSectionKind.ARCHIVED_BANNER -> {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Archive,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.home_archived_chats),
-                                color = colors.textSecondary,
-                                fontSize = WuppTextSize.Micro,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
+                    // Archived chats open from the overflow menu; there is no row in the list.
+                    HomeSectionKind.ARCHIVED_BANNER -> Unit
                 }
             }
 
@@ -888,95 +861,8 @@ private fun SectionOrderControls(cfg: HomeAppearanceConfig) {
     val colors = LocalWaColors.current
     val accent = cfg.accentStyle.resolveWithTheme(colors.isDark)
 
-    Text(stringResource(R.string.ui_home_appearance_section_order), color = colors.textPrimary, fontSize = WuppTextSize.Body, fontWeight = FontWeight.SemiBold)
-    var order by remember { mutableStateOf(cfg.sectionOrder) }
-    var dragging by remember { mutableStateOf(false) }
-    // Follow saved changes (arrows, restore) but never swap the list out from under an active drag.
-    LaunchedEffect(cfg.sectionOrder) {
-        if (!dragging) order = cfg.sectionOrder
-    }
-    ReorderableColumn(
-        list = order,
-        onSettle = { from, to ->
-            val next = order.toMutableList().apply { add(to, removeAt(from)) }
-            order = next
-            HomeAppearanceManager.update { it.copy(sectionOrder = next) }
-        },
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) { idx, section, isDragging ->
-        key(section) {
-            ReorderableItem {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            shadowElevation = if (isDragging) 8.dp.toPx() else 0f
-                            shape = RoundedCornerShape(WuppRadius.Medium)
-                        }
-                        .clip(RoundedCornerShape(WuppRadius.Medium))
-                        .background(colors.elevatedBar)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .draggableHandle(
-                                onDragStarted = { dragging = true },
-                                onDragStopped = { dragging = false }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DragHandle,
-                            contentDescription = null,
-                            tint = if (isDragging) accent else colors.textSecondary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Text(
-                        text = "${idx + 1}. ${section.label}",
-                        color = colors.textPrimary,
-                        fontSize = WuppTextSize.BodySmall,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        enabled = idx > 0 && !dragging,
-                        onClick = {
-                            HomeAppearanceManager.update {
-                                it.copy(sectionOrder = moveSectionInOrder(it.sectionOrder, section, -1))
-                            }
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ArrowUpward,
-                            contentDescription = appString(R.string.nav_edit_move_up),
-                            tint = if (idx > 0) accent else colors.textSecondary.copy(alpha = 0.35f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
-                        enabled = idx < order.lastIndex && !dragging,
-                        onClick = {
-                            HomeAppearanceManager.update {
-                                it.copy(sectionOrder = moveSectionInOrder(it.sectionOrder, section, 1))
-                            }
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ArrowDownward,
-                            contentDescription = appString(R.string.nav_edit_move_down),
-                            tint = if (idx < order.lastIndex) accent else colors.textSecondary.copy(alpha = 0.35f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    // Search now opens from the header's search button, so there is no search bar switch.
+    // Search, the filters and archived chats no longer live inside the list, so there is no
+    // order left to change here: only whether the filters show.
     ToggleRow(
         title = appString(R.string.home_appearance_show_filter_chips),
         subtitle = appString(R.string.home_appearance_all_unread_favorites_and_groups),

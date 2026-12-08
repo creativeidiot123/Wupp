@@ -7,14 +7,28 @@
 - New Material 3 Expressive look for the chat list and chats: a big header, rounded list sheet, floating folder bar and nav bar, and tail-free bubbles in your theme's colors.
 - Theme colors are now generated from each theme's accent, so every screen matches.
 - The old see-through nav bar is still there as "Glass pill" in Home appearance.
-- Chats now have a plain background by default. Want the doodle back? Turn it on in Chat wallpaper.
+- The chat doodle now takes your theme's color. Prefer a plain background? Turn it off in Chat wallpaper.
 - Cleaner message bar: + sits next to the message box, and camera and stickers moved into the + menu. While you type, the chat turns into a rounded card above the keyboard.
 - The back button in chats is now a round button, like the call and menu buttons.
 - Chats home: a search button replaces the camera, a shorter header, filter chips above the list, rounded-square group pictures, bolder unread chats and a bigger nav bar.
-- The big Chats title folds into the top bar as you scroll, and chat pictures get their own shapes: circles for contacts, rounded squares for groups, wavy shapes for unread chats, and colorful initials or a dial pad when there's no photo.
+- The big Chats title folds into the top bar as you scroll, and chat pictures get their own shapes: circles for contacts, rounded squares for groups, wavy shapes for unread chats, and a dial pad for unknown numbers.
+- Chats and groups with no photo get their own colorful picture made from playful shapes, instead of initials.
+- Incoming message bubbles stand out more from the chat background.
+- Group chats are more colorful: each person gets their own bright bubble color, your bubbles use your theme's color, and each person's picture sits next to their last message. Classic and Outline bubble styles keep their old look.
+- The nav bar is now a compact pill in the middle of the screen, only as wide as its tabs.
+- Slimmer chat bubbles: text bubbles fit their words, photos and videos without a caption drop the colored frame, and voice notes get a bigger play button.
+- Landscape and big screens: your chats list and the open chat now sit side by side, and photos and the emoji panel fit a sideways screen.
+- Statuses on the Updates tab now show as a 2-column grid of big cards with the name, time and how many updates are new.
 - More color across the app: header buttons, filter chips, the nav bar and chat buttons each use a different shade from your theme.
 - If WhatsApp is also on your phone, Wupp now helps you turn off its message and call alerts too, so you don't get everything twice.
 - The lock-screen call permission prompt no longer opens on top of other prompts.
+- New Material You call screens: your theme's colors, a wavy photo frame that spins while ringing, labeled buttons that change shape when on, a big red hang-up button, and a slim floating toolbar on video calls.
+- Smoother screen changes: chats, contact info, Settings, Archived and Message info now open and close with Android's own short slide, and the back swipe previews the screen behind before you let go.
+
+### 🐛 Fixes
+- People you messaged no longer show up as "You" in groups and chats.
+- Saved contacts show your saved name again instead of their profile name.
+- New chat now lists only your contacts and people you've chatted with, not strangers from groups.
 
 ## [1.1.2] - 2026-12-05
 

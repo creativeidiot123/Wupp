@@ -434,8 +434,7 @@ fun ContactQrCodeSheet(
                             jid = ownJid,
                             avatarPath = ownAvatarPath,
                             isGroup = false,
-                            size = 56.dp,
-                            initialChar = displayTitle.firstOrNull()?.uppercase()
+                            size = 56.dp
                         )
                         Text(
                             text = displayTitle,
@@ -542,8 +541,7 @@ fun ContactQrCodeSheet(
                                 jid = found.jid,
                                 avatarPath = null,
                                 isGroup = false,
-                                size = 56.dp,
-                                initialChar = (found.name.firstOrNull() ?: '+').uppercase()
+                                size = 56.dp
                             )
                             Text(
                                 text = found.name.ifBlank { found.displayPhone },

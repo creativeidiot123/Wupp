@@ -51,8 +51,10 @@ import com.wa.beastclient.data.media.StickerFavoritesStore
 import com.wa.beastclient.data.media.collectStickerLookupKeys
 import com.wa.beastclient.data.media.isStickerMatchedByFavoriteKeys
 import com.wa.beastclient.domain.accounts.AccountManager
+import com.wa.beastclient.ui.screens.ChatReadingSpot
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.drafts.ChatDraftManager
+import com.wa.beastclient.domain.storage.DownloadedMediaStore
 import com.wa.beastclient.domain.lists.ChatList
 import com.wa.beastclient.domain.lists.ChatListStore
 import com.wa.beastclient.domain.mentions.UnreadMentionEntry
@@ -1114,6 +1116,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // Where you left each chat, kept only when you were well above the newest messages. In
+    // memory for this app run; per account, like the pages above. Main thread only.
+    private val readingSpots = object : LinkedHashMap<String, ChatReadingSpot>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ChatReadingSpot>?) = size > 32
+    }
+
+    private fun readingSpotKey(chatJid: String) =
+        "${AccountManager.activeAccountId.value}::${AccountManager.accountGeneration.value}::$chatJid"
+
+    fun chatReadingSpot(chatJid: String): ChatReadingSpot? = readingSpots[readingSpotKey(chatJid)]
+
+    /** Null forgets the spot, so the chat opens at the newest message next time. */
+    fun setChatReadingSpot(chatJid: String, spot: ChatReadingSpot?) {
+        val key = readingSpotKey(chatJid)
+        if (spot == null) readingSpots.remove(key) else readingSpots[key] = spot
+    }
+
     private val prewarmJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
 
     /**
@@ -1522,6 +1541,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setChatMediaVisibility(chatJid: String, overrideVisible: Boolean?) {
         StealthMatrixManager.setChatGalleryVisibility(chatJid, overrideVisible)
+    }
+
+    /** Global "Keep media" in days; 0 keeps received photos and videos forever. */
+    fun setKeepMediaDays(days: Int) {
+        StealthMatrixManager.updateConfig { it.copy(keepMediaDays = days.coerceAtLeast(StealthMatrixManager.KEEP_MEDIA_FOREVER)) }
+    }
+
+    /** Per-chat "Keep media" in days, or null to follow the global setting. */
+    fun setChatKeepMediaDays(chatJid: String, days: Int?) {
+        StealthMatrixManager.setPerChatKeepMediaDays(chatJid, days)
     }
 
     fun updateGlobalStealth(transform: (GlobalStealthConfig) -> GlobalStealthConfig) {
@@ -3073,7 +3102,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun exportMediaToGallery(localPath: String?, displayName: String, mimeType: String) {
+    /**
+     * Copies a file to the phone's gallery (or Downloads). With [keepMessageId], that chat
+     * message is also kept on this phone for good: "Keep media" won't clear it.
+     */
+    fun exportMediaToGallery(localPath: String?, displayName: String, mimeType: String, keepMessageId: String? = null) {
         if (localPath.isNullOrBlank()) {
             showToast(appString(R.string.main_view_model_no_decrypted_file_on_disk_for))
             return
@@ -3083,10 +3116,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val isGalleryMedia = resolvedMime.startsWith("image/") || resolvedMime.startsWith("video/")
             EagerMediaVault.exportToGallery(appContext, File(localPath), displayName, resolvedMime)
                 .onSuccess {
+                    if (keepMessageId != null) {
+                        withContext(Dispatchers.IO) { DownloadedMediaStore.markKept(appContext, keepMessageId) }
+                    }
                     val where = if (isGalleryMedia) appString(R.string.chat_gallery) else "Downloads/Wupp"
                     showToast(appString(R.string.main_view_model_saved_to, where, displayName))
                 }
                 .onFailure { showToast(appString(R.string.main_view_model_export_failed, it.message)) }
+        }
+    }
+
+    /**
+     * Saves every downloaded photo and video of an album to the gallery, one after another,
+     * with a single message at the end instead of one per item.
+     */
+    fun exportAlbumToGallery(items: List<MessageEntity>) {
+        val files = items.mapNotNull { item ->
+            val path = item.localMediaPath?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            File(path).takeIf { it.exists() && it.length() > 0L }?.let { item to it }
+        }
+        if (files.isEmpty()) {
+            showToast(appString(R.string.main_view_model_no_decrypted_file_on_disk_for))
+            return
+        }
+        viewModelScope.launch {
+            var saved = 0
+            for ((item, file) in files) {
+                val isVideo = item.msgType == "VIDEO" || item.mimeType.startsWith("video/", ignoreCase = true)
+                val mime = item.mimeType.ifBlank { if (isVideo) "video/mp4" else "image/jpeg" }
+                val ext = file.extension.ifBlank { if (isVideo) "mp4" else "jpg" }
+                EagerMediaVault.exportToGallery(appContext, file, "WA_Vault_${item.id}.$ext", mime)
+                    .onSuccess { saved++ }
+            }
+            showToast(appContext.resources.getQuantityString(R.plurals.media_album_saved, saved, saved))
         }
     }
 
@@ -3599,35 +3661,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Space used by downloaded chat media that "delete downloaded media" would free (#464). */
-    suspend fun downloadedMediaBytes(chatJid: String? = null): Long = kotlinx.coroutines.withContext(Dispatchers.IO) {
-        val plan = com.wa.beastclient.domain.storage.planDownloadedMediaCleanup(dao.getMessageMediaRefs(), chatJid)
-        plan.files.sumOf { path -> ownedMediaFile(path)?.takeIf { it.isFile }?.length() ?: 0L }
-    }
+    suspend fun downloadedMediaBytes(chatJid: String? = null): Long =
+        DownloadedMediaStore.downloadedBytes(appContext, dao, chatJid)
 
     /**
      * Deletes downloaded photos, videos, voice notes, documents and stickers for one chat or
      * all of them, keeping the messages so they can be downloaded again (#464). Phone-only:
      * nothing is sent to WhatsApp. Returns the bytes freed.
      */
-    suspend fun deleteDownloadedMedia(chatJid: String? = null): Long = kotlinx.coroutines.withContext(Dispatchers.IO) {
-        val plan = com.wa.beastclient.domain.storage.planDownloadedMediaCleanup(dao.getMessageMediaRefs(), chatJid)
-        var freed = 0L
-        plan.files.forEach { path ->
-            val file = ownedMediaFile(path) ?: return@forEach
-            val size = if (file.isFile) file.length() else 0L
-            if (!file.exists() || file.delete()) freed += size
-        }
-        plan.messageIds.chunked(500).forEach { dao.clearLocalMediaPaths(it) }
-        freed
-    }
-
-    /** [path] as a file, only when it sits inside Wupp's own storage; never touch anything else. */
-    private fun ownedMediaFile(path: String): java.io.File? = runCatching {
-        val file = java.io.File(path).canonicalFile
-        val roots = listOfNotNull(appContext.filesDir?.parentFile, appContext.getExternalFilesDir(null)?.parentFile)
-            .map { it.canonicalPath + java.io.File.separator }
-        file.takeIf { f -> roots.any { f.path.startsWith(it) } }
-    }.getOrNull()
+    suspend fun deleteDownloadedMedia(chatJid: String? = null): Long =
+        DownloadedMediaStore.deleteDownloaded(appContext, dao, chatJid)
 
     private fun showToast(text: String) {
         viewModelScope.launch(Dispatchers.Main) {

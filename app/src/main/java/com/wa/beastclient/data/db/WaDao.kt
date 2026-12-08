@@ -33,13 +33,15 @@ data class MessageMediaRef(
     @ColumnInfo(name = "local_media_path") val localMediaPath: String,
     @ColumnInfo(name = "is_view_once") val isViewOnce: Boolean,
     /** The sender deleted it for everyone: the file here is the only copy left. */
-    @ColumnInfo(name = "is_deleted_by_sender") val isDeletedBySender: Boolean = false
+    @ColumnInfo(name = "is_deleted_by_sender") val isDeletedBySender: Boolean = false,
+    @ColumnInfo(name = "msg_type") val msgType: String = "",
+    @ColumnInfo(name = "is_from_me") val isFromMe: Boolean = false
 )
 
 @Dao
 interface WaDao {
     /** Every message that has a downloaded file on this phone (#464). */
-    @Query("SELECT id, chat_jid, local_media_path, is_view_once, is_deleted_by_sender FROM messages WHERE local_media_path IS NOT NULL AND local_media_path != ''")
+    @Query("SELECT id, chat_jid, local_media_path, is_view_once, is_deleted_by_sender, msg_type, is_from_me FROM messages WHERE local_media_path IS NOT NULL AND local_media_path != ''")
     suspend fun getMessageMediaRefs(): List<MessageMediaRef>
 
     /** Forgets the downloaded file of these messages; they show "tap to download" again (#464). */
@@ -107,6 +109,9 @@ interface WaDao {
 
     @Query("DELETE FROM contacts WHERE jid = :jid")
     suspend fun deleteContactRow(jid: String)
+
+    @Query("UPDATE contacts SET is_saved = 0 WHERE jid IN (:jids)")
+    suspend fun markContactsUnsaved(jids: List<String>)
 
     @Query("UPDATE contacts SET avatar_path = :avatarPath WHERE jid = :jid")
     suspend fun updateContactAvatar(jid: String, avatarPath: String)
@@ -1720,7 +1725,14 @@ interface WaDao {
                     existing.name != jidUser &&
                     existing.name != chat.jid &&
                     !existing.name.startsWith("+")
+                // A saved contact keeps its saved name: history often carries only a profile name.
+                val savedContactName = if (chat.isGroup || chat.isCommunityParent) null else {
+                    getContact(chat.jid)?.takeIf { it.isSaved }?.name?.trim()?.takeIf {
+                        it.isNotBlank() && it != jidUser && it != chat.jid && !it.startsWith("+")
+                    }
+                }
                 val resolvedName = when {
+                    savedContactName != null -> savedContactName
                     incomingIsCustom -> chat.name
                     existingHasCustom -> existing.name
                     chat.name.isNotBlank() -> chat.name

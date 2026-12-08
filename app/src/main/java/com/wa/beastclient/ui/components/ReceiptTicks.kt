@@ -47,13 +47,14 @@ fun ReceiptGlyph(
             .semantics { contentDescription = description }
     ) {
         if (level == ReceiptLevel.PENDING) {
-            drawPending(tint)
+            if (style == WuppTickStyle.DOTS) drawPendingSquare(tint) else drawPending(tint)
             return@Canvas
         }
         val marks = if (level == ReceiptLevel.SENT) 1 else 2
         when (style) {
             WuppTickStyle.AUTO, WuppTickStyle.CLASSIC, WuppTickStyle.THREAD -> drawThreadChecks(marks, tint)
-            WuppTickStyle.DOTS -> drawDots(marks, tint, filled = level != ReceiptLevel.SENT)
+            // Square = not sent yet, one empty dot = sent, two empty = delivered, two filled = read.
+            WuppTickStyle.DOTS -> drawDots(marks, tint, filled = level == ReceiptLevel.READ)
             WuppTickStyle.RINGS -> drawRings(marks, tint, filled = level == ReceiptLevel.READ)
             WuppTickStyle.DIAMONDS -> drawDiamonds(marks, tint, filled = level == ReceiptLevel.READ)
             WuppTickStyle.BARS -> drawBars(
@@ -75,6 +76,19 @@ private fun DrawScope.drawPending(tint: Color) {
     drawCircle(tint, radius = r, center = c, style = Stroke(width = w))
     drawLine(tint, c, Offset(c.x, c.y - r * 0.6f), strokeWidth = w, cap = StrokeCap.Round)
     drawLine(tint, c, Offset(c.x + r * 0.45f, c.y), strokeWidth = w, cap = StrokeCap.Round)
+}
+
+/** The Dots style's "waiting to send" mark: a small hollow square where the first dot will be. */
+private fun DrawScope.drawPendingSquare(tint: Color) {
+    val side = 4.6.dp.toPx()
+    val w = 1.2.dp.toPx()
+    drawRoundRect(
+        color = tint,
+        topLeft = Offset(size.width - side - 0.5.dp.toPx(), (size.height - side) / 2f),
+        size = Size(side, side),
+        cornerRadius = CornerRadius(0.8.dp.toPx()),
+        style = Stroke(width = w)
+    )
 }
 
 private fun DrawScope.drawThreadChecks(marks: Int, tint: Color) {

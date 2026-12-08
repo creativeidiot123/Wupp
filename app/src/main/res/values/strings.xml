@@ -49,6 +49,7 @@
     <string name="home_filter_channels">Channels</string>
     <string name="home_filter_favorites">Favorites</string>
     <string name="home_filter_locked">Locked</string>
+    <string name="home_filter_new_messages">New messages</string>
     <string name="home_empty_chats">No chats yet</string>
     <string name="home_empty_archived">No archived chats</string>
     <string name="home_empty_updates">No status updates yet</string>
@@ -196,7 +197,7 @@
 
     <string name="settings_section_looks">CUSTOMIZE LOOKS</string>
     <string name="settings_look_vertical_status_title">Vertical Status Layout</string>
-    <string name="settings_look_vertical_status_subtitle">Display Updates status list vertically instead of horizontal cards</string>
+    <string name="settings_look_vertical_status_subtitle">Show statuses on the Updates tab as a list instead of a grid of cards</string>
     <string name="settings_look_always_bio_title">Always Show Cached Bio</string>
     <string name="settings_look_always_bio_subtitle">Show locally synced About/bio in chat header &amp; profile preview (no extra server lookups)</string>
     <string name="settings_look_classic_ui_title">Classic Flat Style</string>
@@ -381,7 +382,6 @@
     <string name="ui_home_appearance_row_spacing">Row spacing</string>
     <string name="ui_home_appearance_avatar_size">Avatar size</string>
     <string name="ui_home_appearance_preview_lines">Preview lines</string>
-    <string name="ui_home_appearance_section_order">Section order</string>
     <string name="ui_home_appearance_navigation_bar">Navigation bar</string>
     <string name="ui_home_appearance_new_chat_button">New-chat button</string>
     <string name="ui_in_app_contact_picker_search_name_or_number">Search name or number...</string>
@@ -1093,6 +1093,9 @@
     <string name="call_call">Call</string>
     <string name="call_minimize">Minimize</string>
     <string name="call_peer">Peer</string>
+    <string name="call_control_video">Video</string>
+    <string name="call_control_sounds">Sounds</string>
+    <string name="call_control_more">More</string>
     <!-- Moved out of CallingSetupSheet.kt -->
     <string name="calling_setup_let_official_ring">Let Official Ring</string>
     <string name="calling_setup_official_rings">✓ Official Rings</string>
@@ -1889,6 +1892,15 @@
     <string name="full_screen_status_viewer_status_lower">status</string>
     <string name="full_screen_status_viewer_reply_to">Reply to %1$s…</string>
     <string name="media_policy_default_value">Default (%1$s)</string>
+    <string name="keep_media_title">Keep media</string>
+    <string name="keep_media_desc">Received photos and videos stay on this phone for this long after you download or last open them. You can download them again while WhatsApp still has them. Anything you save stays.</string>
+    <string name="keep_media_forever">Forever</string>
+    <string name="keep_media_one_week">1 week</string>
+    <string name="keep_media_one_month">1 month</string>
+    <plurals name="keep_media_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
     <string name="scheduled_messages_current">Current</string>
     <string name="scheduled_messages_this_chat_title">This chat (%1$s)</string>
     <string name="main_view_model_not_connected">not connected</string>
@@ -2273,5 +2285,29 @@
     <string name="call_full_screen_allow">Allow</string>
     <string name="call_full_screen_not_now">Not now</string>
     <string name="call_full_screen_badge_on">On</string>
-    <string name="home_pinned_section">Pinned</string>
+    <!-- Photo albums in chat -->
+    <plurals name="media_album_photos">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <plurals name="media_album_videos">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
+    <plurals name="media_album_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <plurals name="media_album_saved">
+        <item quantity="one">Saved %1$d item to Gallery</item>
+        <item quantity="other">Saved %1$d items to Gallery</item>
+    </plurals>
+    <string name="media_album_select_all">Select all</string>
+    <string name="media_album_save_all">Save all</string>
+    <string name="media_album_download_all">Download all</string>
+    <string name="media_album_photo_n_of_total">Photo %1$d of %2$d</string>
+    <string name="media_album_video_n_of_total">Video %1$d of %2$d</string>
+    <string name="media_album_subtitle" translatable="false">%1$s · %2$s</string>
+    <string name="chat_pane_placeholder_title">Pick a chat</string>
+    <string name="chat_pane_placeholder_body">Choose a chat from the list to read and reply here.</string>
 </resources>

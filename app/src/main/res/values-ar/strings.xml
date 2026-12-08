@@ -45,6 +45,7 @@
     <string name="home_filter_channels">القنوات</string>
     <string name="home_filter_favorites">المفضلة</string>
     <string name="home_filter_locked">المقفلة</string>
+    <string name="home_filter_new_messages">رسائل جديدة</string>
     <string name="home_empty_chats">لا توجد دردشات بعد</string>
     <string name="home_empty_archived">لا توجد دردشات مؤرشفة</string>
     <string name="home_empty_updates">لا توجد تحديثات حالة بعد</string>
@@ -180,7 +181,7 @@
     <string name="settings_language_title">لغة التطبيق</string>
     <string name="settings_section_looks">تخصيص الشكل</string>
     <string name="settings_look_vertical_status_title">عرض الحالات عموديًا</string>
-    <string name="settings_look_vertical_status_subtitle">عرض قائمة الحالات في المستجدات بشكل عمودي بدلًا من البطاقات الأفقية</string>
+    <string name="settings_look_vertical_status_subtitle">عرض الحالات في تبويب المستجدات كقائمة بدلًا من شبكة بطاقات</string>
     <string name="settings_look_always_bio_title">إظهار النبذة المحفوظة دائمًا</string>
     <string name="settings_look_always_bio_subtitle">إظهار النبذة المحفوظة محليًا في رأس الدردشة ومعاينة الملف الشخصي (بدون طلبات إضافية للخادم)</string>
     <string name="settings_look_classic_ui_title">النمط الكلاسيكي المسطح</string>
@@ -351,7 +352,6 @@
     <string name="ui_home_appearance_row_spacing">المسافة بين الصفوف</string>
     <string name="ui_home_appearance_avatar_size">حجم الصورة الرمزية</string>
     <string name="ui_home_appearance_preview_lines">أسطر المعاينة</string>
-    <string name="ui_home_appearance_section_order">ترتيب الأقسام</string>
     <string name="ui_home_appearance_navigation_bar">شريط التنقل</string>
     <string name="ui_home_appearance_new_chat_button">زر الدردشة الجديدة</string>
     <string name="ui_in_app_contact_picker_search_name_or_number">ابحث بالاسم أو الرقم...</string>
@@ -1016,6 +1016,9 @@
     <string name="call_call">مكالمة</string>
     <string name="call_minimize">تصغير</string>
     <string name="call_peer">الطرف الآخر</string>
+    <string name="call_control_video">فيديو</string>
+    <string name="call_control_sounds">أصوات</string>
+    <string name="call_control_more">المزيد</string>
     <string name="calling_setup_let_official_ring">دع الرسمي يرن</string>
     <string name="calling_setup_official_rings">✓ الرسمي يرن</string>
     <string name="calling_setup_i_muted_official">أوقفتها</string>
@@ -1757,6 +1760,19 @@
     <string name="full_screen_status_viewer_status_lower">الحالة</string>
     <string name="full_screen_status_viewer_reply_to">رد على %1$s…</string>
     <string name="media_policy_default_value">افتراضي (%1$s)</string>
+    <string name="keep_media_title">الاحتفاظ بالوسائط</string>
+    <string name="keep_media_desc">تبقى الصور والفيديوهات المستلمة على هذا الهاتف طوال هذه المدة بعد تنزيلها أو آخر فتح لها. يمكنك تنزيلها مجددًا ما دام واتساب يحتفظ بها. ما تحفظه يبقى.</string>
+    <string name="keep_media_forever">للأبد</string>
+    <string name="keep_media_one_week">أسبوع واحد</string>
+    <string name="keep_media_one_month">شهر واحد</string>
+    <plurals name="keep_media_days">
+        <item quantity="zero">%d يوم</item>
+        <item quantity="one">يوم واحد</item>
+        <item quantity="two">يومان</item>
+        <item quantity="few">%d أيام</item>
+        <item quantity="many">%d يومًا</item>
+        <item quantity="other">%d يوم</item>
+    </plurals>
     <string name="scheduled_messages_current">الحالية</string>
     <string name="scheduled_messages_this_chat_title">هذه الدردشة (%1$s)</string>
     <string name="main_view_model_not_connected">غير متصل</string>
@@ -2161,5 +2177,44 @@
     <string name="call_full_screen_allow">سماح</string>
     <string name="call_full_screen_not_now">ليس الآن</string>
     <string name="call_full_screen_badge_on">مفعّل</string>
-    <string name="home_pinned_section">المثبتة</string>
+    <!-- Photo albums in chat -->
+    <plurals name="media_album_photos">
+        <item quantity="zero">%1$d صورة</item>
+        <item quantity="one">صورة واحدة</item>
+        <item quantity="two">صورتان</item>
+        <item quantity="few">%1$d صور</item>
+        <item quantity="many">%1$d صورة</item>
+        <item quantity="other">%1$d صورة</item>
+    </plurals>
+    <plurals name="media_album_videos">
+        <item quantity="zero">%1$d فيديو</item>
+        <item quantity="one">فيديو واحد</item>
+        <item quantity="two">فيديوهان</item>
+        <item quantity="few">%1$d فيديوهات</item>
+        <item quantity="many">%1$d فيديو</item>
+        <item quantity="other">%1$d فيديو</item>
+    </plurals>
+    <plurals name="media_album_items">
+        <item quantity="zero">%1$d عنصر</item>
+        <item quantity="one">عنصر واحد</item>
+        <item quantity="two">عنصران</item>
+        <item quantity="few">%1$d عناصر</item>
+        <item quantity="many">%1$d عنصرًا</item>
+        <item quantity="other">%1$d عنصر</item>
+    </plurals>
+    <plurals name="media_album_saved">
+        <item quantity="zero">تم حفظ %1$d عنصر في المعرض</item>
+        <item quantity="one">تم حفظ عنصر واحد في المعرض</item>
+        <item quantity="two">تم حفظ عنصرين في المعرض</item>
+        <item quantity="few">تم حفظ %1$d عناصر في المعرض</item>
+        <item quantity="many">تم حفظ %1$d عنصرًا في المعرض</item>
+        <item quantity="other">تم حفظ %1$d عنصر في المعرض</item>
+    </plurals>
+    <string name="media_album_select_all">تحديد الكل</string>
+    <string name="media_album_save_all">حفظ الكل</string>
+    <string name="media_album_download_all">تنزيل الكل</string>
+    <string name="media_album_photo_n_of_total">الصورة %1$d من %2$d</string>
+    <string name="media_album_video_n_of_total">الفيديو %1$d من %2$d</string>
+    <string name="chat_pane_placeholder_title">اختر محادثة</string>
+    <string name="chat_pane_placeholder_body">اختر محادثة من القائمة لقراءتها والرد عليها هنا.</string>
 </resources>

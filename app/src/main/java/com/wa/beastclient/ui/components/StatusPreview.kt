@@ -41,10 +41,10 @@ internal object StatusPreview {
     /** How much of a card has to be on screen for its video to play. */
     const val CARD_IN_VIEW_FRACTION = 0.6f
 
-    /** One card of the status row, as the list laid it out: start offset and width in px. */
+    /** One laid-out item of the status list (a row of cards): start offset and size in px. */
     data class CardSlot(val key: Any, val offset: Int, val size: Int)
 
-    /** Keys of the cards that are at least [minFraction] inside the row's viewport, in order. */
+    /** Keys of the items that are at least [minFraction] inside the viewport, in order. */
     fun cardsInView(
         slots: List<CardSlot>,
         viewportStart: Int,

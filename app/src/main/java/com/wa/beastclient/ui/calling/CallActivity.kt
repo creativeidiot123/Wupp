@@ -22,12 +22,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -75,7 +71,6 @@ import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.HeadsetMic
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -86,13 +81,22 @@ import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.wa.beastclient.ui.icons.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.runtime.rememberUpdatedState
@@ -128,7 +132,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
@@ -145,18 +148,15 @@ import com.wa.beastclient.core.calling.groupVideoTileRows
 import com.wa.beastclient.core.calling.findCallAudioEmoji
 import com.wa.beastclient.core.calling.shouldShowCallAudioEmojiControls
 import com.wa.beastclient.core.calling.computeSmartVideoDisplayScale
-import com.wa.beastclient.core.calling.formatCallTimer
 import com.wa.beastclient.core.calling.resolveEffectiveRemoteDisplayRotation
 import com.wa.beastclient.core.calling.previewBufferSizeForCapture
 import com.wa.beastclient.core.calling.shouldShowLocalPreviewAsPip
 import com.wa.beastclient.domain.stealth.CallPipTapAction
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.screens.ContactAvatar
-import com.wa.beastclient.ui.theme.LocalWaMonoFamily
 import com.wa.beastclient.ui.theme.LocaleHelper
 import com.wa.beastclient.ui.theme.WuppTheme
 import com.wa.beastclient.ui.theme.WuppTextSize
-import com.wa.beastclient.ui.theme.WuppRadius
 import androidx.compose.ui.res.stringResource
 import com.wa.beastclient.R
 
@@ -455,7 +455,7 @@ class CallActivity : ComponentActivity() {
 }
 
 @Composable
-private fun CallScreenContent(
+internal fun CallScreenContent(
     state: CallUiState,
     isInPip: Boolean,
     pipTapAction: CallPipTapAction = CallPipTapAction.SWAP_LAYOUT,
@@ -476,9 +476,6 @@ private fun CallScreenContent(
     onDeclineVideoUpgrade: () -> Unit,
     onSilenceRing: () -> Unit = {}
 ) {
-    val mono = LocalWaMonoFamily.current
-    val waColors = com.wa.beastclient.ui.theme.LocalWaColors.current
-    val accentGreen = waColors.brightGreen
     // A group video call shows one tile per person sending video instead of one big picture.
     val groupTiles = if (state.isGroup) state.groupVideoTiles else emptyList()
     val showGroupGrid = groupTiles.isNotEmpty()
@@ -517,19 +514,20 @@ private fun CallScreenContent(
 
     var rootSizePx by remember { mutableStateOf(IntSize.Zero) }
 
+    val voicePalette = voiceCallPalette()
+    val videoPalette = videoCallPalette()
+    val palette = if (showVideoFeed) videoPalette else voicePalette
+
+    CallSystemBarIcons(lightBackground = !palette.onDark)
+    // Landscape or a very short window: smaller photo, no button labels, smaller ringing buttons.
+    val shortScreen = rootSizePx.height > 0 &&
+        with(LocalDensity.current) { rootSizePx.height.toDp() } < CallShortScreenHeight
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { rootSizePx = it }
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF0B1419),
-                        Color(0xFF102229),
-                        Color(0xFF091115)
-                    )
-                )
-            )
+            .background(if (showVideoFeed) Color.Black else MaterialTheme.colorScheme.surface)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -605,7 +603,7 @@ private fun CallScreenContent(
                     hasInitializedPipPos = true
                 } else {
                     val snapSpec = spring<Float>(
-                        dampingRatio = 0.82f,
+                        dampingRatio = Spring.DampingRatioNoBouncy,
                         stiffness = Spring.StiffnessMediumLow
                     )
                     launch { pipOffsetX.animateTo(targetX, snapSpec) }
@@ -643,7 +641,7 @@ private fun CallScreenContent(
                     )
                     pipScope.launch {
                         val snapSpec = spring<Float>(
-                            dampingRatio = 0.82f,
+                            dampingRatio = Spring.DampingRatioNoBouncy,
                             stiffness = Spring.StiffnessMediumLow
                         )
                         launch { pipOffsetX.animateTo(targetX, snapSpec) }
@@ -666,12 +664,12 @@ private fun CallScreenContent(
             val pipCardModifier = pipPositionModifier
                 .size(width = pipWidthDp, height = pipHeightDp)
                 .scale(pipDragScale)
-                .clip(RoundedCornerShape(WuppRadius.XLarge))
-                .background(Color(0xFF101C22))
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color(0xFF16181B))
                 .border(
-                    width = if (isDraggingPip) 2.dp else 1.5.dp,
-                    color = Color.White.copy(alpha = if (isDraggingPip) 0.52f else 0.28f),
-                    shape = RoundedCornerShape(WuppRadius.XLarge)
+                    width = if (isDraggingPip) 2.dp else 1.dp,
+                    color = if (isDraggingPip) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.24f),
+                    shape = RoundedCornerShape(28.dp)
                 )
                 .pointerInput(state.callId) {
                     detectDragGestures(
@@ -968,35 +966,50 @@ private fun CallScreenContent(
                     }
                 }
             }
+            // Video calling, but nothing from the other side yet: their photo and the status
+            // over your own camera, so the screen still says who you're calling.
+            if (!state.hasRemoteVideo && !showGroupGrid && !isInPip) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(1f)
+                        .background(Color.Black.copy(alpha = 0.38f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .padding(horizontal = 24.dp)
+                            .padding(bottom = 96.dp)
+                    ) {
+                        CallAvatarStage(state = state, avatarSize = 112.dp, palette = videoPalette)
+                        Spacer(Modifier.height(4.dp))
+                        CallIdentityBlock(state = state, palette = videoPalette, compact = true)
+                    }
+                }
+            }
         } else {
-            VoiceCallBackdropContent(state = state, isInPip = isInPip, accentColor = accentGreen)
+            CallBackdrop()
+            VoiceCallStage(state = state, isInPip = isInPip, palette = voicePalette)
         }
 
         if (showVideoFeed && !isInPip) {
-            // Subtle top and bottom edge scrims keep header text and dock legible over bright video.
+            // Soft top and bottom scrims keep the header and the toolbar readable over bright video.
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(148.dp)
+                    .height(160.dp)
                     .zIndex(1f)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xA6000000), Color.Transparent)
-                        )
-                    )
+                    .background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent)))
             )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(180.dp)
+                    .height(200.dp)
                     .zIndex(1f)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color(0xB8000000))
-                        )
-                    )
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xA6000000))))
             )
         }
 
@@ -1008,261 +1021,48 @@ private fun CallScreenContent(
                 modifier = Modifier.fillMaxSize().zIndex(3f)
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // Top header bar: minimize button left, centered title & timer, flip/REC right
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        IconButton(
-                            onClick = onMinimize,
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(Color(0x99142026))
-                                .border(1.dp, Color(0x26FFFFFF), CircleShape)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CloseFullscreen,
-                                contentDescription = appString(R.string.call_minimize),
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                    CallTopBar(
+                        state = state,
+                        palette = palette,
+                        showName = showVideoFeed && (state.hasRemoteVideo || showGroupGrid),
+                        onMinimize = onMinimize,
+                        onFlipCamera = onFlipCamera,
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
 
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(horizontal = 56.dp)
-                        ) {
-                            if (showVideoFeed) {
-                                Text(
-                                    text = state.peerName.ifBlank { appString(R.string.call_call) },
-                                    color = Color.White,
-                                    fontSize = WuppTextSize.Title,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = state.statusText.ifBlank { appString(R.string.call_connecting) },
-                                    color = if (state.phase == CallPhase.ACTIVE) accentGreen else Color(0xFFE0E7EB),
-                                    fontSize = WuppTextSize.BodySmall,
-                                    fontFamily = mono,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            } else {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(WuppRadius.Large))
-                                        .background(Color(0x66142026))
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Lock,
-                                        contentDescription = null,
-                                        tint = Color(0xCCDAE5EA),
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Text(
-                                        text = if (state.isVideo) appString(R.string.call_end_to_end_encrypted_video) else appString(R.string.call_end_to_end_encrypted),
-                                        color = Color(0xCCDAE5EA),
-                                        fontSize = WuppTextSize.Label
-                                    )
-                                }
-                            }
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.align(Alignment.CenterEnd)
-                        ) {
-                            if (state.isRecording) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(WuppRadius.Large))
-                                        .background(Color(0xD9E53935))
-                                        .padding(horizontal = 9.dp, vertical = 5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.FiberManualRecord,
-                                        contentDescription = appString(R.string.call_recording),
-                                        tint = Color.White,
-                                        modifier = Modifier.size(9.dp)
-                                    )
-                                    Text(
-                                        text = formatCallTimer(state.recordingDurationSec),
-                                        color = Color.White,
-                                        fontSize = WuppTextSize.Caption,
-                                        fontFamily = mono,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                            if (state.isVideo && !state.isCameraOff) {
-                                IconButton(
-                                    onClick = onFlipCamera,
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0x99142026))
-                                        .border(1.dp, Color(0x26FFFFFF), CircleShape)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Cameraswitch,
-                                        contentDescription = appString(R.string.call_flip_camera),
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Bottom controls
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 24.dp),
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         if (state.pendingVideoUpgrade && state.phase == CallPhase.ACTIVE) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(WuppRadius.XLarge))
-                                    .background(Color(0xEB152026))
-                                    .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(WuppRadius.XLarge))
-                                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.ui_call_peer_requested_video),
-                                    color = Color.White,
-                                    fontSize = WuppTextSize.Body,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = onDeclineVideoUpgrade) {
-                                        Text(stringResource(R.string.ui_call_voice), color = Color.White, fontSize = WuppTextSize.Label)
-                                    }
-                                    Button(
-                                        onClick = onAcceptVideoUpgrade,
-                                        colors = ButtonDefaults.buttonColors(containerColor = accentGreen)
-                                    ) {
-                                        Text(stringResource(R.string.ui_call_switch), color = Color(0xFF0A1418), fontSize = WuppTextSize.Label)
-                                    }
-                                }
-                            }
+                            CallVideoUpgradeCard(
+                                palette = palette,
+                                onAccept = onAcceptVideoUpgrade,
+                                onDecline = onDeclineVideoUpgrade
+                            )
                         }
                         when (state.phase) {
-                            CallPhase.FAILED -> {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(WuppRadius.XXLarge))
-                                        .background(Color(0xE0152026))
-                                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(WuppRadius.XXLarge))
-                                        .padding(20.dp)
-                                ) {
-                                    Text(
-                                        text = state.errorReason ?: appString(R.string.call_couldn_t_connect_call),
-                                        color = Color(0xFFFF8A80),
-                                        fontSize = WuppTextSize.Body,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Spacer(modifier = Modifier.height(14.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        OutlinedButton(onClick = onDismissFailed) {
-                                            Text(stringResource(R.string.common_close), color = Color.White)
-                                        }
-                                        Button(
-                                            onClick = onOpenOfficialWa,
-                                            colors = ButtonDefaults.buttonColors(containerColor = accentGreen)
-                                        ) {
-                                            Text(stringResource(R.string.ui_call_open_in_official_app), color = Color(0xFF0A1418))
-                                        }
-                                    }
-                                }
-                            }
+                            CallPhase.FAILED -> CallFailedCard(
+                                reason = state.errorReason,
+                                onClose = onDismissFailed,
+                                onOpenOfficialWa = onOpenOfficialWa
+                            )
 
-                            CallPhase.INCOMING_RINGING -> {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(40.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(40.dp))
-                                            .background(Color(0xE0141F25))
-                                            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(40.dp))
-                                            .padding(horizontal = 30.dp, vertical = 16.dp)
-                                    ) {
-                                        CallRoundAction(
-                                            icon = Icons.Rounded.CallEnd,
-                                            label = appString(R.string.call_decline),
-                                            containerColor = Color(0xFFE53935),
-                                            contentColor = Color.White,
-                                            onClick = onDeclineOrEnd
-                                        )
-                                        if (state.canAnswerInApp) {
-                                            CallRoundAction(
-                                                icon = if (state.isVideo) Icons.Rounded.Videocam else Icons.Rounded.Call,
-                                                label = appString(R.string.call_answer),
-                                                containerColor = accentGreen,
-                                                contentColor = Color(0xFF091418),
-                                                onClick = { onAnswer(false) }
-                                            )
-                                        } else {
-                                            CallRoundAction(
-                                                icon = Icons.Rounded.Call,
-                                                label = appString(R.string.call_official),
-                                                containerColor = accentGreen,
-                                                contentColor = Color(0xFF091418),
-                                                onClick = onOpenOfficialWa
-                                            )
-                                        }
-                                    }
-                                    if (state.canAnswerInApp && state.isVideo) {
-                                        OutlinedButton(onClick = { onAnswer(true) }) {
-                                            Text(stringResource(R.string.ui_call_answer_audio_only), color = Color.White, fontSize = WuppTextSize.BodySmall)
-                                        }
-                                    }
-                                    // Stop the ringtone without declining (#421). The call keeps ringing on screen.
-                                    if (state.ringSilenced) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Icon(Icons.AutoMirrored.Rounded.VolumeOff, null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(16.dp))
-                                            Text(stringResource(R.string.call_ring_silenced), color = Color.White.copy(alpha = 0.7f), fontSize = WuppTextSize.BodySmall)
-                                        }
-                                    } else {
-                                        OutlinedButton(onClick = onSilenceRing) {
-                                            Icon(Icons.AutoMirrored.Rounded.VolumeOff, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(stringResource(R.string.call_silence_ring), color = Color.White, fontSize = WuppTextSize.BodySmall)
-                                        }
-                                    }
-                                }
-                            }
+                            CallPhase.INCOMING_RINGING -> IncomingCallActions(
+                                state = state,
+                                palette = palette,
+                                onAnswer = onAnswer,
+                                onDecline = onDeclineOrEnd,
+                                onOpenOfficialWa = onOpenOfficialWa,
+                                onSilenceRing = onSilenceRing,
+                                compact = shortScreen
+                            )
 
                             else -> {
                                 val haptics = LocalHapticFeedback.current
@@ -1275,28 +1075,23 @@ private fun CallScreenContent(
                                     exit = fadeOut(tween(140))
                                 ) {
                                     activePlayingEmoji?.let { playing ->
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(100))
-                                                .background(Color(0xE816232A))
-                                                .border(1.dp, accentGreen.copy(alpha = 0.55f), RoundedCornerShape(100))
-                                                .clickable { onStopAudioEmoji() }
-                                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                                        Surface(
+                                            onClick = onStopAudioEmoji,
+                                            shape = CircleShape,
+                                            color = palette.controlOn,
+                                            contentColor = palette.onControlOn
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.GraphicEq,
-                                                contentDescription = null,
-                                                tint = accentGreen,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Text(
-                                                text = appString(R.string.call_tap_to_stop, playing.emoji),
-                                                color = Color.White,
-                                                fontSize = WuppTextSize.Label,
-                                                fontWeight = FontWeight.Medium
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                            ) {
+                                                Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Text(
+                                                    text = stringResource(R.string.call_tap_to_stop, playing.emoji),
+                                                    style = MaterialTheme.typography.labelLarge
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1309,7 +1104,7 @@ private fun CallScreenContent(
                                     CallAudioEmojiTray(
                                         emojis = CALL_AUDIO_EMOJIS,
                                         activeEmojiId = state.activeAudioEmojiId,
-                                        accentGreen = accentGreen,
+                                        palette = palette,
                                         onTapEmoji = { emoji ->
                                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             onPlayAudioEmoji(emoji.id)
@@ -1318,216 +1113,180 @@ private fun CallScreenContent(
                                     )
                                 }
 
-                                val controlSize = if (showAudioEmojiControls) 46.dp else 50.dp
-                                val controlSpacing = if (showAudioEmojiControls) 8.dp else 12.dp
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(controlSpacing, Alignment.CenterHorizontally),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(36.dp))
-                                        .background(Color(0xE0141F25))
-                                        .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(36.dp))
-                                        .padding(horizontal = if (showAudioEmojiControls) 12.dp else 14.dp, vertical = 10.dp)
-                                ) {
-                                    // More options (Call Recording & Audio Devices)
-                                    Box {
-                                        CallCircleControl(
-                                            icon = Icons.Rounded.MoreHoriz,
-                                            contentDescription = appString(R.string.call_more_call_options),
-                                            active = state.isRecording,
-                                            activeContainer = Color(0xFFE53935),
-                                            activeContent = Color.White,
-                                            size = controlSize,
-                                            onClick = { showMoreMenu = true }
+                                // Labels under the buttons on voice calls; a compact floating
+                                // toolbar over video so more of the picture shows.
+                                val withLabels = !showVideoFeed && !shortScreen
+                                val controls = buildList<@Composable (Modifier, Dp) -> Unit> {
+                                    add { m, size ->
+                                        CallToggleControl(
+                                            icon = if (state.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                                            contentDescription = if (state.isMuted) stringResource(R.string.call_unmute) else stringResource(R.string.per_chat_quick_controls_mute),
+                                            checked = state.isMuted,
+                                            onClick = onToggleMute,
+                                            palette = palette,
+                                            size = size,
+                                            label = if (withLabels) stringResource(R.string.per_chat_quick_controls_mute) else null,
+                                            modifier = m
                                         )
-                                        DropdownMenu(
-                                            expanded = showMoreMenu,
-                                            onDismissRequest = { showMoreMenu = false }
-                                        ) {
-                                            if (state.phase == CallPhase.ACTIVE) {
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Text(if (state.isRecording) appString(R.string.call_stop_recording) else appString(R.string.call_record_call))
-                                                    },
-                                                    leadingIcon = {
-                                                        Icon(
-                                                            imageVector = if (state.isRecording) Icons.Rounded.StopCircle else Icons.Rounded.FiberManualRecord,
-                                                            contentDescription = null,
-                                                            tint = if (state.isRecording) Color(0xFFE53935) else waColors.textPrimary
-                                                        )
-                                                    },
-                                                    onClick = {
-                                                        showMoreMenu = false
-                                                        onToggleRecording()
-                                                    }
-                                                )
-                                            }
-                                            if (canSwapViews) {
-                                                DropdownMenuItem(
-                                                    text = { Text(stringResource(R.string.ui_call_swap_main_mini_view)) },
-                                                    leadingIcon = {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.PictureInPictureAlt,
-                                                            contentDescription = null
-                                                        )
-                                                    },
-                                                    onClick = {
-                                                        showMoreMenu = false
-                                                        isLayoutSwapped = !isLayoutSwapped
-                                                    }
-                                                )
-                                            }
-                                            if (showVideoFeed && state.hasRemoteVideo) {
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Text(
-                                                            if (isRemoteVideoFitMode)
-                                                                appString(R.string.call_video_framing_fit_full_frame)
-                                                            else
-                                                                appString(R.string.call_video_framing_smart_fill)
-                                                        )
-                                                    },
-                                                    leadingIcon = {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.FitScreen,
-                                                            contentDescription = null
-                                                        )
-                                                    },
-                                                    onClick = {
-                                                        showMoreMenu = false
-                                                        isRemoteVideoFitMode = !isRemoteVideoFitMode
-                                                    }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = { Text(stringResource(R.string.ui_call_rotate_peer_video_90)) },
-                                                    leadingIcon = {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.RotateRight,
-                                                            contentDescription = null
-                                                        )
-                                                    },
-                                                    onClick = {
-                                                        showMoreMenu = false
-                                                        manualRemoteRotationOffset = (manualRemoteRotationOffset + 90) % 360
-                                                    }
-                                                )
-                                            }
-                                            if (showVideoFeed) {
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Text(
-                                                            if (pipTapAction == CallPipTapAction.SWAP_LAYOUT)
-                                                                appString(R.string.call_mini_view_tap_swap)
-                                                            else
-                                                                appString(R.string.call_mini_view_tap_flip_camera)
-                                                        )
-                                                    },
-                                                    leadingIcon = {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.Cameraswitch,
-                                                            contentDescription = null
-                                                        )
-                                                    },
-                                                    onClick = {
-                                                        showMoreMenu = false
-                                                        onTogglePipTapAction()
-                                                    }
-                                                )
-                                            }
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.ui_call_minimize_call)) },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.CloseFullscreen,
-                                                        contentDescription = null
-                                                    )
-                                                },
+                                    }
+                                    add { m, size ->
+                                        Box(modifier = m, contentAlignment = Alignment.TopCenter) {
+                                            CallToggleControl(
+                                                icon = routeIcon(state.audioRoute),
+                                                contentDescription = state.audioRoute.label,
+                                                checked = state.audioRoute != CallAudioRoute.EARPIECE,
                                                 onClick = {
-                                                    showMoreMenu = false
-                                                    onMinimize()
+                                                    if (state.availableRoutes.size <= 2) {
+                                                        state.availableRoutes.firstOrNull { it != state.audioRoute }
+                                                            ?.let(onSelectAudioRoute)
+                                                    } else {
+                                                        showRouteMenu = true
+                                                    }
+                                                },
+                                                palette = palette,
+                                                size = size,
+                                                label = if (withLabels) state.audioRoute.label else null
+                                            )
+                                            DropdownMenu(
+                                                expanded = showRouteMenu,
+                                                onDismissRequest = { showRouteMenu = false },
+                                                shape = RoundedCornerShape(20.dp)
+                                            ) {
+                                                state.availableRoutes.forEach { route ->
+                                                    DropdownMenuItem(
+                                                        text = { Text(route.label) },
+                                                        leadingIcon = { Icon(routeIcon(route), contentDescription = null) },
+                                                        trailingIcon = if (route == state.audioRoute) {
+                                                            { Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                                                        } else {
+                                                            null
+                                                        },
+                                                        onClick = {
+                                                            showRouteMenu = false
+                                                            onSelectAudioRoute(route)
+                                                        }
+                                                    )
                                                 }
+                                            }
+                                        }
+                                    }
+                                    add { m, size ->
+                                        val cameraOn = state.isVideo && !state.isCameraOff
+                                        CallToggleControl(
+                                            icon = if (cameraOn) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                                            contentDescription = if (cameraOn) stringResource(R.string.call_turn_camera_off) else stringResource(R.string.call_turn_camera_on),
+                                            checked = cameraOn,
+                                            onClick = onToggleCamera,
+                                            palette = palette,
+                                            size = size,
+                                            label = if (withLabels) stringResource(R.string.call_control_video) else null,
+                                            modifier = m
+                                        )
+                                    }
+                                    // Audio emoji soundboard, only once both sides have answered.
+                                    if (showAudioEmojiControls) {
+                                        add { m, size ->
+                                            CallToggleControl(
+                                                icon = if (state.activeAudioEmojiId != null) Icons.Rounded.GraphicEq else Icons.Rounded.EmojiEmotions,
+                                                contentDescription = stringResource(R.string.call_audio_emojis),
+                                                checked = showAudioEmojiTray || state.activeAudioEmojiId != null,
+                                                onClick = { showAudioEmojiTray = !showAudioEmojiTray },
+                                                palette = palette,
+                                                size = size,
+                                                label = if (withLabels) stringResource(R.string.call_control_sounds) else null,
+                                                modifier = m
                                             )
                                         }
                                     }
-
-                                    // Audio Route (Speaker / Bluetooth / Earpiece)
-                                    Box {
-                                        CallCircleControl(
-                                            icon = routeIcon(state.audioRoute),
-                                            contentDescription = state.audioRoute.label,
-                                            active = state.audioRoute != CallAudioRoute.EARPIECE,
-                                            size = controlSize,
-                                            onClick = {
-                                                if (state.availableRoutes.size <= 2) {
-                                                    state.availableRoutes.firstOrNull { it != state.audioRoute }
-                                                        ?.let(onSelectAudioRoute)
-                                                } else {
-                                                    showRouteMenu = true
-                                                }
-                                            }
-                                        )
-                                        DropdownMenu(
-                                            expanded = showRouteMenu,
-                                            onDismissRequest = { showRouteMenu = false }
-                                        ) {
-                                            state.availableRoutes.forEach { route ->
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Text(
-                                                            text = if (route == state.audioRoute) "${route.label} ✓" else route.label
-                                                        )
-                                                    },
-                                                    onClick = {
-                                                        showRouteMenu = false
-                                                        onSelectAudioRoute(route)
-                                                    }
-                                                )
-                                            }
+                                    add { m, size ->
+                                        Box(modifier = m, contentAlignment = Alignment.TopCenter) {
+                                            CallToggleControl(
+                                                icon = Icons.Rounded.MoreHoriz,
+                                                contentDescription = stringResource(R.string.call_more_call_options),
+                                                checked = showMoreMenu,
+                                                onClick = { showMoreMenu = true },
+                                                palette = palette,
+                                                size = size,
+                                                label = if (withLabels) stringResource(R.string.call_control_more) else null
+                                            )
+                                            CallMoreMenu(
+                                                expanded = showMoreMenu,
+                                                onDismiss = { showMoreMenu = false },
+                                                state = state,
+                                                canSwapViews = canSwapViews,
+                                                showVideoFeed = showVideoFeed,
+                                                isRemoteVideoFitMode = isRemoteVideoFitMode,
+                                                pipTapAction = pipTapAction,
+                                                onToggleRecording = onToggleRecording,
+                                                onSwapViews = { isLayoutSwapped = !isLayoutSwapped },
+                                                onToggleFitMode = { isRemoteVideoFitMode = !isRemoteVideoFitMode },
+                                                onRotatePeerVideo = { manualRemoteRotationOffset = (manualRemoteRotationOffset + 90) % 360 },
+                                                onTogglePipTapAction = onTogglePipTapAction,
+                                                onMinimize = onMinimize
+                                            )
                                         }
                                     }
+                                }
 
-                                    // Audio Emoji Soundboard (only shown after both sides answer)
-                                    if (showAudioEmojiControls) {
-                                        CallCircleControl(
-                                            icon = if (state.activeAudioEmojiId != null) Icons.Rounded.GraphicEq else Icons.Rounded.EmojiEmotions,
-                                            contentDescription = appString(R.string.call_audio_emojis),
-                                            active = showAudioEmojiTray || state.activeAudioEmojiId != null,
-                                            activeContainer = if (state.activeAudioEmojiId != null) accentGreen else Color.White,
-                                            activeContent = Color(0xFF0A1418),
-                                            size = controlSize,
-                                            onClick = { showAudioEmojiTray = !showAudioEmojiTray }
-                                        )
+                                if (withLabels) {
+                                    Surface(
+                                        shape = RoundedCornerShape(36.dp),
+                                        color = palette.dock,
+                                        modifier = Modifier
+                                            .widthIn(max = 520.dp)
+                                            .fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 20.dp, bottom = 16.dp)
+                                        ) {
+                                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                                // Each button gets an equal slot; keep 14dp between them.
+                                                val size = (maxWidth / controls.size - 14.dp).coerceIn(40.dp, 64.dp)
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                                    verticalAlignment = Alignment.Top
+                                                ) {
+                                                    controls.forEach { control -> control(Modifier.weight(1f), size) }
+                                                }
+                                            }
+                                            Spacer(Modifier.height(20.dp))
+                                            CallHangUpButton(
+                                                icon = Icons.Rounded.CallEnd,
+                                                contentDescription = stringResource(R.string.call_end_call),
+                                                onClick = onDeclineOrEnd,
+                                                width = 136.dp,
+                                                height = 64.dp
+                                            )
+                                        }
                                     }
-
-                                    // Camera Toggle
-                                    CallCircleControl(
-                                        icon = if (state.isVideo && !state.isCameraOff) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
-                                        contentDescription = if (!state.isVideo || state.isCameraOff) appString(R.string.call_turn_camera_on) else appString(R.string.call_turn_camera_off),
-                                        active = state.isVideo && !state.isCameraOff,
-                                        size = controlSize,
-                                        onClick = onToggleCamera
-                                    )
-
-                                    // Microphone Mute
-                                    CallCircleControl(
-                                        icon = if (state.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                                        contentDescription = if (state.isMuted) appString(R.string.call_unmute) else appString(R.string.per_chat_quick_controls_mute),
-                                        active = state.isMuted,
-                                        activeContent = Color(0xFFD32F2F),
-                                        size = controlSize,
-                                        onClick = onToggleMute
-                                    )
-
-                                    // End Call
-                                    CallCircleControl(
-                                        icon = Icons.Rounded.CallEnd,
-                                        contentDescription = appString(R.string.call_end_call),
-                                        active = true,
-                                        activeContainer = Color(0xFFE53935),
-                                        activeContent = Color.White,
-                                        size = controlSize,
-                                        onClick = onDeclineOrEnd
-                                    )
+                                } else {
+                                    BoxWithConstraints(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        val gap = 8.dp
+                                        val size = ((maxWidth - 16.dp - gap * controls.size) / (controls.size + 1.4f))
+                                            .coerceIn(40.dp, 56.dp)
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(gap),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(palette.dock)
+                                                .padding(8.dp)
+                                        ) {
+                                            controls.forEach { control -> control(Modifier, size) }
+                                            CallHangUpButton(
+                                                icon = Icons.Rounded.CallEnd,
+                                                contentDescription = stringResource(R.string.call_end_call),
+                                                onClick = onDeclineOrEnd,
+                                                width = size * 1.4f,
+                                                height = size
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1538,215 +1297,435 @@ private fun CallScreenContent(
     }
 }
 
-@Composable
-private fun VoiceCallBackdropContent(
-    state: CallUiState,
-    isInPip: Boolean,
-    accentColor: Color
-) {
-    val mono = LocalWaMonoFamily.current
-    val pulseTransition = rememberInfiniteTransition(label = "callAura")
-    val auraScale by pulseTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.24f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "auraScale"
-    )
-    val shouldPulse = state.phase == CallPhase.DIALING ||
-        state.phase == CallPhase.INCOMING_RINGING ||
-        state.phase == CallPhase.CONNECTING
+/** Below this height (landscape, split screen) the call screen uses its compact layout. */
+private val CallShortScreenHeight = 520.dp
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            if (shouldPulse && !isInPip) {
-                Box(
-                    modifier = Modifier
-                        .size(144.dp)
-                        .scale(auraScale)
-                        .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.20f))
-                )
-            }
+/** The voice-call stage: the caller's photo on its shape, their name and the call status. */
+@Composable
+private fun VoiceCallStage(state: CallUiState, isInPip: Boolean, palette: CallPalette) {
+    if (isInPip) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             ContactAvatar(
                 jid = state.peerJid.ifBlank { "call" },
                 avatarPath = state.peerAvatarPath,
                 isGroup = state.isGroup,
-                size = if (isInPip) 68.dp else 120.dp
+                size = 68.dp
             )
         }
-        if (!isInPip) {
-            Spacer(modifier = Modifier.height(22.dp))
-            Text(
-                text = state.peerName.ifBlank { appString(R.string.call_incoming_call) },
-                color = Color.White,
-                fontSize = WuppTextSize.Display,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (state.isGroup && state.senderName.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = appString(R.string.call_started_by, state.senderName),
-                    color = Color(0xCCD0D6DA),
-                    fontSize = WuppTextSize.Body,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+        return
+    }
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+    ) {
+        // Shorter phones get a smaller photo; landscape drops it, so the name never slides
+        // under the top bar or the controls.
+        val short = maxHeight < CallShortScreenHeight
+        val avatarSize = if (maxHeight < 680.dp) 112.dp else 148.dp
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 28.dp)
+                .padding(top = if (short) 64.dp else 0.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (short) {
+                CallIdentityBlock(state = state, palette = palette, compact = true)
+            } else {
+                Spacer(Modifier.weight(0.7f))
+                CallAvatarStage(
+                    state = state,
+                    avatarSize = avatarSize,
+                    palette = palette
                 )
-            } else if (state.peerPhoneDigits.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "+${state.peerPhoneDigits}",
-                    color = Color(0xB3D0D6DA),
-                    fontSize = WuppTextSize.Body,
-                    fontFamily = mono
-                )
+                Spacer(Modifier.height(4.dp))
+                CallIdentityBlock(state = state, palette = palette)
+                Spacer(Modifier.weight(1.5f))
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = state.statusText.ifBlank { appString(R.string.call_calling) },
-                color = if (state.phase == CallPhase.ACTIVE) accentColor else Color(0xFFD0D6DA),
-                fontSize = WuppTextSize.Title,
-                fontWeight = FontWeight.Medium,
-                fontFamily = if (state.phase == CallPhase.ACTIVE) mono else null
-            )
         }
     }
 }
 
+/** Minimize on the start side, encryption note or name in the middle, recording and flip on the end. */
 @Composable
-private fun CallRoundAction(
-    icon: ImageVector,
-    label: String,
-    containerColor: Color,
-    contentColor: Color,
-    onClick: () -> Unit
+private fun CallTopBar(
+    state: CallUiState,
+    palette: CallPalette,
+    showName: Boolean,
+    onMinimize: () -> Unit,
+    onFlipCamera: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        IconButton(
-            onClick = onClick,
+    val showFlip = state.isVideo && !state.isCameraOff
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        CallChromeButton(
+            icon = Icons.Rounded.CloseFullscreen,
+            contentDescription = stringResource(R.string.call_minimize),
+            palette = palette,
+            onClick = onMinimize,
+            modifier = Modifier.align(Alignment.CenterStart)
+        )
+        Box(
             modifier = Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(containerColor)
+                .align(Alignment.Center)
+                .padding(horizontal = if (state.isRecording) 128.dp else 60.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = contentColor,
-                modifier = Modifier.size(28.dp)
+            if (showName) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = state.peerName.ifBlank { stringResource(R.string.call_call) },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.content,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = state.statusText.ifBlank { stringResource(R.string.call_connecting) },
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        color = palette.contentVariant,
+                        maxLines = 1
+                    )
+                }
+            } else {
+                CallEncryptionChip(isVideo = state.isVideo, palette = palette)
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.align(Alignment.CenterEnd)
+        ) {
+            if (state.isRecording) {
+                CallRecordingBadge(seconds = state.recordingDurationSec)
+            }
+            if (showFlip) {
+                CallChromeButton(
+                    icon = Icons.Rounded.Cameraswitch,
+                    contentDescription = stringResource(R.string.call_flip_camera),
+                    palette = palette,
+                    onClick = onFlipCamera
+                )
+            }
+        }
+    }
+}
+
+/** Answer and decline, with "answer audio only" and "silence" above them. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun IncomingCallActions(
+    state: CallUiState,
+    palette: CallPalette,
+    onAnswer: (audioOnly: Boolean) -> Unit,
+    onDecline: () -> Unit,
+    onOpenOfficialWa: () -> Unit,
+    onSilenceRing: () -> Unit,
+    compact: Boolean
+) {
+    val actionSize = if (compact) 64.dp else 84.dp
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 28.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp)
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
+            if (state.canAnswerInApp && state.isVideo) {
+                FilledTonalButton(onClick = { onAnswer(true) }) {
+                    Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.ui_call_answer_audio_only))
+                }
+            }
+            // Stop the ringtone without declining (#421). The call keeps ringing on screen.
+            if (state.ringSilenced) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = null, tint = palette.contentVariant, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = stringResource(R.string.call_ring_silenced),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.contentVariant
+                    )
+                }
+            } else {
+                FilledTonalButton(onClick = onSilenceRing) {
+                    Icon(Icons.AutoMirrored.Rounded.VolumeOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.call_silence_ring))
+                }
+            }
+        }
+        Row(
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.Top,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            CallRingingAction(
+                icon = Icons.Rounded.CallEnd,
+                label = stringResource(R.string.call_decline),
+                container = CallHangUpRed,
+                labelColor = palette.content,
+                hero = false,
+                onClick = onDecline,
+                size = actionSize,
+                modifier = Modifier.weight(1f)
+            )
+            if (state.canAnswerInApp) {
+                CallRingingAction(
+                    icon = if (state.isVideo) Icons.Rounded.Videocam else Icons.Rounded.Call,
+                    label = stringResource(R.string.call_answer),
+                    container = CallAnswerGreen,
+                    labelColor = palette.content,
+                    hero = true,
+                    onClick = { onAnswer(false) },
+                    size = actionSize,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                CallRingingAction(
+                    icon = Icons.Rounded.Call,
+                    label = stringResource(R.string.call_official),
+                    container = CallAnswerGreen,
+                    labelColor = palette.content,
+                    hero = true,
+                    onClick = onOpenOfficialWa,
+                    size = actionSize,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+/** The call couldn't connect: why, plus Close and Open in the official app. */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CallFailedCard(reason: String?, onClose: () -> Unit, onOpenOfficialWa: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(32.dp),
+        color = cs.surfaceContainerHigh,
+        modifier = Modifier
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(24.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(MaterialShapes.Cookie9Sided.toShape())
+                    .background(cs.errorContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = cs.onErrorContainer, modifier = Modifier.size(28.dp))
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = reason ?: stringResource(R.string.call_couldn_t_connect_call),
+                style = MaterialTheme.typography.titleMedium,
+                color = cs.onSurface,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(20.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(onClick = onClose) { Text(stringResource(R.string.common_close)) }
+                Button(onClick = onOpenOfficialWa) { Text(stringResource(R.string.ui_call_open_in_official_app)) }
+            }
+        }
+    }
+}
+
+/** The other side asked to turn on video. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CallVideoUpgradeCard(palette: CallPalette, onAccept: () -> Unit, onDecline: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = if (palette.overVideo) palette.dock else cs.surfaceContainerHigh,
+        contentColor = palette.content,
+        modifier = Modifier
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(MaterialShapes.Cookie6Sided.toShape())
+                    .background(cs.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Videocam, contentDescription = null, tint = cs.onPrimaryContainer, modifier = Modifier.size(20.dp))
+            }
+            Text(
+                text = stringResource(R.string.ui_call_peer_requested_video),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onDecline) {
+                Text(stringResource(R.string.ui_call_voice), color = palette.content)
+            }
+            Button(onClick = onAccept) {
+                Text(stringResource(R.string.ui_call_switch))
+            }
+        }
+    }
+}
+
+/** Recording, view swaps, framing, rotation and minimize. */
+@Composable
+private fun CallMoreMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    state: CallUiState,
+    canSwapViews: Boolean,
+    showVideoFeed: Boolean,
+    isRemoteVideoFitMode: Boolean,
+    pipTapAction: CallPipTapAction,
+    onToggleRecording: () -> Unit,
+    onSwapViews: () -> Unit,
+    onToggleFitMode: () -> Unit,
+    onRotatePeerVideo: () -> Unit,
+    onTogglePipTapAction: () -> Unit,
+    onMinimize: () -> Unit
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        if (state.phase == CallPhase.ACTIVE) {
+            DropdownMenuItem(
+                text = { Text(if (state.isRecording) stringResource(R.string.call_stop_recording) else stringResource(R.string.call_record_call)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (state.isRecording) Icons.Rounded.StopCircle else Icons.Rounded.FiberManualRecord,
+                        contentDescription = null,
+                        tint = if (state.isRecording) CallHangUpRed else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                onClick = { onDismiss(); onToggleRecording() }
             )
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = label,
-            color = Color.White,
-            fontSize = WuppTextSize.BodySmall,
-            fontWeight = FontWeight.Medium
+        if (canSwapViews) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.ui_call_swap_main_mini_view)) },
+                leadingIcon = { Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = null) },
+                onClick = { onDismiss(); onSwapViews() }
+            )
+        }
+        if (showVideoFeed && state.hasRemoteVideo) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        if (isRemoteVideoFitMode) stringResource(R.string.call_video_framing_fit_full_frame)
+                        else stringResource(R.string.call_video_framing_smart_fill)
+                    )
+                },
+                leadingIcon = { Icon(Icons.Rounded.FitScreen, contentDescription = null) },
+                onClick = { onDismiss(); onToggleFitMode() }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.ui_call_rotate_peer_video_90)) },
+                leadingIcon = { Icon(Icons.Rounded.RotateRight, contentDescription = null) },
+                onClick = { onDismiss(); onRotatePeerVideo() }
+            )
+        }
+        if (showVideoFeed) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        if (pipTapAction == CallPipTapAction.SWAP_LAYOUT) stringResource(R.string.call_mini_view_tap_swap)
+                        else stringResource(R.string.call_mini_view_tap_flip_camera)
+                    )
+                },
+                leadingIcon = { Icon(Icons.Rounded.Cameraswitch, contentDescription = null) },
+                onClick = { onDismiss(); onTogglePipTapAction() }
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.ui_call_minimize_call)) },
+            leadingIcon = { Icon(Icons.Rounded.CloseFullscreen, contentDescription = null) },
+            onClick = { onDismiss(); onMinimize() }
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CallAudioEmojiTray(
     emojis: List<CallAudioEmoji>,
     activeEmojiId: String?,
-    accentGreen: Color,
+    palette: CallPalette,
     onTapEmoji: (CallAudioEmoji) -> Unit,
     onClose: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(32.dp))
-            .background(Color(0xEB142026))
-            .border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(32.dp))
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        shape = CircleShape,
+        color = palette.dock,
+        contentColor = palette.content
     ) {
-        emojis.forEach { item ->
-            val isPlaying = item.id == activeEmojiId
-            val tileScale by animateFloatAsState(
-                targetValue = if (isPlaying) 1.08f else 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium
-                ),
-                label = "emoji_tile_scale_${item.id}"
-            )
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .scale(tileScale)
-                    .clip(CircleShape)
-                    .background(
-                        if (isPlaying) accentGreen.copy(alpha = 0.28f)
-                        else Color(0x1CFFFFFF)
-                    )
-                    .border(
-                        width = if (isPlaying) 1.5.dp else 1.dp,
-                        color = if (isPlaying) accentGreen else Color(0x20FFFFFF),
-                        shape = CircleShape
-                    )
-                    .clickable { onTapEmoji(item) }
-            ) {
-                Text(
-                    text = item.emoji,
-                    fontSize = WuppTextSize.Headline
-                )
-            }
-        }
-        IconButton(
-            onClick = onClose,
+        Row(
             modifier = Modifier
-                .size(30.dp)
-                .clip(CircleShape)
-                .background(Color(0x14FFFFFF))
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = appString(R.string.call_close_audio_emojis),
-                tint = Color(0xCCFFFFFF),
-                modifier = Modifier.size(15.dp)
+            emojis.forEach { item ->
+                val isPlaying = item.id == activeEmojiId
+                val tileScale by animateFloatAsState(
+                    targetValue = if (isPlaying) 1.08f else 1f,
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "emoji_tile_scale_${item.id}"
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .scale(tileScale)
+                        .clip(if (isPlaying) MaterialShapes.Cookie9Sided.toShape() else CircleShape)
+                        .background(if (isPlaying) palette.controlOn else palette.control)
+                        .clickable { onTapEmoji(item) }
+                ) {
+                    Text(text = item.emoji, fontSize = WuppTextSize.Headline)
+                }
+            }
+            CallChromeButton(
+                icon = Icons.Rounded.Close,
+                contentDescription = stringResource(R.string.call_close_audio_emojis),
+                palette = palette,
+                onClick = onClose,
+                modifier = Modifier.size(40.dp)
             )
         }
-    }
-}
-
-@Composable
-private fun CallCircleControl(
-    icon: ImageVector,
-    contentDescription: String,
-    active: Boolean,
-    activeContainer: Color = Color.White,
-    activeContent: Color = Color(0xFF0A1418),
-    size: Dp = 50.dp,
-    onClick: () -> Unit
-) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(if (active) activeContainer else Color(0x2BFFFFFF))
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (active) activeContent else Color.White,
-            modifier = Modifier.size(if (size < 48.dp) 21.dp else 23.dp)
-        )
     }
 }
 
@@ -1898,7 +1877,6 @@ private fun GroupVideoTileView(tile: GroupVideoTile, compact: Boolean) {
                     avatarPath = tile.avatarPath,
                     isGroup = false,
                     size = if (compact) 28.dp else 64.dp,
-                    initialChar = name.firstOrNull()?.uppercase(),
                     hideAvatar = tile.avatarPath == null
                 )
             }

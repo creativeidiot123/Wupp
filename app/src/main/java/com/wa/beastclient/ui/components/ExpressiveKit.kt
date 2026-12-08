@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -181,7 +182,7 @@ fun ExpressiveSwitch(
     )
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 18.dp else 2.dp,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 520f),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 520f),
         label = "pill_switch_thumb"
     )
     val interactionSource = remember { MutableInteractionSource() }
@@ -594,13 +595,29 @@ class MorphPolygonShape(
     }
 }
 
+private val morphCache =
+    java.util.concurrent.ConcurrentHashMap<Pair<androidx.graphics.shapes.RoundedPolygon, androidx.graphics.shapes.RoundedPolygon>, androidx.graphics.shapes.Morph>()
+
+/**
+ * One [androidx.graphics.shapes.Morph] per shape pair for the whole app. Building a Morph
+ * matches and splits both outlines, which is slow, and every chat row scrolling into view used
+ * to build its own. A Morph never changes once built, so sharing it is safe. Only fixed shapes
+ * (the MaterialShapes constants) come through here, so the cache stays a handful of entries.
+ */
+private fun sharedMorph(
+    start: androidx.graphics.shapes.RoundedPolygon,
+    end: androidx.graphics.shapes.RoundedPolygon
+): androidx.graphics.shapes.Morph =
+    morphCache.getOrPut(start to end) { androidx.graphics.shapes.Morph(start, end) }
+
+/** A shape between [start] and [end]. Pass fixed shapes (MaterialShapes); see [sharedMorph]. */
 @Composable
 fun rememberExpressiveMorphShape(
     start: androidx.graphics.shapes.RoundedPolygon,
     end: androidx.graphics.shapes.RoundedPolygon,
     progress: Float
 ): Shape {
-    val morph = remember(start, end) { androidx.graphics.shapes.Morph(start, end) }
+    val morph = remember(start, end) { sharedMorph(start, end) }
     val clamped = clampMorphProgress(progress)
     return remember(morph, clamped) { MorphPolygonShape(morph, clamped) }
 }

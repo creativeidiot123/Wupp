@@ -56,7 +56,9 @@ import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import com.wa.beastclient.R
 import com.wa.beastclient.data.db.MessageEntity
@@ -178,7 +180,15 @@ fun InlineTimestampMessage(
     modifier: Modifier = Modifier,
     mentionDisplayResolver: ((String) -> String?)? = null,
     /** The bubble behind this message is hidden, so the time and ticks get their own small pill. */
-    bareEmoji: Boolean = false
+    bareEmoji: Boolean = false,
+    /**
+     * The bubble sizes itself to its widest part first (Modifier.width(IntrinsicSize.Max)), so the
+     * text can stretch to the bubble's full width and the time and ticks sit in its bottom-right
+     * corner even when a quote or a sender name makes the bubble wider than the text.
+     */
+    fillBubbleWidth: Boolean = false,
+    /** The most room the text can get in the bubble; lets that width-first sizing still hug wrapped text. */
+    textWidthHint: Dp = Dp.Unspecified
 ) {
     val colors = LocalWaColors.current
     val showSeconds = LocalWuppShowSeconds.current
@@ -266,6 +276,17 @@ fun InlineTimestampMessage(
         return
     }
 
+    // One style for both the real text and the width probe below, so they wrap the same way.
+    val bodyStyle = LocalTextStyle.current.copy(
+        fontSize = if (jumboCount > 0) (jumboEmojiFontSizeSp(jumboCount) * fontScale).sp else (15.5f * fontScale).sp,
+        lineHeight = if (jumboCount > 0) (jumboEmojiFontSizeSp(jumboCount) * 1.2f * fontScale).sp else (20.5f * fontScale).sp,
+        // Auto: pick LTR/RTL from the message's own first strong character.
+        // Right-to-left / Left-to-right: the chat's setting wins, which also
+        // moves the lines to that side inside the bubble.
+        textDirection = chatTextDirection.toComposeTextDirection()
+    )
+    val widthProbe = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 16)
+
     Column(modifier = modifier) {
         if (msg.linkUrl.isNotBlank() && (msg.linkTitle.isNotBlank() || msg.linkDescription.isNotBlank())) {
             LinkPreviewCard(
@@ -278,18 +299,27 @@ fun InlineTimestampMessage(
         }
 
         if (displayText.isNotEmpty()) {
+            // The width this message wants when the text may use up to [maxPx]: its longest
+            // wrapped line, widened for the time and ticks when they share the last line.
+            fun naturalWidth(maxPx: Int, metaW: Int, gapPx: Int): Int {
+                val probe = widthProbe.measure(text = styledText, style = bodyStyle, constraints = Constraints(maxWidth = maxPx))
+                var longest = 0f
+                for (line in 0 until probe.lineCount) {
+                    longest = maxOf(longest, probe.getLineRight(line) - probe.getLineLeft(line))
+                }
+                val last = probe.lineCount - 1
+                val lastW = if (last >= 0) probe.getLineRight(last) - probe.getLineLeft(last) else 0f
+                val textW = kotlin.math.ceil(longest).toInt() + 1
+                val tuckW = kotlin.math.ceil(lastW).toInt() + gapPx + metaW
+                return if (tuckW <= maxPx) max(textW, tuckW) else max(textW, metaW)
+            }
             Layout(
-                modifier = if (forcedRtl) Modifier.fillMaxWidth() else Modifier,
+                modifier = if (forcedRtl || fillBubbleWidth) Modifier.fillMaxWidth() else Modifier,
                 content = {
                     Text(
                         text = styledText,
                         color = colors.textPrimary,
-                        fontSize = if (jumboCount > 0) (jumboEmojiFontSizeSp(jumboCount) * fontScale).sp else (15.5f * fontScale).sp,
-                        lineHeight = if (jumboCount > 0) (jumboEmojiFontSizeSp(jumboCount) * 1.2f * fontScale).sp else (20.5f * fontScale).sp,
-                        // Auto: pick LTR/RTL from the message's own first strong character.
-                        // Right-to-left / Left-to-right: the chat's setting wins, which also
-                        // moves the lines to that side inside the bubble.
-                        style = LocalTextStyle.current.copy(textDirection = chatTextDirection.toComposeTextDirection()),
+                        style = bodyStyle,
                         onTextLayout = {
                             lastLayout = it
                             linkLayout[0] = it
@@ -310,16 +340,49 @@ fun InlineTimestampMessage(
                         deliveryStatus = msg.deliveryStatus,
                         isPinned = msg.isPinned
                     )
+                },
+                measurePolicy = object : androidx.compose.ui.layout.MeasurePolicy {
+                // Asked by a bubble that sizes itself to its widest part. The default would lay the
+                // text out on one endless line, so wrapped messages would always take the full width.
+                override fun androidx.compose.ui.layout.IntrinsicMeasureScope.maxIntrinsicWidth(
+                    measurables: List<androidx.compose.ui.layout.IntrinsicMeasurable>,
+                    height: Int
+                ): Int {
+                    val maxPx = if (textWidthHint.isSpecified) textWidthHint.roundToPx() else Constraints.Infinity
+                    val metaW = measurables[1].maxIntrinsicWidth(Constraints.Infinity)
+                    return naturalWidth(maxPx, metaW, 8.dp.roundToPx())
                 }
-            ) { measurables, constraints ->
+
+                override fun androidx.compose.ui.layout.MeasureScope.measure(
+                    measurables: List<androidx.compose.ui.layout.Measurable>,
+                    constraints: Constraints
+                ): androidx.compose.ui.layout.MeasureResult {
                 val gapPx = 8.dp.roundToPx()
                 val verticalDropGap = 2.dp.roundToPx()
-                // Like WhatsApp: a little room above the text, and the time a little below the
-                // last line instead of level with it.
-                val topInset = 2.5.dp.roundToPx()
-                val sameLineDrop = 3.dp.roundToPx()
+                // A hair of room above the text, and the time just below the last line's baseline.
+                // More than this made short bubbles look puffy.
+                val topInset = 1.dp.roundToPx()
+                val sameLineDrop = 1.5.dp.roundToPx()
+                // A wrapped paragraph is as wide as the space it was given, which left an empty
+                // strip beside every multi-line bubble. Measure it once to find its longest line,
+                // then lay the text out at exactly that width so the bubble hugs the words.
+                val probe = widthProbe.measure(
+                    text = styledText,
+                    style = bodyStyle,
+                    constraints = Constraints(maxWidth = constraints.maxWidth)
+                )
+                val textMaxWidth = if (probe.lineCount > 1) {
+                    var longest = 0f
+                    for (line in 0 until probe.lineCount) {
+                        longest = maxOf(longest, probe.getLineRight(line) - probe.getLineLeft(line))
+                    }
+                    // Round up and add a pixel so the same words still fit on each line.
+                    (kotlin.math.ceil(longest).toInt() + 1).coerceIn(0, constraints.maxWidth)
+                } else {
+                    constraints.maxWidth
+                }
                 val textPlaceable = measurables[0].measure(
-                    Constraints(maxWidth = constraints.maxWidth)
+                    Constraints(maxWidth = textMaxWidth)
                 )
                 val metaPlaceable = measurables[1].measure(
                     Constraints(maxWidth = constraints.maxWidth)
@@ -354,7 +417,7 @@ fun InlineTimestampMessage(
                         textBottom + verticalDropGap
                     }
                     val h = max(textBottom, metaYr + metaPlaceable.height)
-                    return@Layout layout(layoutW, h) {
+                    return layout(layoutW, h) {
                         textPlaceable.place(textX, topInset)
                         metaPlaceable.place(0, metaYr)
                     }
@@ -372,25 +435,29 @@ fun InlineTimestampMessage(
                 val metaX: Int
                 val metaY: Int
 
+                // When the bubble is wider than the text (a quote or a sender name), the layout
+                // takes the bubble's width, so the time and ticks still sit in its bottom-right corner.
                 if (canTuckSameLine) {
-                    totalWidth = max(textPlaceable.width, lastLineRight + gapPx + metaPlaceable.width)
+                    totalWidth = max(max(textPlaceable.width, lastLineRight + gapPx + metaPlaceable.width), constraints.minWidth)
                         .coerceAtMost(constraints.maxWidth)
                     metaX = totalWidth - metaPlaceable.width
                     metaY = (topInset + textPlaceable.height - metaPlaceable.height + sameLineDrop).coerceAtLeast(0)
                     totalHeight = max(topInset + textPlaceable.height, metaY + metaPlaceable.height)
                 } else {
-                    totalWidth = max(textPlaceable.width, metaPlaceable.width)
+                    totalWidth = max(max(textPlaceable.width, metaPlaceable.width), constraints.minWidth)
                         .coerceAtMost(constraints.maxWidth)
                     totalHeight = topInset + textPlaceable.height + verticalDropGap + metaPlaceable.height
                     metaX = totalWidth - metaPlaceable.width
                     metaY = topInset + textPlaceable.height + verticalDropGap
                 }
 
-                layout(totalWidth, totalHeight) {
+                return layout(totalWidth, totalHeight) {
                     textPlaceable.placeRelative(0, topInset)
                     metaPlaceable.placeRelative(metaX, metaY)
                 }
-            }
+                }
+                }
+            )
         } else {
             Row(
                 modifier = Modifier.align(Alignment.End),

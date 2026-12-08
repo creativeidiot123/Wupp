@@ -27,15 +27,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.wa.beastclient.ui.components.rememberExpressiveMorphShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,21 +60,14 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.wa.beastclient.R
 import com.wa.beastclient.core.calling.CallUiState
-import com.wa.beastclient.ui.components.DoodleBackground
 import com.wa.beastclient.ui.icons.Icon
-import com.wa.beastclient.ui.screens.ContactAvatar
-import com.wa.beastclient.ui.theme.LocalWaColors
-import com.wa.beastclient.ui.theme.LocalWaMonoFamily
-import com.wa.beastclient.ui.theme.WuppTextSize
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -89,18 +84,16 @@ internal fun resolveCallSlide(offsetFraction: Float): CallSlideResult = when {
     else -> CallSlideResult.NONE
 }
 
-private val CallScreenBase = Color(0xFF0B141A)
-private val CallSecondaryText = Color(0xFFAEBAC1)
-private val CallControlSurface = Color(0xFF1F2C33)
-private val AcceptGreen = Color(0xFF1DAA61)
-private val DeclineRed = Color(0xFFEA0038)
+private val AcceptGreen = CallAnswerGreen
+private val DeclineRed = CallHangUpRed
 
 /**
  * Incoming call while the phone is locked: caller name and number at the top, a large photo,
  * a Message button and one bar to slide right to answer or left to decline. Big targets you
  * can't hit by accident in a pocket, and nothing else to tap.
  *
- * Always dark, on Wupp's own doodle pattern.
+ * Follows the app theme (Material You colours), with the same backdrop and photo shape as the
+ * unlocked call screen.
  */
 @Composable
 internal fun LockScreenIncomingCall(
@@ -111,111 +104,87 @@ internal fun LockScreenIncomingCall(
     onMessage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val mono = LocalWaMonoFamily.current
-    val baseColors = LocalWaColors.current
-    val darkColors = remember(baseColors) {
-        baseColors.copy(
-            isDark = true,
-            chatCanvas = CallScreenBase,
-            doodleColor = Color(0xFFCBD5E1),
-            doodleTintAlpha = 0.06f
-        )
-    }
-    CompositionLocalProvider(LocalWaColors provides darkColors) {
-        DoodleBackground(
-            modifier = modifier.fillMaxSize(),
-            wallpaperUriOverride = "",
-            showDoodleOverride = true
+    val palette = voiceCallPalette()
+    CallSystemBarIcons(lightBackground = !palette.onDark)
+    Box(modifier = modifier.fillMaxSize()) {
+        CallBackdrop()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Spacer(Modifier.height(64.dp))
+            Spacer(Modifier.height(56.dp))
+            Text(
+                text = state.peerName.ifBlank { stringResource(R.string.call_incoming_call) },
+                style = MaterialTheme.typography.displaySmall,
+                color = palette.content,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (state.isVideo) Icons.Rounded.Videocam else Icons.Rounded.Call,
+                    contentDescription = null,
+                    tint = palette.contentVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                val subtitle = callerSubtitle(state) ?: state.statusText
                 Text(
-                    text = state.peerName.ifBlank { stringResource(R.string.call_incoming_call) },
-                    color = Color.White,
-                    fontSize = 34.sp,
-                    lineHeight = 40.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
+                    text = subtitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.contentVariant,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = if (state.isVideo) Icons.Rounded.Videocam else Icons.Rounded.Call,
-                        contentDescription = null,
-                        tint = CallSecondaryText,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    val subtitle = when {
-                        state.isGroup && state.senderName.isNotBlank() ->
-                            stringResource(R.string.call_started_by, state.senderName)
-                        state.peerPhoneDigits.isNotBlank() -> "\u2066+${state.peerPhoneDigits}\u2069" // keep "+digits" left to right in RTL
-                        else -> state.statusText
-                    }
-                    Text(
-                        text = subtitle,
-                        color = CallSecondaryText,
-                        fontSize = WuppTextSize.Title,
-                        fontFamily = if (state.peerPhoneDigits.isNotBlank() && !state.isGroup) mono else null,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    ContactAvatar(
-                        jid = state.peerJid.ifBlank { "call" },
-                        avatarPath = state.peerAvatarPath,
-                        isGroup = state.isGroup,
-                        size = 220.dp
-                    )
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    CallPillButton(
-                        icon = Icons.AutoMirrored.Rounded.Chat,
-                        label = stringResource(R.string.call_message),
-                        onClick = onMessage
-                    )
-                    if (state.canAnswerInApp && state.isVideo) {
-                        CallPillButton(
-                            icon = Icons.Rounded.Call,
-                            label = stringResource(R.string.ui_call_answer_audio_only),
-                            onClick = { onAnswer(true) }
-                        )
-                    }
-                }
-                Spacer(Modifier.height(28.dp))
-                CallSlideBar(
-                    answerLabel = if (state.canAnswerInApp) {
-                        stringResource(R.string.call_slide_to_accept)
-                    } else {
-                        stringResource(R.string.ui_call_open_in_official_app)
-                    },
-                    declineLabel = stringResource(R.string.call_decline),
-                    answerIcon = if (state.isVideo && state.canAnswerInApp) Icons.Rounded.Videocam else Icons.Rounded.Call,
-                    onAnswer = { if (state.canAnswerInApp) onAnswer(false) else onOpenOfficialWa() },
-                    onDecline = onDecline
-                )
-                Spacer(Modifier.height(20.dp))
             }
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                // The photo shrinks to fit landscape and short screens instead of overlapping.
+                val avatarSize = (maxHeight / 1.7f).coerceIn(48.dp, 168.dp)
+                CallAvatarStage(state = state, avatarSize = avatarSize, palette = palette)
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                CallPillButton(
+                    icon = Icons.AutoMirrored.Rounded.Chat,
+                    label = stringResource(R.string.call_message),
+                    onClick = onMessage
+                )
+                if (state.canAnswerInApp && state.isVideo) {
+                    CallPillButton(
+                        icon = Icons.Rounded.Call,
+                        label = stringResource(R.string.ui_call_answer_audio_only),
+                        onClick = { onAnswer(true) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+            CallSlideBar(
+                answerLabel = if (state.canAnswerInApp) {
+                    stringResource(R.string.call_slide_to_accept)
+                } else {
+                    stringResource(R.string.ui_call_open_in_official_app)
+                },
+                declineLabel = stringResource(R.string.call_decline),
+                answerIcon = if (state.isVideo && state.canAnswerInApp) Icons.Rounded.Videocam else Icons.Rounded.Call,
+                onAnswer = { if (state.canAnswerInApp) onAnswer(false) else onOpenOfficialWa() },
+                onDecline = onDecline
+            )
+            Spacer(Modifier.height(20.dp))
         }
     }
 }
@@ -227,17 +196,16 @@ private fun CallPillButton(icon: ImageVector, label: String, onClick: () -> Unit
         modifier = Modifier
             .widthIn(max = 220.dp)
             .clip(RoundedCornerShape(28.dp))
-            .background(CallControlSurface.copy(alpha = 0.92f))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 14.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Text(
             text = label,
-            color = Color.White,
-            fontSize = WuppTextSize.Body,
-            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -248,6 +216,7 @@ private fun CallPillButton(icon: ImageVector, label: String, onClick: () -> Unit
  * One bar: decline at the start, "slide to accept" at the end, a round thumb in the middle.
  * Slide it most of the way to either side. A tap only nudges it, to show it moves.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CallSlideBar(
     answerLabel: String,
@@ -280,11 +249,12 @@ private fun CallSlideBar(
             .fillMaxWidth()
             .height(barHeight)
             .clip(RoundedCornerShape(barHeight / 2))
-            .background(CallControlSurface.copy(alpha = 0.92f))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .testTag("call_slide_bar"),
         contentAlignment = Alignment.Center
     ) {
         val density = LocalDensity.current
+        val onBar = MaterialTheme.colorScheme.onSurface
         val travelPx = with(density) { ((maxWidth - thumbSize) / 2 - 8.dp).toPx() }.coerceAtLeast(1f)
         val fraction = offset.value / travelPx
         val dir = if (isRtl) -1f else 1f
@@ -297,8 +267,8 @@ private fun CallSlideBar(
         ) {
             Text(
                 text = declineLabel,
-                color = Color.White.copy(alpha = (1f + fraction.coerceAtMost(0f)).coerceIn(0.3f, 1f)),
-                fontSize = WuppTextSize.Title,
+                color = onBar.copy(alpha = (1f + fraction.coerceAtMost(0f)).coerceIn(0.3f, 1f)),
+                style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Start,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -307,8 +277,8 @@ private fun CallSlideBar(
             Spacer(Modifier.width(thumbSize + 16.dp))
             Text(
                 text = answerLabel,
-                color = Color.White.copy(alpha = (1f - fraction.coerceAtLeast(0f)).coerceIn(0.3f, 1f)),
-                fontSize = WuppTextSize.Title,
+                color = onBar.copy(alpha = (1f - fraction.coerceAtLeast(0f)).coerceIn(0.3f, 1f)),
+                style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.End,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -319,19 +289,20 @@ private fun CallSlideBar(
         val thumbColor = when {
             fraction >= CALL_SLIDE_TRIGGER -> AcceptGreen
             fraction <= -CALL_SLIDE_TRIGGER -> DeclineRed
-            else -> Color.White
+            else -> MaterialTheme.colorScheme.primary
         }
-        val iconTint = if (thumbColor == Color.White) {
-            if (fraction < -0.2f) DeclineRed else AcceptGreen
-        } else {
-            Color.White
-        }
+        val iconTint = if (thumbColor == MaterialTheme.colorScheme.primary) MaterialTheme.colorScheme.onPrimary else Color.White
+        val thumbShape = rememberExpressiveMorphShape(
+            start = MaterialShapes.Circle,
+            end = MaterialShapes.Cookie9Sided,
+            progress = (abs(fraction) / CALL_SLIDE_TRIGGER).coerceIn(0f, 1f)
+        )
         val restingNudge = if (offset.value == 0f && !settled) with(density) { (hintShift * 6.dp.toPx()) } else 0f
         Box(
             modifier = Modifier
                 .offset { IntOffset(((offset.value + restingNudge) * dir).roundToInt(), 0) }
                 .size(thumbSize)
-                .clip(CircleShape)
+                .clip(thumbShape)
                 .background(thumbColor)
                 .semantics {
                     contentDescription = answerLabel
@@ -357,12 +328,12 @@ private fun CallSlideBar(
                                     latestDecline()
                                 }
                                 CallSlideResult.NONE -> scope.launch {
-                                    offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+                                    offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy))
                                 }
                             }
                         },
                         onDragCancel = {
-                            scope.launch { offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy)) }
+                            scope.launch { offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy)) }
                         }
                     ) { change, dragAmount ->
                         if (settled) return@detectHorizontalDragGestures
@@ -381,7 +352,7 @@ private fun CallSlideBar(
                     if (settled) return@clickable
                     scope.launch {
                         offset.animateTo(travelPx * 0.25f, tween(160))
-                        offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+                        offset.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy))
                     }
                 },
             contentAlignment = Alignment.Center

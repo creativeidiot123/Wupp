@@ -2,13 +2,11 @@ package com.wa.beastclient.ui.components
 
 import android.text.format.DateFormat
 import android.widget.Toast
-import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,20 +30,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -61,8 +58,9 @@ import com.wa.beastclient.data.db.MessageEntity
 import com.wa.beastclient.data.db.WaDao
 import com.wa.beastclient.domain.contacts.ParticipantDisplayResolver
 import com.wa.beastclient.ui.ResolvedParticipantUi
+import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.ui.icons.Icon
-import com.wa.beastclient.ui.motion.WuppMotion
+import com.wa.beastclient.ui.motion.BackPreviewPage
 import com.wa.beastclient.ui.screens.ContactAvatar
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppTextSize
@@ -70,8 +68,8 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
  * Message info as its own full-screen page, like WhatsApp: the message itself on the chat
@@ -98,8 +96,22 @@ internal fun MessageInfoPage(
     ownJid: String = "",
     ownLid: String = ""
 ) {
+    // Opens and closes with the same move as every other page, and the back gesture shows
+    // the same shrink preview (see BackPreviewPage). The chat is told once it has gone.
+    val pageState = remember { MutableTransitionState(false).apply { targetState = true } }
+    val close: () -> Unit = { pageState.targetState = false }
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(pageState) {
+        snapshotFlow { pageState.isIdle && !pageState.currentState && !pageState.targetState }
+            .first { it }
+        currentOnDismiss()
+    }
+    val context = LocalContext.current
+    val appearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
+    val reducedMotion = remember(appearance) { HomeAppearanceManager.isReducedMotionEffective(context, appearance) }
+
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = close,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         val colors = LocalWaColors.current
@@ -115,34 +127,10 @@ internal fun MessageInfoPage(
             }
         }
 
-        // 1 = off the trailing edge, 0 = fully shown. The back gesture drags it directly.
-        val slide = remember { Animatable(1f) }
-        val scope = rememberCoroutineScope()
-        LaunchedEffect(Unit) { slide.animateTo(0f, WuppMotion.screenSpec()) }
-        val close: () -> Unit = {
-            scope.launch {
-                slide.animateTo(1f, WuppMotion.screenSpec())
-                onDismiss()
-            }
-        }
-        PredictiveBackHandler { progress ->
-            try {
-                progress.collect { event -> slide.snapTo(event.progress) }
-                slide.animateTo(1f, WuppMotion.screenSpec())
-                onDismiss()
-            } catch (e: CancellationException) {
-                scope.launch { slide.animateTo(0f, WuppMotion.screenSpec()) }
-                throw e
-            }
-        }
-
-        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val widthPx = constraints.maxWidth.toFloat()
+        BackPreviewPage(visibleState = pageState, onBack = close, reducedMotion = reducedMotion) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { translationX = slide.value * widthPx * if (isRtl) -1f else 1f }
                     .background(colors.appSurface)
             ) {
                 MessageInfoContent(

@@ -960,6 +960,28 @@ pub async fn resolve_participant_names_json(runtime: &BridgeRuntime, jids_csv: &
     Value::Object(map).to_string()
 }
 
+/// Our own phone id and hidden id, each "" while not known.
+fn own_pn_and_lid(runtime: &BridgeRuntime) -> (String, String) {
+    let Some(client) = runtime.client_arc() else {
+        return (String::new(), String::new());
+    };
+    let snap = client.persistence_manager().get_device_snapshot();
+    (
+        snap.pn.as_ref().map(|j| canonical_jid_str(&j.to_string())).unwrap_or_default(),
+        snap.lid.as_ref().map(|j| canonical_jid_str(&j.to_string())).unwrap_or_default(),
+    )
+}
+
+/// True when exactly one of `a` and `b` is one of our own ids. Such a pair is never one person:
+/// it links a stranger's id to ours.
+pub fn is_cross_self_pair(a: &str, b: &str, own_pn: &str, own_lid: &str) -> bool {
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    let is_own = |j: &str| (!own_pn.is_empty() && j == own_pn) || (!own_lid.is_empty() && j == own_lid);
+    is_own(a) != is_own(b)
+}
+
 /// Resolves a DM JID into `(canonical_pn_or_original, alt_jid)` using strictly local SQLite state
 /// (explicit hints -> `whatsapp-rust` `get_lid_pn_entry` -> `wa_contacts`) with zero network calls.
 pub async fn resolve_dm_chat_pair_local(
@@ -984,10 +1006,14 @@ pub async fn resolve_dm_chat_pair_local(
     }
 
     let want_suffix = if is_lid { "@s.whatsapp.net" } else { "@lid" };
+    // On our own messages (and our other devices' receipts) the sender hint is one of OUR ids,
+    // not the other person's. Never pair someone else's id with ours: it would show them as "You".
+    let (own_pn, own_lid) = own_pn_and_lid(runtime);
+    let crosses_self = |candidate: &str| is_cross_self_pair(&clean_chat, candidate, &own_pn, &own_lid);
     let mut alt = alt_hints
         .iter()
         .map(|h| canonical_jid_str(h))
-        .find(|h| !h.is_empty() && h.ends_with(want_suffix))
+        .find(|h| !h.is_empty() && h.ends_with(want_suffix) && !crosses_self(h))
         .unwrap_or_default();
 
     if alt.is_empty() {
@@ -1002,6 +1028,9 @@ pub async fn resolve_dm_chat_pair_local(
                 }
             }
         }
+        if crosses_self(&alt) {
+            alt.clear();
+        }
     }
 
     if alt.is_empty() {
@@ -1013,6 +1042,9 @@ pub async fn resolve_dm_chat_pair_local(
                     alt = row.lid;
                 }
             }
+        }
+        if crosses_self(&alt) {
+            alt.clear();
         }
     }
 
@@ -1786,5 +1818,33 @@ pub async fn join_invite_json(runtime: &BridgeRuntime, kind: &str, target: &str)
             Ok(json!({ "jid": canonical_jid_str(&res.group_jid().to_string()), "pending": pending }).to_string())
         }
         _ => Err(format!("unknown invite kind: {kind}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_cross_self_pair;
+
+    const PN: &str = "15550001111@s.whatsapp.net";
+    const LID: &str = "99887766@lid";
+
+    #[test]
+    fn own_ids_pair_with_each_other() {
+        assert!(!is_cross_self_pair(LID, PN, PN, LID));
+        assert!(!is_cross_self_pair(PN, LID, PN, LID));
+    }
+
+    #[test]
+    fn stranger_never_pairs_with_own_id() {
+        assert!(is_cross_self_pair("12345@lid", PN, PN, LID));
+        assert!(is_cross_self_pair("15559990000@s.whatsapp.net", LID, PN, LID));
+        // Own hidden id not known yet: still refuse to give a stranger our number.
+        assert!(is_cross_self_pair("12345@lid", PN, PN, ""));
+    }
+
+    #[test]
+    fn strangers_pair_normally() {
+        assert!(!is_cross_self_pair("12345@lid", "15559990000@s.whatsapp.net", PN, LID));
+        assert!(!is_cross_self_pair("12345@lid", "", PN, LID));
     }
 }

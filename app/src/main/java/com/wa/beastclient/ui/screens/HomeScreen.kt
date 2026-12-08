@@ -21,6 +21,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -30,9 +32,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -46,6 +46,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.role
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButton
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.Arrangement
@@ -71,7 +76,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -246,6 +250,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -282,11 +287,13 @@ import com.wa.beastclient.ui.components.HomeAppearanceSheet
 import com.wa.beastclient.ui.components.WuppBrandMark
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -322,8 +329,6 @@ import com.wa.beastclient.domain.stealth.AutoDownloadNetwork
 import com.wa.beastclient.domain.stealth.CallBackendMode
 import com.wa.beastclient.domain.stealth.CallPipTapAction
 import com.wa.beastclient.domain.stealth.GlobalStealthConfig
-import com.wa.beastclient.domain.stealth.ReadPopupPosition
-import com.wa.beastclient.domain.stealth.ReadPopupScope
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.HomeFilterChip
 import com.wa.beastclient.ui.calling.ActiveCallFloatingBar
@@ -332,6 +337,8 @@ import com.wa.beastclient.ui.calling.CallingSetupDialog
 import com.wa.beastclient.ui.components.AppLanguageDialog
 import com.wa.beastclient.ui.components.AppLockConfigDialog
 import com.wa.beastclient.ui.components.AutoDownloadNetworkDialog
+import com.wa.beastclient.ui.components.KeepMediaDialog
+import com.wa.beastclient.ui.components.keepMediaLabel
 import com.wa.beastclient.ui.components.BlockedContactsDialog
 import com.wa.beastclient.ui.components.ChatFontSizeDialog
 import com.wa.beastclient.ui.components.CompanionScopeInfoDialog
@@ -367,6 +374,7 @@ import com.wa.beastclient.ui.components.StatusGroup
 import com.wa.beastclient.ui.components.StatusViewerIdentity
 import com.wa.beastclient.ui.components.StorageUsageDialog
 import com.wa.beastclient.ui.components.WhatsAppAccountPrivacyDialog
+import com.wa.beastclient.ui.components.ContactStatusGroupSummary
 import com.wa.beastclient.ui.components.buildContactStatusSummaries
 import com.wa.beastclient.ui.components.formatFontScaleLabel
 import com.wa.beastclient.ui.components.isOwnStatusSender
@@ -377,7 +385,6 @@ import com.wa.beastclient.ui.components.GitHubFeedbackDialog
 import com.wa.beastclient.ui.components.GitHubFeedbackType
 import com.wa.beastclient.ui.MainViewModel
 import com.wa.beastclient.ui.TOP_CHAT_PREWARM_COUNT
-import com.wa.beastclient.ui.archivedThreadsFor
 import com.wa.beastclient.ui.components.ChatLongPressBehavior
 import com.wa.beastclient.ui.components.StatusPreview
 import com.wa.beastclient.ui.components.StatusCardVideo
@@ -893,9 +900,8 @@ fun HomeScreen(
         homeSearchOpen = false
     }
 
-    BackHandler(enabled = archivedScreenOpen) {
-        viewModel.closeArchivedScreen()
-    }
+    // Back on the Archived page lives on the page itself (see BackPreviewPage), so the back
+    // gesture can preview it.
 
     BackHandler(enabled = peekChat != null) {
         peekChatTarget = null
@@ -974,9 +980,7 @@ fun HomeScreen(
             null -> Unit
         }
     }
-    BackHandler(enabled = settingsScreenOpen) {
-        settingsScreenOpen = false
-    }
+    // Back on the Settings page lives on the page itself (see BackPreviewPage).
     var showNavBarEditor by remember { mutableStateOf(false) }
     if (showNavBarEditor) {
         NavBarEditorDialog(
@@ -1036,10 +1040,15 @@ fun HomeScreen(
     val selfChatIdentity = remember(bridgeStatus.ownJid, bridgeStatus.ownLid, ownPushName) {
         SelfChatIdentity(bridgeStatus.ownJid, bridgeStatus.ownLid, ownPushName)
     }
+    // Not read here (no `by`): only the rows that use a value redraw when it changes.
+    val homeDrafts = ChatDraftManager.drafts.collectAsStateWithLifecycle()
+    val homeMentions = UnreadMentionManager.unreadMentionsByChat.collectAsStateWithLifecycle()
+    val chatRowSources = remember(homeDrafts, homeMentions) { ChatRowSources(homeDrafts, homeMentions) }
     CompositionLocalProvider(
         LocalHomeWallpaperOn provides homeWallpaperOn,
         LocalUnsavedGroupSenders provides unsavedGroupSenders,
-        LocalSelfChatIdentity provides selfChatIdentity
+        LocalSelfChatIdentity provides selfChatIdentity,
+        LocalChatRowSources provides chatRowSources
     ) {
     // Scrolling a list down folds the big tab title away into the button row; it comes back when
     // the list is scrolled back to the top (Material 3's exit-until-collapsed behavior).
@@ -1071,11 +1080,24 @@ fun HomeScreen(
                     archivedScreenOpen -> 3
                     else -> 0
                 }
+                val topBarRtl = androidx.compose.ui.platform.LocalLayoutDirection.current ==
+                    androidx.compose.ui.unit.LayoutDirection.Rtl
                 AnimatedContent(
                     targetState = topBarState,
                     transitionSpec = {
-                        (fadeIn(motionScheme.fastEffectsSpec()) + slideInVertically(motionScheme.fastSpatialSpec()) { -it / 4 }) togetherWith
-                            (fadeOut(motionScheme.fastEffectsSpec()) + slideOutVertically(motionScheme.fastSpatialSpec()) { -it / 4 })
+                        // Opening or closing Settings / Archived: the bar moves sideways with its
+                        // page. Selection mode swapping in and out stays a small drop.
+                        val pageStates = setOf(0, 3, 4)
+                        if (initialState in pageStates && targetState in pageStates) {
+                            com.wa.beastclient.ui.motion.WuppMotion.swap(
+                                forward = targetState > initialState,
+                                isRtl = topBarRtl,
+                                reducedMotion = isReducedMotion
+                            )
+                        } else {
+                            (fadeIn(motionScheme.fastEffectsSpec()) + slideInVertically(motionScheme.fastSpatialSpec()) { -it / 4 }) togetherWith
+                                (fadeOut(motionScheme.fastEffectsSpec()) + slideOutVertically(motionScheme.fastSpatialSpec()) { -it / 4 })
+                        }
                     },
                     contentKey = { it },
                     label = "home_topbar_mode"
@@ -1381,7 +1403,9 @@ fun HomeScreen(
                             )
                         }
                     } else {
-                    val headerCollapse = headerScroll.state.collapsedFraction
+                    // Read only inside graphicsLayer below: reading it here rebuilt the whole
+                    // button row and its menus on every scroll frame while the title folded.
+                    val headerState = headerScroll.state
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1399,6 +1423,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .graphicsLayer {
+                                    val headerCollapse = headerState.collapsedFraction
                                     alpha = ((headerCollapse - 0.5f) * 2f).coerceIn(0f, 1f)
                                     translationY = (1f - headerCollapse) * 12.dp.toPx()
                                 }
@@ -1608,8 +1633,12 @@ fun HomeScreen(
                     // chip (tap to go back online) and the Ghost/Visible profile chip.
                     // It folds away (slides up under the button row and fades) as a list scrolls.
                     var titleBlockPx by remember { mutableIntStateOf(0) }
-                    LaunchedEffect(titleBlockPx) {
+                    // On a short screen (phone on its side) the big title starts folded so the
+                    // list gets the room; pulling down at the top of a list still brings it back.
+                    val compactHeight = com.wa.beastclient.ui.navigation.isWuppCompactHeight()
+                    LaunchedEffect(titleBlockPx, compactHeight) {
                         headerScroll.state.heightOffsetLimit = -titleBlockPx.toFloat()
+                        if (compactHeight) headerScroll.state.heightOffset = -titleBlockPx.toFloat()
                     }
                     Box(
                         modifier = Modifier
@@ -1853,7 +1882,11 @@ fun HomeScreen(
             )
         }
     ) { innerPadding ->
-        val contentBottomPad = innerPadding.calculateBottomPadding() + 14.dp
+        // Scaffold keeps all four sides in one state, so even a bottom-only read would rebuild
+        // Home on every frame the header changes height. derivedStateOf passes on bottom changes only.
+        val contentBottomPad by remember(innerPadding) {
+            derivedStateOf { innerPadding.calculateBottomPadding() + 14.dp }
+        }
         val mergedChatsByJid = remember(allChats, chats, groupsChats, allArchivedThreads) {
             (allChats + chats + groupsChats + allArchivedThreads).associateBy { it.jid }
         }
@@ -1933,7 +1966,9 @@ fun HomeScreen(
 
         // The background and wallpaper fill the whole screen, under the top bar as well;
         // only the content below starts under the bar (#461).
-        val contentTopPad = innerPadding.calculateTopPadding()
+        // Read while measuring, never while composing: the header shrinks on every scroll frame
+        // as its title folds away, and reading it here rebuilt all of Home on each of those frames.
+        val contentTopPad = remember(innerPadding) { Modifier.topPaddingFrom(innerPadding) }
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
@@ -1981,7 +2016,7 @@ fun HomeScreen(
                     }
                 }
 
-                Column(modifier = Modifier.fillMaxSize().padding(top = contentTopPad)) {
+                Column(modifier = Modifier.fillMaxSize().then(contentTopPad)) {
                     ActiveCallFloatingBar()
                     HorizontalPager(
                         state = pagerState,
@@ -1993,13 +2028,12 @@ fun HomeScreen(
                             .weight(1f)
                             .fillMaxWidth()
                     ) { pageIndex ->
-                        // Each page draws the rounded list sheet itself, so Chats can keep its
-                        // filter chips above it on the page color.
+                        // Every page sits on the rounded list sheet; the Chats filters scroll inside it.
                         val pageTab = resolveTabIdForPagerIndex(tabOrder, pageIndex)
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .then(if (pageTab == 0 || pageTab == 4) Modifier else homeSheetModifier)
+                                .then(homeSheetModifier)
                         ) {
                         when (pageTab) {
                             0, 4 -> {
@@ -2026,8 +2060,6 @@ fun HomeScreen(
                                     onRowBoundsChanged = recordRowBounds,
                                     onDismissSelection = { chatSelectionState = ChatSelectionState() },
                                     bottomPadding = contentBottomPad,
-                                    archivedCount = archivedThreadsFor(allArchivedThreads, tabGroupFilterMode).size,
-                                    archivedUnreadCount = archivedThreadsFor(allArchivedThreads, tabGroupFilterMode).count { it.unreadCount > 0 },
                                     hiddenLockedCount = hiddenLockedCount,
                                     hideLockedBehindLock = appLockConfig.hideLockedChatsBehindLock,
                                     hasSecretCode = appLockConfig.hasSecretCode,
@@ -2049,15 +2081,13 @@ fun HomeScreen(
                                         revealIfLockedFilter(chip)
                                         if (isGroupsTab) viewModel.selectGroupsFilter(chip) else viewModel.selectFilter(chip)
                                     },
-                                    onOpenArchived = { viewModel.openArchivedScreen(groupFilter = tabGroupFilterMode) },
                                     onRequestRevealLockedChats = { requestRevealLockedChats() },
                                     onHideRevealedLockedChats = { viewModel.setLockedChatsRevealed(false) },
                                     onResetHeartbeat = { viewModel.recordPrimaryHeartbeatNow() },
                                     onSeedShowcase = { viewModel.seedShowcaseData() },
                                     onAvatarClick = handleAvatarClick,
                                     onChatClick = handleChatClick,
-                                    onChatLongClick = handleLongClick,
-                                    sheetModifier = homeSheetModifier
+                                    onChatLongClick = handleLongClick
                                 )
                             }
 
@@ -2084,7 +2114,9 @@ fun HomeScreen(
                                 onOpenStatus = { activeStatusViewer = it },
                                 onAddStatus = { mode -> statusComposerInitialMode = mode },
                                 onOpenChannel = handleChatClick,
-                                cardVideosAllowed = pagerState.currentPage == pageIndex &&
+                                // Not while a chat is open beside the list: it may need the video decoders.
+                                cardVideosAllowed = com.wa.beastclient.ui.navigation.LocalWuppOpenChatJid.current == null &&
+                                    pagerState.currentPage == pageIndex &&
                                     !pagerState.isScrollInProgress &&
                                     activeStatusViewer == null &&
                                     statusComposerInitialMode == null &&
@@ -2160,27 +2192,31 @@ fun HomeScreen(
                 }
             }
 
-            AnimatedVisibility(
+            com.wa.beastclient.ui.motion.BackPreviewPage(
                 visible = settingsScreenOpen,
-                enter = if (isReducedMotion) fadeIn() else slideInHorizontally { it } + fadeIn(),
-                exit = if (isReducedMotion) fadeOut() else slideOutHorizontally { it } + fadeOut()
+                onBack = { settingsScreenOpen = false },
+                reducedMotion = isReducedMotion,
+                style = com.wa.beastclient.ui.motion.BackPreviewStyle.Slide
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     overlayBackdrop()
-                    Box(modifier = Modifier.fillMaxSize().padding(top = contentTopPad)) {
+                    Box(modifier = Modifier.fillMaxSize().then(contentTopPad)) {
                         settingsPage(true)
                     }
                 }
             }
 
-            AnimatedVisibility(
+            com.wa.beastclient.ui.motion.BackPreviewPage(
                 visible = archivedScreenOpen,
-                enter = if (isReducedMotion) fadeIn() else slideInHorizontally { it } + fadeIn(),
-                exit = if (isReducedMotion) fadeOut() else slideOutHorizontally { it } + fadeOut()
+                onBack = { viewModel.closeArchivedScreen() },
+                reducedMotion = isReducedMotion,
+                // A selection or an open peek is closed first, by their own handlers.
+                backEnabled = !chatSelectionState.hasAnySelection && peekChat == null,
+                style = com.wa.beastclient.ui.motion.BackPreviewStyle.Slide
             ) {
               Box(modifier = Modifier.fillMaxSize()) {
                 overlayBackdrop()
-                Box(modifier = Modifier.fillMaxSize().padding(top = contentTopPad)) {
+                Box(modifier = Modifier.fillMaxSize().then(contentTopPad)) {
                 ArchivedChatsContent(
                     chats = archivedChats,
                     emptyText = if (archivedScreenGroupFilter == true) {
@@ -2209,7 +2245,7 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = contentTopPad)
+                    .then(contentTopPad)
                     .onGloballyPositioned { coords ->
                         overlayOriginInRoot = coords.positionInRoot()
                         overlaySizePx = coords.size
@@ -3705,7 +3741,6 @@ internal fun ContactAvatar(
     isGroup: Boolean,
     size: Dp,
     modifier: Modifier = Modifier,
-    initialChar: String? = null,
     hideAvatar: Boolean = false,
     /** Null: a circle for people, a rounded square for groups. */
     shape: androidx.compose.ui.graphics.Shape? = null,
@@ -3722,82 +3757,33 @@ internal fun ContactAvatar(
             WaRealtimeService.requestAvatarIfNeeded(jid)
         }
     }
-    // Avatars without a picture pick one of the theme's color pairs per chat, from soft tonal
-    // containers to the bold accents, so the list gets the Material 3 Expressive color variety
-    // and still matches every theme.
-    val scheme = MaterialTheme.colorScheme
-    val palette = remember(jid, scheme) {
-        val pairs = listOf(
-            scheme.primaryContainer to scheme.onPrimaryContainer,
-            scheme.secondaryContainer to scheme.onSecondaryContainer,
-            scheme.tertiaryContainer to scheme.onTertiaryContainer,
-            scheme.surfaceVariant to scheme.onSurfaceVariant,
-            scheme.primary to scheme.onPrimary,
-            scheme.tertiary to scheme.onTertiary
-        )
-        pairs[abs(jid.substringBefore("@").hashCode()) % pairs.size]
-    }
-    val hasInitials = !hideAvatar && !initialChar.isNullOrBlank()
-    val showsDefaultPerson = avatarBmp == null && !isGroup && !hasInitials
     // People are circles; groups are rounded squares, so a group stands out at a glance.
     val avatarShape = shape ?: if (isGroup) RoundedCornerShape(size * 0.3f) else CircleShape
     Box(
         modifier = modifier
             .size(size)
-            .clip(avatarShape)
-            .background(
-                when {
-                    // A real picture draws its own background. Pictures with see-through parts
-                    // (Meta AI's ring) no longer sit on a coloured disc.
-                    avatarBmp != null -> Color.Transparent
-                    hasInitials -> palette.first
-                    isGroup -> scheme.tertiaryContainer
-                    unknownNumber -> scheme.secondaryContainer
-                    showsDefaultPerson -> scheme.secondaryContainer
-                    else -> palette.first
-                }
-            ),
+            .clip(avatarShape),
         contentAlignment = Alignment.Center
     ) {
         if (avatarBmp != null) {
+            // A real picture draws its own background. Pictures with see-through parts
+            // (Meta AI's ring) don't sit on a coloured disc.
             Image(
                 bitmap = avatarBmp,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-        } else if (hasInitials) {
-            Text(
-                text = initialChar.orEmpty(),
-                color = palette.second,
-                fontSize = (size.value * if (initialChar.orEmpty().length > 1) 0.34f else 0.42f).sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
-            )
-        } else if (isGroup) {
-            Icon(
-                painter = painterResource(R.drawable.ic_avatar_community),
-                contentDescription = null,
-                tint = scheme.onTertiaryContainer,
-                modifier = Modifier.size(size * 0.54f)
-            )
-        } else if (unknownNumber && !hideAvatar) {
-            Icon(
-                imageVector = Icons.Rounded.Dialpad,
-                contentDescription = null,
-                tint = scheme.onSecondaryContainer,
-                modifier = Modifier.size(size * 0.46f)
-            )
         } else {
-            // No picture: a big filled silhouette whose shoulders run off the bottom of the
-            // circle, like WhatsApp's default. Drawn filled whatever icon pack is picked.
-            androidx.compose.material3.Icon(
-                imageVector = Icons.Rounded.Person,
-                contentDescription = null,
-                tint = scheme.onSecondaryContainer.copy(alpha = 0.72f),
-                modifier = Modifier
-                    .requiredSize(size * 1.2f)
-                    .offset(y = size * 0.12f)
+            // No picture: a pattern made for this chat, with a person, group or dial-pad sign.
+            com.wa.beastclient.ui.components.GeneratedAvatarPlaceholder(
+                seedKey = jid,
+                glyph = when {
+                    isGroup -> com.wa.beastclient.ui.components.AvatarPlaceholderGlyph.GROUP
+                    unknownNumber && !hideAvatar -> com.wa.beastclient.ui.components.AvatarPlaceholderGlyph.PHONE_NUMBER
+                    else -> com.wa.beastclient.ui.components.AvatarPlaceholderGlyph.PERSON
+                },
+                size = size
             )
         }
     }
@@ -3821,8 +3807,6 @@ private fun ChatsTabContent(
     onRowBoundsChanged: (String, Rect) -> Unit = { _, _ -> },
     onDismissSelection: () -> Unit = {},
     bottomPadding: Dp = 96.dp,
-    archivedCount: Int = 0,
-    archivedUnreadCount: Int = 0,
     hiddenLockedCount: Int = 0,
     hideLockedBehindLock: Boolean = false,
     hasSecretCode: Boolean = false,
@@ -3841,16 +3825,13 @@ private fun ChatsTabContent(
     heartbeat: com.wa.beastclient.domain.stealth.PrimaryHeartbeatStatus,
     bridgeStatus: com.wa.beastclient.core.service.BridgeStatus,
     onSelectChip: (HomeFilterChip) -> Unit,
-    onOpenArchived: () -> Unit = {},
     onRequestRevealLockedChats: () -> Unit = {},
     onHideRevealedLockedChats: () -> Unit = {},
     onResetHeartbeat: () -> Unit,
     onSeedShowcase: () -> Unit,
     onAvatarClick: (ChatEntity) -> Unit,
     onChatClick: (ChatEntity) -> Unit,
-    onChatLongClick: (ChatEntity) -> Unit,
-    /** Clips and fills the list's rounded sheet (none over a Home wallpaper). */
-    sheetModifier: Modifier = Modifier
+    onChatLongClick: (ChatEntity) -> Unit
 ) {
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
@@ -3878,143 +3859,126 @@ private fun ChatsTabContent(
         else nonCommunityChats.count { it.isLocked }
     }
 
-    // Material 3 Expressive, as in the mockup: the filter chips on the page color, then the
-    // list on its rounded sheet below them.
+    // Material 3 Expressive: the filters are one connected button group, drawn as the first
+    // item of the list on its rounded sheet so they scroll away with the chats.
     val filterChipsBar: @Composable () -> Unit = {
-                    val hasLockedChats = remember(nonCommunityChats, hideLockedCurrently) {
-                        !hideLockedCurrently && nonCommunityChats.any { it.isLocked }
-                    }
-                    val visibleChips = remember(showExtraFilters, hasLockedChats, groupFilterMode) {
-                        buildList {
-                            add(HomeFilterChip.ALL)
-                            add(HomeFilterChip.UNREAD)
-                            add(HomeFilterChip.FAVORITES)
-                            if (groupFilterMode == null) add(HomeFilterChip.GROUPS)
-                            if (hasLockedChats) add(HomeFilterChip.LOCKED)
-                            if (showExtraFilters) {
-                                add(HomeFilterChip.DELETED)
-                                add(HomeFilterChip.EDITED)
-                            }
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 14.dp)
-                    ) {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            items(visibleChips) { chip ->
-                                val count = when (chip) {
-                                    HomeFilterChip.ALL -> visibleChatsForCounts.size
-                                    HomeFilterChip.UNREAD -> unreadChipCount
-                                    HomeFilterChip.FAVORITES -> visibleChatsForCounts.count { it.isFavorite }
-                                    HomeFilterChip.GROUPS -> visibleChatsForCounts.count { it.isGroup }
-                                    HomeFilterChip.LOCKED -> nonCommunityChats.count { it.isLocked }
-                                    HomeFilterChip.DELETED -> visibleChatsForCounts.count { it.hasDeletedMessages || it.lastMessageIsDeleted }
-                                    HomeFilterChip.EDITED -> visibleChatsForCounts.count { it.hasEditedMessages }
-                                }
-                                val baseLabel = when (chip) {
-                                    HomeFilterChip.ALL -> stringResource(R.string.home_filter_all)
-                                    HomeFilterChip.UNREAD -> stringResource(R.string.home_filter_unread)
-                                    HomeFilterChip.FAVORITES -> stringResource(R.string.home_filter_favorites)
-                                    HomeFilterChip.GROUPS -> stringResource(R.string.home_filter_groups)
-                                    HomeFilterChip.LOCKED -> stringResource(R.string.home_filter_locked)
-                                    HomeFilterChip.DELETED -> chip.label
-                                    HomeFilterChip.EDITED -> chip.label
-                                }
-                                val showCount = count > 0 && (
-                                    chip == HomeFilterChip.UNREAD ||
-                                        chip == HomeFilterChip.GROUPS ||
-                                        chip == HomeFilterChip.LOCKED
-                                    )
-                                // Each filter gets its own tonal color when selected.
-                                val chipScheme = MaterialTheme.colorScheme
-                                val (chipTone, chipBadge) = when (chip) {
-                                    HomeFilterChip.UNREAD -> (chipScheme.primaryContainer to chipScheme.onPrimaryContainer) to (chipScheme.primary to chipScheme.onPrimary)
-                                    HomeFilterChip.FAVORITES, HomeFilterChip.GROUPS -> (chipScheme.tertiaryContainer to chipScheme.onTertiaryContainer) to (chipScheme.tertiary to chipScheme.onTertiary)
-                                    HomeFilterChip.LOCKED -> (chipScheme.errorContainer to chipScheme.onErrorContainer) to (chipScheme.error to chipScheme.onError)
-                                    else -> (chipScheme.secondaryContainer to chipScheme.onSecondaryContainer) to (chipScheme.primary to chipScheme.onPrimary)
-                                }
-                                HomeFolderChip(
-                                    label = baseLabel,
-                                    count = if (showCount) count else 0,
-                                    active = chip == selectedChip && selectedListId == null,
-                                    reducedMotion = reducedMotion,
-                                    onClick = { onSelectChip(chip) },
-                                    tone = chipTone,
-                                    badgeTone = chipBadge
-                                )
-                            }
-                            // Your own lists (#279). Tap to show one; tap it again or long-press to edit.
-                            items(chatLists, key = { "chat_list_${it.id}" }) { list ->
-                                val active = list.id == selectedListId
-                                HomeFolderChip(
-                                    label = list.name,
-                                    count = 0,
-                                    active = active,
-                                    reducedMotion = reducedMotion,
-                                    onClick = { if (active) onEditList(list) else onSelectList(list.id) },
-                                    onLongClick = { onEditList(list) },
-                                    onLongClickLabel = appString(R.string.chat_lists_edit_title)
-                                )
-                            }
-                            if (showExtraFilters) {
-                                item(key = "new_chat_list_chip") {
-                                    HomeFolderChip(
-                                        label = stringResource(R.string.chat_lists_new_chip),
-                                        count = 0,
-                                        active = false,
-                                        reducedMotion = reducedMotion,
-                                        leadingIcon = Icons.Rounded.Add,
-                                        onClick = { onEditList(null) }
-                                    )
-                                }
-                            }
-                            item(key = "filter_plus_chip") {
-                                val plusBg by animateColorAsState(
-                                    targetValue = if (showExtraFilters) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                                    animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
-                                    label = "filter_plus_bg"
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(plusBg)
-                                        .then(
-                                            if (showExtraFilters) Modifier
-                                            else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
-                                        )
-                                        .clickable(role = androidx.compose.ui.semantics.Role.Button) { showExtraFilters = !showExtraFilters },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = if (showExtraFilters) Icons.Rounded.Close else Icons.Rounded.Tune,
-                                        contentDescription = appString(R.string.home_more_filters),
-                                        tint = if (showExtraFilters) {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
+        val hasLockedChats = remember(nonCommunityChats, hideLockedCurrently) {
+            !hideLockedCurrently && nonCommunityChats.any { it.isLocked }
+        }
+        val visibleChips = remember(showExtraFilters, hasLockedChats, groupFilterMode) {
+            buildList {
+                add(HomeFilterChip.ALL)
+                add(HomeFilterChip.UNREAD)
+                add(HomeFilterChip.FAVORITES)
+                if (groupFilterMode == null) add(HomeFilterChip.GROUPS)
+                if (hasLockedChats) add(HomeFilterChip.LOCKED)
+                if (showExtraFilters) {
+                    add(HomeFilterChip.DELETED)
+                    add(HomeFilterChip.EDITED)
+                }
+            }
+        }
+        val chipScheme = MaterialTheme.colorScheme
+        val segments = buildList {
+            visibleChips.forEach { chip ->
+                // No counts in the pill: a dot only says a filter holds chats with new messages.
+                // Locked chats never get one, so the pill doesn't hint at them.
+                val hasNew = when (chip) {
+                    HomeFilterChip.UNREAD -> unreadChipCount > 0
+                    HomeFilterChip.FAVORITES -> visibleChatsForCounts.any { it.isFavorite && it.unreadCount > 0 }
+                    HomeFilterChip.GROUPS -> visibleChatsForCounts.any { it.isGroup && it.unreadCount > 0 }
+                    else -> false
+                }
+                val label = when (chip) {
+                    HomeFilterChip.ALL -> stringResource(R.string.home_filter_all)
+                    HomeFilterChip.UNREAD -> stringResource(R.string.home_filter_unread)
+                    HomeFilterChip.FAVORITES -> stringResource(R.string.home_filter_favorites)
+                    HomeFilterChip.GROUPS -> stringResource(R.string.home_filter_groups)
+                    HomeFilterChip.LOCKED -> stringResource(R.string.home_filter_locked)
+                    HomeFilterChip.DELETED -> chip.label
+                    HomeFilterChip.EDITED -> chip.label
+                }
+                // Each filter keeps its own strong color when selected (and for its new-message dot).
+                val tone = when (chip) {
+                    HomeFilterChip.FAVORITES, HomeFilterChip.GROUPS -> chipScheme.tertiary to chipScheme.onTertiary
+                    HomeFilterChip.LOCKED -> chipScheme.error to chipScheme.onError
+                    else -> chipScheme.primary to chipScheme.onPrimary
+                }
+                add(
+                    HomeFilterSegment(
+                        key = "filter_${chip.name}",
+                        label = label,
+                        hasNew = hasNew,
+                        checked = chip == selectedChip && selectedListId == null,
+                        tone = tone,
+                        onClick = { onSelectChip(chip) }
+                    )
+                )
+            }
+            // Your own lists (#279). Tap to show one; tap it again to edit it.
+            chatLists.forEach { list ->
+                val active = list.id == selectedListId
+                add(
+                    HomeFilterSegment(
+                        key = "chat_list_${list.id}",
+                        label = list.name,
+                        checked = active,
+                        onClick = { if (active) onEditList(list) else onSelectList(list.id) }
+                    )
+                )
+            }
+            if (showExtraFilters) {
+                add(
+                    HomeFilterSegment(
+                        key = "new_chat_list",
+                        label = stringResource(R.string.chat_lists_new_chip),
+                        checked = false,
+                        leadingIcon = Icons.Rounded.Add,
+                        onClick = { onEditList(null) }
+                    )
+                )
+            }
+        }
+        // The filters open the chat rows as a bare connected button group (no pill behind it).
+        // The row scrolls sideways edge to edge when the buttons don't fit.
+        val filterScroll = rememberScrollState()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp, bottom = 6.dp)
+                .horizontalScrollEdgeFade(filterScroll)
+                .horizontalScroll(filterScroll)
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            HomeFilterButtonGroup(segments = segments, reducedMotion = reducedMotion)
+            val plusBg by animateColorAsState(
+                targetValue = if (showExtraFilters) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
+                label = "filter_plus_bg"
+            )
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(plusBg)
+                    .clickable(role = Role.Button) { showExtraFilters = !showExtraFilters },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (showExtraFilters) Icons.Rounded.Close else Icons.Rounded.Tune,
+                    contentDescription = appString(R.string.home_more_filters),
+                    tint = if (showExtraFilters) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
     }
-    Column(modifier = Modifier.fillMaxSize()) {
-    if (homeAppearance.showFilterChips) filterChipsBar()
-    Box(
-        modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            .then(sheetModifier)
-    ) {
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = {
@@ -4054,6 +4018,10 @@ private fun ChatsTabContent(
             ),
         contentPadding = PaddingValues(bottom = bottomPadding)
     ) {
+        if (homeAppearance.showFilterChips) {
+            item(key = "home_filter_chips", contentType = "home_filter_chips") { filterChipsBar() }
+        }
+
         // 14-Day Primary Heartbeat countdown warning banner (>= 10 days elapsed)
         if (heartbeat.isWarningActive) {
             item(key = "heartbeat_warning") {
@@ -4090,68 +4058,8 @@ private fun ChatsTabContent(
             }
         }
 
-        // Customizable Section Order: Search bar, Filter chips, Archived row
-        homeAppearance.sectionOrder.forEach { sectionKind ->
-            when (sectionKind) {
-                // Search opens from the header's search button instead of a bar in the list.
-                HomeSectionKind.SEARCH_BAR -> Unit
-                // The filter chips sit above the list's sheet, on the page color (see filterChipsBar).
-                HomeSectionKind.FILTER_CHIPS -> Unit
-                HomeSectionKind.ARCHIVED_BANNER -> {
-                    if (archivedCount > 0) {
-                        item(key = "archived_banner_row") {
-                            val archAccent = homeAppearance.accentStyle.resolveWithTheme(colors.isDark)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onOpenArchived() }
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(
-                                            if (LocalHomeWallpaperOn.current) {
-                                                MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = HOME_WALLPAPER_SURFACE_ALPHA)
-                                            } else {
-                                                MaterialTheme.colorScheme.tertiaryContainer
-                                            }
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Archive,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(14.dp))
-                                Text(
-                                    text = stringResource(R.string.home_archived_chats),
-                                    color = colors.textPrimary,
-                                    fontSize = WuppTextSize.BodyLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                // Only unread archived chats get a number; the total isn't news (#392).
-                                if (archivedUnreadCount > 0) {
-                                    Text(
-                                        text = archivedUnreadCount.toString(),
-                                        color = archAccent,
-                                        fontSize = WuppTextSize.BodySmall,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = mono
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        // Search opens from the header and archived chats open from the overflow menu, so after
+        // the filters the list goes straight to the chats.
 
         if (tabHiddenLockedCount > 0 && !hasSecretCode) {
             item(key = "locked_chats_hidden_banner") {
@@ -4274,29 +4182,13 @@ private fun ChatsTabContent(
                 }
             }
         } else {
-            if (chats.firstOrNull()?.isPinned == true) {
-                item(key = "pinned_header") {
-                    Text(
-                        text = stringResource(R.string.home_pinned_section),
-                        style = MaterialTheme.typography.labelLargeEmphasized,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp)
-                    )
-                }
-            }
-            itemsIndexed(chats, key = { _, chat -> chat.jid }) { index, chat ->
+            itemsIndexed(chats, key = { _, chat -> chat.jid }) { _, chat ->
                 // A chat that gets a new message glides to the top instead of jumping there.
                 Column(
                     modifier = Modifier
                         .then(if (reducedMotion) Modifier else Modifier.animateItem(placementSpec = homeRowPlacementSpec()))
-                        .then(
-                            // A gap after the pinned group, before the other chats.
-                            if (chat.isPinned && chats.getOrNull(index + 1)?.isPinned == false) Modifier.padding(bottom = 8.dp) else Modifier
-                        )
                 ) {
                     ChatListRow(
-                        pinnedGroupTop = chats.getOrNull(index - 1)?.isPinned != true,
-                        pinnedGroupBottom = chats.getOrNull(index + 1)?.isPinned != true,
                         chat = chat,
                         selected = chat.jid == singleSelectedChatJid || chat.jid in selectedChatJids,
                         compactRows = compactRows,
@@ -4418,8 +4310,6 @@ private fun ChatsTabContent(
             }
         }
 
-    }
-    }
     }
     }
 }
@@ -4544,6 +4434,17 @@ internal data class ChatRowPreview(
 
 /** Groups whose last message came from someone you haven't saved (see MainViewModel). */
 internal val LocalUnsavedGroupSenders = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
+
+/**
+ * Drafts and unread @mentions for chat rows, collected once by Home. Each row used to start
+ * two collectors of its own as it scrolled into view, which slowed down every new row.
+ */
+internal class ChatRowSources(
+    val drafts: androidx.compose.runtime.State<Map<String, String>>,
+    val mentions: androidx.compose.runtime.State<Map<String, List<com.wa.beastclient.domain.mentions.UnreadMentionEntry>>>
+)
+
+internal val LocalChatRowSources = androidx.compose.runtime.staticCompositionLocalOf<ChatRowSources?> { null }
 
 /** Emoji the saved previews start with ("📷 Photo"). The list draws a real icon in their place. */
 private val STORED_PREVIEW_EMOJI = listOf("📷", "🎥", "📄", "💟", "📊", "📍", "📞", "🎤", "🎵")
@@ -4722,14 +4623,16 @@ internal fun ChatListRow(
     onAvatarClick: () -> Unit,
     onRowClick: () -> Unit,
     onRowLongClick: () -> Unit = {},
-    onBoundsChanged: (Rect) -> Unit = {},
-    /** In the pinned group: whether this row starts it and whether it ends it (segmented corners). */
-    pinnedGroupTop: Boolean = true,
-    pinnedGroupBottom: Boolean = true
+    onBoundsChanged: (Rect) -> Unit = {}
 ) {
-    val chatDrafts by ChatDraftManager.drafts.collectAsStateWithLifecycle()
+    // Collected once for the whole list (see LocalChatRowSources); a row drawn outside Home
+    // (the screenshot test) falls back to collecting its own.
+    val rowSources = LocalChatRowSources.current
+    val chatDrafts = rowSources?.drafts?.value
+        ?: ChatDraftManager.drafts.collectAsStateWithLifecycle().value
     val draftText = chatDrafts[chat.jid].orEmpty()
-    val unreadMentionsByChat by UnreadMentionManager.unreadMentionsByChat.collectAsStateWithLifecycle()
+    val unreadMentionsByChat = rowSources?.mentions?.value
+        ?: UnreadMentionManager.unreadMentionsByChat.collectAsStateWithLifecycle().value
     val hasUnreadMention = chat.isGroup && !unreadMentionsByChat[chat.jid].isNullOrEmpty()
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
@@ -4747,41 +4650,47 @@ internal fun ChatListRow(
         }
     }
     // Material 3 Expressive list rows: inset from the sheet's sides, small corners at rest that
-    // grow while pressed or selected, the selected row on secondaryContainer and the pinned group
-    // on surfaceContainer with segmented corners.
+    // grow while pressed or selected, the selected row on secondaryContainer. Pinned chats look
+    // like any other row; the pin icon marks them.
     val scheme = MaterialTheme.colorScheme
-    val inPinnedGroup = chat.isPinned
     val cardBaseBg = when {
-        inPinnedGroup -> scheme.surfaceContainer
         homeAppearance.surfaceTone == HomeSurfaceTone.ELEVATED_CARDS -> scheme.surfaceContainerLow
         else -> Color.Transparent
     }
+    // Unread chats (not muted) sit on a soft tint of the home accent so new messages are easy
+    // to spot. It fades away once the chat is read. Selection still wins.
+    val unreadHighlight = chat.unreadCount > 0 && !chat.isMuted
+    // Side by side on a wide screen: the chat open on the right is marked in the list.
+    val openInPane = com.wa.beastclient.ui.navigation.LocalWuppOpenChatJid.current == chat.jid
     val rowBg by animateColorAsState(
-        targetValue = if (selected) scheme.secondaryContainer else cardBaseBg,
+        targetValue = when {
+            selected -> scheme.secondaryContainer
+            openInPane -> scheme.surfaceContainerHighest
+            unreadHighlight -> homeAccent.copy(alpha = 0.10f).compositeOver(cardBaseBg)
+            else -> cardBaseBg
+        },
         animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "chat_row_selection_bg"
     )
     val rowPressed by rowInteraction.collectIsPressedAsState()
     val outerRadius = WuppRadius.Large
     val innerRadius = WuppRadius.XSmall
-    val restingTop = if (inPinnedGroup && pinnedGroupTop) outerRadius else innerRadius
-    val restingBottom = if (inPinnedGroup && pinnedGroupBottom) outerRadius else innerRadius
+    // Selected, pressed and unread rows are fully rounded, so the highlight reads as one soft card.
+    val fullyRounded = selected || rowPressed || unreadHighlight
     val rowRadiusTop by animateDpAsState(
-        targetValue = if (selected || rowPressed) outerRadius else restingTop,
+        targetValue = if (fullyRounded) outerRadius else innerRadius,
         animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "chat_row_radius_top"
     )
     val rowRadiusBottom by animateDpAsState(
-        targetValue = if (selected || rowPressed) outerRadius else restingBottom,
+        targetValue = if (fullyRounded) outerRadius else innerRadius,
         animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "chat_row_radius_bottom"
     )
-    val rowShape = RoundedCornerShape(
-        topStart = rowRadiusTop,
-        topEnd = rowRadiusTop,
-        bottomStart = rowRadiusBottom,
-        bottomEnd = rowRadiusBottom
-    )
+    // Clamp so a corner can never go negative (Compose throws on that), whatever the spring.
+    val top = rowRadiusTop.coerceAtLeast(0.dp)
+    val bottom = rowRadiusBottom.coerceAtLeast(0.dp)
+    val rowShape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
     val avatarSize = if (compactRows) minOf(46, homeAppearance.avatarSizeDp).dp else homeAppearance.avatarSizeDp.dp
     val rowVerticalPad = if (compactRows) minOf(6f, homeAppearance.rowDensity.verticalPadDp).dp else homeAppearance.rowDensity.verticalPadDp.dp
     val rowHeight = (avatarSize.value + rowVerticalPad.value * 2f + if (homeAppearance.previewMaxLines > 1) 14f else 4f).dp
@@ -4835,7 +4744,6 @@ internal fun ChatListRow(
                     avatarPath = chat.avatarPath,
                     isGroup = chat.isGroup,
                     size = avatarSize,
-                    initialChar = avatarInitials(chatListTitle(chat)),
                     // The row's own shape clips it; no circle inside.
                     shape = androidx.compose.ui.graphics.RectangleShape,
                     unknownNumber = avatarKind == com.wa.beastclient.ui.components.ChatAvatarKind.UNKNOWN_NUMBER
@@ -4865,7 +4773,8 @@ internal fun ChatListRow(
                         .align(Alignment.BottomEnd)
                         .clip(CircleShape)
                         .background(ONLINE_DOT_GREEN)
-                        .border(2.dp, if (inPinnedGroup) scheme.surfaceContainer else scheme.surface, CircleShape)
+                        // Ring matches whatever the row sits on (plain, pinned or unread tint).
+                        .border(2.dp, rowBg.compositeOver(scheme.surface), CircleShape)
                 )
             }
         }
@@ -5350,6 +5259,57 @@ private fun UpdatesStatusTab(
     }
     val iosCircleBg = if (colors.isDark) Color(0xFF1F2024) else Color(0xFFEBEBF0)
 
+    // Card grid: "My status" first, then one card per contact, two cards per row.
+    val statusGridRows = remember(groupedStatuses, verticalStatusLayout) {
+        if (verticalStatusLayout) emptyList()
+        else (listOf<ContactStatusGroupSummary?>(null) + groupedStatuses).chunked(2)
+    }
+    val statusGridRowCards = remember(statusGridRows) {
+        statusGridRows.associate { row -> statusGridRowKey(row.first()) to row.map(::statusGridCardKey) }
+    }
+    // Every downloaded video card that's on screen plays, muted and looping (up to four at once).
+    // Off in Smooth mode, Battery Saver, reduced motion and in the background; paused on its
+    // current frame while the list scrolls.
+    val cardContext = LocalContext.current
+    val smoothMode = com.wa.beastclient.ui.theme.LocalWuppSmoothMode.current
+    val tabLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by tabLifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    val powerSave = remember(resumed) {
+        cardContext.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
+    }
+    val videosOn = cardVideosAllowed && resumed && !smoothMode && !powerSave && !verticalStatusLayout
+    val videoCardKeys = remember(groupedStatuses, latestOwnStatus) {
+        buildSet<Any> {
+            if (latestOwnStatus != null && StatusPreview.isVideo(latestOwnStatus.msgType, latestOwnStatus.mimeType)) {
+                add(statusGridCardKey(null))
+            }
+            groupedStatuses.forEach { summary ->
+                val st = summary.representativeStatus
+                if (StatusPreview.isVideo(st.msgType, st.mimeType)) add(statusGridCardKey(summary))
+            }
+        }
+    }
+    val currentVideoCardKeys by rememberUpdatedState(videoCardKeys)
+    val currentGridRowCards by rememberUpdatedState(statusGridRowCards)
+    val playingCardKeys by remember(listState) {
+        derivedStateOf {
+            val rows = currentGridRowCards
+            if (rows.isEmpty()) return@derivedStateOf emptySet<Any>()
+            val info = listState.layoutInfo
+            val rowsInView = StatusPreview.cardsInView(
+                info.visibleItemsInfo
+                    .filter { it.key in rows }
+                    .map { StatusPreview.CardSlot(it.key, it.offset, it.size) },
+                info.viewportStartOffset,
+                // The bottom padding sits under the nav bar, so it doesn't count as on screen.
+                info.viewportEndOffset - info.afterContentPadding
+            )
+            StatusPreview.playingCardKeys(rowsInView.flatMap { rows[it].orEmpty() }, currentVideoCardKeys)
+        }
+    }
+    val cardVideosRunning = !listState.isScrollInProgress
+
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -5607,79 +5567,57 @@ private fun UpdatesStatusTab(
                 }
             }
         } else {
-            item(key = "updates_status_cards_row") {
-                val rowState = rememberLazyListState()
-                // Every downloaded video card that's on screen plays, muted and looping (up to
-                // four at once). Off in Smooth mode, Battery Saver, reduced motion and in the
-                // background; paused on its current frame while either list scrolls.
-                val cardContext = LocalContext.current
-                val smoothMode = com.wa.beastclient.ui.theme.LocalWuppSmoothMode.current
-                val rowLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-                val lifecycleState by rowLifecycle.currentStateFlow.collectAsStateWithLifecycle()
-                val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
-                val powerSave = remember(resumed) {
-                    cardContext.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
-                }
-                val videosOn = cardVideosAllowed && resumed && !smoothMode && !powerSave
-                val videoCardKeys = remember(groupedStatuses, latestOwnStatus) {
-                    buildSet<Any> {
-                        if (latestOwnStatus != null && StatusPreview.isVideo(latestOwnStatus.msgType, latestOwnStatus.mimeType)) {
-                            add("add_status_card")
-                        }
-                        groupedStatuses.forEach { summary ->
-                            val st = summary.representativeStatus
-                            if (StatusPreview.isVideo(st.msgType, st.mimeType)) add("status_card_${summary.senderKey}")
-                        }
-                    }
-                }
-                val currentVideoCardKeys by rememberUpdatedState(videoCardKeys)
-                val playingCardKeys by remember(rowState) {
-                    derivedStateOf {
-                        val info = rowState.layoutInfo
-                        StatusPreview.playingCardKeys(
-                            StatusPreview.cardsInView(
-                                info.visibleItemsInfo.map { StatusPreview.CardSlot(it.key, it.offset, it.size) },
-                                info.viewportStartOffset,
-                                info.viewportEndOffset
-                            ),
-                            currentVideoCardKeys
-                        )
-                    }
-                }
-                val cardVideosRunning = !rowState.isScrollInProgress && !listState.isScrollInProgress
-                LazyRow(
-                    state = rowState,
-                    contentPadding = PaddingValues(horizontal = 16.dp),
+            items(
+                statusGridRows,
+                key = { row -> statusGridRowKey(row.first()) },
+                contentType = { "status_grid_row" }
+            ) { row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 5.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    item(key = "add_status_card") {
-                        AddStatusStoryCard(
-                            latestOwnStatus = latestOwnStatus,
-                            ownJid = ownJid,
-                            ownAvatarPath = ownAvatarPath,
-                            onOpenOwnStatus = { latestOwnStatus?.let(onOpenStatus) },
-                            onAddStatus = { onAddStatus(StatusComposerMode.MEDIA) },
-                            playVideo = videosOn && "add_status_card" in playingCardKeys,
-                            videoRunning = cardVideosRunning
-                        )
+                    row.forEach { summary ->
+                        val cardKey = statusGridCardKey(summary)
+                        val cardModifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(STATUS_GRID_CARD_ASPECT)
+                        if (summary == null) {
+                            AddStatusStoryCard(
+                                latestOwnStatus = latestOwnStatus,
+                                ownStatusCount = ownStatuses.size,
+                                ownJid = ownJid,
+                                ownAvatarPath = ownAvatarPath,
+                                onOpenOwnStatus = { latestOwnStatus?.let(onOpenStatus) },
+                                onAddStatus = { onAddStatus(StatusComposerMode.MEDIA) },
+                                modifier = cardModifier,
+                                playVideo = videosOn && cardKey in playingCardKeys,
+                                videoRunning = cardVideosRunning
+                            )
+                        } else {
+                            val st = summary.representativeStatus
+                            val senderChat = resolveStatusSenderChat(st.senderJid, chatsByJid, chatsByUser)
+                            val norm = normalizeStatusSenderJid(st.senderJid)
+                            val senderContact = contactsByJid[st.senderJid] ?: contactsByJid[norm] ?: contactsByUser[norm.substringBefore("@").trim()]
+                            StatusStoryCard(
+                                status = st,
+                                senderChat = senderChat,
+                                senderContact = senderContact,
+                                preferPhonebookNames = preferPhonebookNames,
+                                hasUnviewed = summary.hasUnviewed,
+                                hasRevoked = summary.hasRevoked,
+                                segmentsViewed = summary.items.map { it.isViewed },
+                                latestTimestamp = summary.latestTimestamp,
+                                onClick = { onOpenStatus(st) },
+                                modifier = cardModifier,
+                                playVideo = videosOn && cardKey in playingCardKeys,
+                                videoRunning = cardVideosRunning
+                            )
+                        }
                     }
-                    items(groupedStatuses, key = { "status_card_${it.senderKey}" }) { summary ->
-                        val st = summary.representativeStatus
-                        val senderChat = resolveStatusSenderChat(st.senderJid, chatsByJid, chatsByUser)
-                        val norm = normalizeStatusSenderJid(st.senderJid)
-                        val senderContact = contactsByJid[st.senderJid] ?: contactsByJid[norm] ?: contactsByUser[norm.substringBefore("@").trim()]
-                        StatusStoryCard(
-                            status = st,
-                            senderChat = senderChat,
-                            senderContact = senderContact,
-                            preferPhonebookNames = preferPhonebookNames,
-                            hasUnviewed = summary.hasUnviewed,
-                            hasRevoked = summary.hasRevoked,
-                            onClick = { onOpenStatus(st) },
-                            playVideo = videosOn && "status_card_${summary.senderKey}" in playingCardKeys,
-                            videoRunning = cardVideosRunning
-                        )
-                    }
+                    // Keep a lone last card at half width.
+                    if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -5720,13 +5658,109 @@ private fun UpdatesStatusTab(
     }
 }
 
+/** Width / height of a status card in the Updates grid: a bit wider than a phone screen. */
+private const val STATUS_GRID_CARD_ASPECT = 0.68f
+
+/** Grid key of one card: "My status" when [summary] is null, else that contact's card. */
+private fun statusGridCardKey(summary: ContactStatusGroupSummary?): Any =
+    if (summary == null) "add_status_card" else "status_card_${summary.senderKey}"
+
+/** Grid key of the row that starts with [first]. */
+private fun statusGridRowKey(first: ContactStatusGroupSummary?): Any =
+    "status_grid_row_${statusGridCardKey(first)}"
+
+/**
+ * Thin bars across the top of a card, one per status: bright for not seen yet, dim for seen.
+ * Long runs are capped so each bar stays wide enough to read.
+ */
+@Composable
+private fun StatusCardSegments(viewed: List<Boolean>, modifier: Modifier = Modifier) {
+    if (viewed.isEmpty()) return
+    val shown = viewed.takeLast(12)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        shown.forEach { seen ->
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = if (seen) 0.4f else 0.95f))
+            )
+        }
+    }
+}
+
+/** Dark fade at the top and bottom so the bars, avatar and name stay readable on any picture. */
+@Composable
+private fun StatusCardScrim() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.34f),
+                    0.28f to Color.Transparent,
+                    0.58f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.78f)
+                )
+            )
+    )
+}
+
+/** Red "deleted" tag shown above the name on a card whose status was deleted. */
+@Composable
+private fun StatusCardDeletedTag(status: StatusEntity) {
+    Text(
+        text = formatDeletedLabel(
+            deletedAtMs = status.revokedAt,
+            fallbackTimestampMs = status.timestamp,
+            includeSeconds = LocalWuppShowSeconds.current,
+            use24Hour = LocalWuppUse24Hour.current
+        ),
+        color = Color(0xFFFF6B6B),
+        fontSize = WuppTextSize.Caption,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .background(Color(0xB344181A), RoundedCornerShape(WuppRadius.XSmall))
+            .padding(horizontal = 5.dp, vertical = 1.dp)
+    )
+}
+
+/** Text status with no picture: the words, centred, on the card's own colour. */
+@Composable
+private fun BoxScope.StatusCardCaption(caption: String) {
+    Text(
+        text = caption,
+        color = Color.White.copy(alpha = 0.92f),
+        fontSize = WuppTextSize.BodyLarge,
+        fontWeight = FontWeight.Medium,
+        lineHeight = 20.sp,
+        textAlign = TextAlign.Center,
+        maxLines = 6,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .align(Alignment.Center)
+            .padding(horizontal = 14.dp, vertical = 64.dp)
+    )
+}
+
 @Composable
 private fun AddStatusStoryCard(
     latestOwnStatus: StatusEntity?,
+    ownStatusCount: Int,
     ownJid: String,
     ownAvatarPath: String?,
     onOpenOwnStatus: () -> Unit,
     onAddStatus: () -> Unit,
+    modifier: Modifier = Modifier,
     playVideo: Boolean = false,
     videoRunning: Boolean = true
 ) {
@@ -5734,76 +5768,61 @@ private fun AddStatusStoryCard(
     val ownCardImage = rememberStatusCardImage(latestOwnStatus)
     val ownVideoFile = rememberStatusVideoFile(latestOwnStatus)
     val showOwnVideo = playVideo && ownVideoFile != null
+    val hasStatus = latestOwnStatus != null
+    val cardShape = RoundedCornerShape(WuppRadius.XXLarge)
     Box(
-        modifier = Modifier
-            .width(100.dp)
-            .height(162.dp)
-            .clip(RoundedCornerShape(WuppRadius.XLarge))
-            .background(if (latestOwnStatus != null) Color(0xFF1A3438) else colors.elevatedBar)
+        modifier = modifier
+            .clip(cardShape)
+            .background(if (hasStatus) Color(0xFF1A3438) else colors.elevatedBar)
             .border(
-                width = if (latestOwnStatus != null) 1.dp else 0.5.dp,
-                color = if (latestOwnStatus != null) colors.brightGreen.copy(alpha = 0.65f) else colors.textSecondary.copy(alpha = 0.16f),
-                shape = RoundedCornerShape(WuppRadius.XLarge)
+                width = if (hasStatus) 1.dp else 0.5.dp,
+                color = if (hasStatus) colors.brightGreen.copy(alpha = 0.65f) else colors.textSecondary.copy(alpha = 0.16f),
+                shape = cardShape
             )
             .clickable {
-                if (latestOwnStatus != null) onOpenOwnStatus() else onAddStatus()
+                if (hasStatus) onOpenOwnStatus() else onAddStatus()
             }
     ) {
-        if (ownCardImage != null || showOwnVideo) {
-            if (ownCardImage != null) {
-                coil3.compose.AsyncImage(
-                    model = ownCardImage,
-                    contentDescription = stringResource(R.string.status_my_status),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            if (showOwnVideo && ownVideoFile != null) {
-                StatusCardVideo(file = ownVideoFile, running = videoRunning, modifier = Modifier.fillMaxSize())
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.Black.copy(alpha = 0.25f),
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.72f)
-                            )
-                        )
-                    )
+        if (ownCardImage != null) {
+            coil3.compose.AsyncImage(
+                model = ownCardImage,
+                contentDescription = stringResource(R.string.status_my_status),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
             )
-        } else if (latestOwnStatus != null && latestOwnStatus.caption.isNotBlank()) {
-            Box(
+        } else if (latestOwnStatus != null && latestOwnStatus.caption.isNotBlank() && !showOwnVideo) {
+            StatusCardCaption(latestOwnStatus.caption)
+        }
+        if (showOwnVideo && ownVideoFile != null) {
+            StatusCardVideo(file = ownVideoFile, running = videoRunning, modifier = Modifier.fillMaxSize())
+        }
+        if (hasStatus) {
+            StatusCardScrim()
+            StatusCardSegments(
+                viewed = List(ownStatusCount.coerceAtLeast(1)) { false },
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp, vertical = 34.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = latestOwnStatus.caption,
-                    color = Color.White.copy(alpha = 0.88f),
-                    fontSize = WuppTextSize.Label,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+                    .align(Alignment.TopCenter)
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp)
+            )
         }
 
+        // Your photo, with a small "+" to post another status. Big and centred while you have
+        // no status yet; in the corner once the card shows your latest one.
+        val avatarBox = if (hasStatus) 48.dp else 76.dp
         Box(
-            modifier = if (latestOwnStatus != null) {
-                Modifier
-                    .padding(8.dp)
-                    .size(40.dp)
-                    .align(Alignment.TopStart)
-            } else {
-                Modifier
-                    .size(56.dp)
-                    .align(Alignment.Center)
-            }
+            modifier = Modifier
+                .then(
+                    if (hasStatus) {
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = 10.dp, top = 22.dp)
+                    } else {
+                        Modifier.align(Alignment.Center)
+                    }
+                )
+                .size(avatarBox)
         ) {
-            val ringSize = if (latestOwnStatus != null) 38.dp else 54.dp
+            val ringSize = avatarBox - 2.dp
             Box(
                 modifier = Modifier
                     .size(ringSize)
@@ -5812,12 +5831,12 @@ private fun AddStatusStoryCard(
                         if (latestOwnStatus != null) {
                             Modifier
                                 .border(2.dp, if (latestOwnStatus.isRevoked) colors.antiDeleteRed else colors.brightGreen, CircleShape)
-                                .padding(2.dp)
+                                .padding(3.dp)
                         } else {
                             Modifier
                         }
                     )
-                    .background(Color(0xFF4A2531)),
+                    .background(Color(0xFF4A2531), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 if (ownJid.isNotBlank() && !ownAvatarPath.isNullOrBlank()) {
@@ -5825,24 +5844,24 @@ private fun AddStatusStoryCard(
                         jid = ownJid,
                         avatarPath = ownAvatarPath,
                         isGroup = false,
-                        size = ringSize - 4.dp
+                        size = if (hasStatus) ringSize - 6.dp else ringSize
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.Person,
                         contentDescription = null,
                         tint = Color(0xFFF48FB1),
-                        modifier = Modifier.size(if (latestOwnStatus != null) 22.dp else 32.dp)
+                        modifier = Modifier.size(if (hasStatus) 24.dp else 40.dp)
                     )
                 }
             }
             Box(
                 modifier = Modifier
-                    .size(if (latestOwnStatus != null) 18.dp else 22.dp)
+                    .size(if (hasStatus) 20.dp else 26.dp)
                     .align(Alignment.BottomEnd)
                     .clip(CircleShape)
                     .background(colors.brightGreen)
-                    .border(2.dp, colors.elevatedBar, CircleShape)
+                    .border(2.dp, if (hasStatus) Color(0xFF1A3438) else colors.elevatedBar, CircleShape)
                     .clickable(onClick = onAddStatus),
                 contentAlignment = Alignment.Center
             ) {
@@ -5850,41 +5869,44 @@ private fun AddStatusStoryCard(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = appString(R.string.home_add_status),
                     tint = colors.brightGreen.contrastingContentColor(),
-                    modifier = Modifier.size(if (latestOwnStatus != null) 11.dp else 14.dp)
+                    modifier = Modifier.size(if (hasStatus) 13.dp else 17.dp)
                 )
             }
         }
         Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 10.dp, start = 8.dp, end = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .align(if (hasStatus) Alignment.BottomStart else Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            horizontalAlignment = if (hasStatus) Alignment.Start else Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             if (latestOwnStatus?.isRevoked == true) {
-                Text(
-                    text = formatDeletedLabel(
-                        deletedAtMs = latestOwnStatus.revokedAt,
-                        fallbackTimestampMs = latestOwnStatus.timestamp,
-                        includeSeconds = LocalWuppShowSeconds.current,
-                        use24Hour = LocalWuppUse24Hour.current
-                    ),
-                    color = Color(0xFFFF6B6B),
-                    fontSize = WuppTextSize.Micro,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .background(Color(0xB344181A), RoundedCornerShape(WuppRadius.XSmall))
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                )
+                StatusCardDeletedTag(latestOwnStatus)
             }
             Text(
-                text = if (latestOwnStatus != null) stringResource(R.string.status_my_status) else appString(R.string.home_add_status),
-                color = if (latestOwnStatus != null) Color.White else colors.textPrimary,
-                fontSize = WuppTextSize.BodySmall,
-                fontWeight = FontWeight.Medium
+                text = if (hasStatus) stringResource(R.string.status_my_status) else appString(R.string.home_add_status),
+                color = if (hasStatus) Color.White else colors.textPrimary,
+                fontSize = WuppTextSize.BodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = if (latestOwnStatus != null) {
+                    formatMessageClock(
+                        latestOwnStatus.timestamp,
+                        includeSeconds = LocalWuppShowSeconds.current,
+                        use24Hour = LocalWuppUse24Hour.current
+                    )
+                } else {
+                    stringResource(R.string.status_add_update)
+                },
+                color = if (hasStatus) Color.White.copy(alpha = 0.78f) else colors.textSecondary,
+                fontSize = WuppTextSize.Label,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = if (hasStatus) TextAlign.Start else TextAlign.Center
             )
         }
     }
@@ -6038,7 +6060,10 @@ private fun StatusStoryCard(
     preferPhonebookNames: Boolean = false,
     hasUnviewed: Boolean,
     hasRevoked: Boolean,
+    segmentsViewed: List<Boolean>,
+    latestTimestamp: Long,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     playVideo: Boolean = false,
     videoRunning: Boolean = true
 ) {
@@ -6067,10 +6092,8 @@ private fun StatusStoryCard(
     )
 
     Box(
-        modifier = Modifier
-            .width(100.dp)
-            .height(162.dp)
-            .clip(RoundedCornerShape(WuppRadius.XLarge))
+        modifier = modifier
+            .clip(RoundedCornerShape(WuppRadius.XXLarge))
             .background(Color(0xFF1A3438))
             .clickable(onClick = onClick)
     ) {
@@ -6082,51 +6105,33 @@ private fun StatusStoryCard(
                 modifier = Modifier.fillMaxSize()
             )
         } else if (status.caption.isNotBlank() && !showVideo) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp, vertical = 34.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = status.caption,
-                    color = Color.White.copy(alpha = 0.88f),
-                    fontSize = WuppTextSize.Label,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            StatusCardCaption(status.caption)
         }
         if (showVideo && videoFile != null) {
             StatusCardVideo(file = videoFile, running = videoRunning, modifier = Modifier.fillMaxSize())
         }
 
-        Box(
+        StatusCardScrim()
+
+        StatusCardSegments(
+            viewed = segmentsViewed,
             modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.28f),
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.72f)
-                        )
-                    )
-                )
+                .align(Alignment.TopCenter)
+                .padding(start = 12.dp, end = 12.dp, top = 10.dp)
         )
 
         Box(
             modifier = Modifier
-                .padding(8.dp)
-                .size(40.dp)
                 .align(Alignment.TopStart)
+                .padding(start = 10.dp, top = 22.dp)
+                .size(46.dp)
                 .clip(CircleShape)
                 .border(
                     width = 2.dp,
                     color = when {
                         hasRevoked || status.isRevoked -> colors.antiDeleteRed
                         hasUnviewed -> colors.brightGreen
-                        else -> colors.textSecondary.copy(alpha = 0.55f)
+                        else -> Color.White.copy(alpha = 0.55f)
                     },
                     shape = CircleShape
                 )
@@ -6136,47 +6141,46 @@ private fun StatusStoryCard(
                 jid = senderChat?.jid ?: status.senderJid,
                 avatarPath = senderChat?.avatarPath,
                 isGroup = false,
-                size = 34.dp
+                size = 40.dp
             )
         }
 
         if (isVideo && !showVideo) {
-            StatusVideoBadge(modifier = Modifier.align(Alignment.TopEnd).padding(10.dp))
+            StatusVideoBadge(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 12.dp, top = 24.dp)
+            )
         }
 
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             if (status.isRevoked) {
-                Text(
-                    text = formatDeletedLabel(
-                        deletedAtMs = status.revokedAt,
-                        fallbackTimestampMs = status.timestamp,
-                        includeSeconds = LocalWuppShowSeconds.current,
-                        use24Hour = LocalWuppUse24Hour.current
-                    ),
-                    color = Color(0xFFFF6B6B),
-                    fontSize = WuppTextSize.Micro,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .background(Color(0xB344181A), RoundedCornerShape(WuppRadius.XSmall))
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                )
+                StatusCardDeletedTag(status)
             }
             Text(
                 text = displayName,
                 color = Color.White,
-                fontSize = WuppTextSize.BodySmall,
+                fontSize = WuppTextSize.BodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                lineHeight = 15.sp
+                lineHeight = 19.sp
+            )
+            Text(
+                text = formatMessageClock(
+                    latestTimestamp,
+                    includeSeconds = LocalWuppShowSeconds.current,
+                    use24Hour = LocalWuppUse24Hour.current
+                ),
+                color = Color.White.copy(alpha = 0.78f),
+                fontSize = WuppTextSize.Label,
+                maxLines = 1
             )
         }
     }
@@ -6960,6 +6964,7 @@ private fun ToolsVaultTab(
     var showStorageUsageDialog by remember { mutableStateOf(false) }
     var showFontSizeDialog by remember { mutableStateOf(false) }
     var editingAutoDlNetwork by remember { mutableStateOf<AutoDownloadNetwork?>(null) }
+    var showKeepMediaDialog by remember { mutableStateOf(false) }
     var showGalleryContactsDialog by remember { mutableStateOf(false) }
     var showWallpaperDialog by remember { mutableStateOf(false) }
     var showHomeWallpaperDialog by remember { mutableStateOf(false) }
@@ -6971,8 +6976,6 @@ private fun ToolsVaultTab(
     var showHideNotifGuide by remember { mutableStateOf(false) }
     var showCallingSetupDialog by remember { mutableStateOf(false) }
     var showAntiCallDialog by remember { mutableStateOf(false) }
-    var showReadPopupScopeDialog by remember { mutableStateOf(false) }
-    var showReadPopupPositionDialog by remember { mutableStateOf(false) }
     var isSyncNotifHidden by remember {
         mutableStateOf(WaRealtimeService.isRealtimeStatusNotificationHidden(context))
     }
@@ -7972,6 +7975,13 @@ private fun ToolsVaultTab(
                             position = ExpressiveSegmentPosition.MIDDLE,
                             onClick = { editingAutoDlNetwork = AutoDownloadNetwork.ROAMING }
                         )
+                        ExpressiveSegmentedActionRow(
+                            icon = WuppGlyphs.Hourglass,
+                            title = stringResource(R.string.keep_media_title),
+                            subtitle = keepMediaLabel(stealth.keepMediaDays),
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onClick = { showKeepMediaDialog = true }
+                        )
                         ExpressiveSegmentedSwitchRow(
                             icon = WuppGlyphs.PhotoStack,
                             title = appString(R.string.ui_contact_info_media_visibility),
@@ -8570,29 +8580,6 @@ private fun ToolsVaultTab(
                             }
                         )
                         ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.DoneAll,
-                            title = stringResource(R.string.settings_read_popup_title),
-                            subtitle = stealth.readPopupScope.title,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_read_popup_title) to
-                                    context.getString(R.string.settings_read_popup_subtitle)
-                            },
-                            onClick = { showReadPopupScopeDialog = true }
-                        )
-                        ExpressiveSegmentedActionRow(
-                            icon = Icons.Rounded.SwapVert,
-                            title = stringResource(R.string.settings_read_popup_position_title),
-                            subtitle = stealth.readPopupPosition.title,
-                            enabled = stealth.readPopupScope != ReadPopupScope.OFF,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_read_popup_position_title) to
-                                    context.getString(R.string.settings_read_popup_position_subtitle)
-                            },
-                            onClick = { showReadPopupPositionDialog = true }
-                        )
-                        ExpressiveSegmentedActionRow(
                             icon = if (isSyncNotifHidden) WuppGlyphs.BannerOff else WuppGlyphs.BannerOn,
                             title = if (isSyncNotifHidden) appString(R.string.home_persistent_sync_banner) else appString(R.string.home_hide_persistent_sync_banner),
                             subtitle = if (isSyncNotifHidden) {
@@ -8820,6 +8807,18 @@ private fun ToolsVaultTab(
         )
     }
 
+    if (showKeepMediaDialog) {
+        KeepMediaDialog(
+            selectedDays = stealth.keepMediaDays,
+            globalDays = null,
+            onSelect = { days ->
+                if (days != null) viewModel.setKeepMediaDays(days)
+                showKeepMediaDialog = false
+            },
+            onDismiss = { showKeepMediaDialog = false }
+        )
+    }
+
     if (showGalleryContactsDialog) {
         GalleryVisibilityContactsDialog(
             chats = allChats,
@@ -8878,26 +8877,6 @@ private fun ToolsVaultTab(
             currentScale = stealth.chatFontScale,
             onSelectScale = { scale -> viewModel.updateGlobalStealth { c -> c.copy(chatFontScale = scale) } },
             onDismiss = { showFontSizeDialog = false }
-        )
-    }
-
-    if (showReadPopupScopeDialog) {
-        SettingsChoiceDialog(
-            title = stringResource(R.string.settings_read_popup_title),
-            options = ReadPopupScope.entries.map { it to it.title },
-            selected = stealth.readPopupScope,
-            onSelect = { choice -> viewModel.updateGlobalStealth { c -> c.copy(readPopupScope = choice) } },
-            onDismiss = { showReadPopupScopeDialog = false }
-        )
-    }
-
-    if (showReadPopupPositionDialog) {
-        SettingsChoiceDialog(
-            title = stringResource(R.string.settings_read_popup_position_title),
-            options = ReadPopupPosition.entries.map { it to it.title },
-            selected = stealth.readPopupPosition,
-            onSelect = { choice -> viewModel.updateGlobalStealth { c -> c.copy(readPopupPosition = choice) } },
-            onDismiss = { showReadPopupPositionDialog = false }
         )
     }
 
@@ -9852,20 +9831,15 @@ internal fun chatAvatarKind(chat: ChatEntity): com.wa.beastclient.ui.components.
 }
 
 /**
- * Up to two initials for an avatar without a picture, as in the mockup: the first letter of the
- * first two words ("Maya Rivera" → "MR", "Dad" → "D"). Null for a bare number or a name with no
- * letters, which get an icon instead.
+ * Pads the top by [padding]'s top, reading it only while measuring. Scaffold's padding is
+ * backed by state, so this way a header that changes height while scrolling only re-measures
+ * the content below it instead of recomposing it.
  */
-internal fun avatarInitials(displayName: String): String? {
-    val words = displayName.removePrefix("~").trim()
-        .split(' ', '\t')
-        .filter { it.isNotBlank() }
-    val letters = words.mapNotNull { word ->
-        val cp = word.codePointAt(0)
-        if (Character.isLetter(cp)) String(Character.toChars(cp)) else null
-    }
-    if (letters.isEmpty()) return null
-    return letters.take(2).joinToString("").uppercase(java.util.Locale.getDefault())
+private fun Modifier.topPaddingFrom(padding: PaddingValues): Modifier = layout { measurable, constraints ->
+    val top = padding.calculateTopPadding().roundToPx().coerceAtLeast(0)
+    val placeable = measurable.measure(constraints.offset(vertical = -top))
+    val height = (placeable.height + top).coerceIn(constraints.minHeight, constraints.maxHeight)
+    layout(placeable.width, height) { placeable.place(0, top) }
 }
 
 internal fun chatListTitle(chat: ChatEntity): String {
@@ -9952,85 +9926,100 @@ private fun HomeHeaderButton(
 }
 
 
+/** One button in the filter group above the chat list. */
+private data class HomeFilterSegment(
+    val key: String,
+    val label: String,
+    val checked: Boolean,
+    val onClick: () -> Unit,
+    /** Some chats in this filter have new messages: shows a small dot. */
+    val hasNew: Boolean = false,
+    val leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    /**
+     * This filter's own container and content colors when selected; the container color also
+     * tints its new-message dot (Material 3 Expressive variety). Defaults to primary.
+     */
+    val tone: Pair<Color, Color>? = null
+)
+
 /**
- * One filter chip above the chat list: 36 dp tall with 12 dp corners. The selected one is filled
- * with secondaryContainer and its label set in the emphasized style; the others are outlined in
- * outlineVariant. A count sits in a small primary badge.
+ * The chat filters as a Material 3 Expressive connected button group: filled tonal buttons sit
+ * 2 dp apart with small inner corners and fully round outer ends, and the selected one fills with
+ * a strong color, shows a check and morphs into a full pill. Built from the library's ToggleButton
+ * and its connected shapes, so press and select motion come from Material.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HomeFolderChip(
-    label: String,
-    count: Int,
-    active: Boolean,
-    reducedMotion: Boolean,
-    onClick: () -> Unit,
-    leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    onLongClick: (() -> Unit)? = null,
-    onLongClickLabel: String? = null,
-    /** This chip's own colors when selected, and its count badge's (Material 3 Expressive variety). */
-    tone: Pair<Color, Color>? = null,
-    badgeTone: Pair<Color, Color>? = null
-) {
+private fun HomeFilterButtonGroup(segments: List<HomeFilterSegment>, reducedMotion: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
-    val activeBg = tone?.first ?: scheme.secondaryContainer
-    val activeFg = tone?.second ?: scheme.onSecondaryContainer
-    val bg by animateColorAsState(
-        targetValue = if (active) activeBg else Color.Transparent,
-        animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "folder_chip_bg"
-    )
-    val fg = if (active) activeFg else scheme.onSurfaceVariant
-    val chipShape = RoundedCornerShape(12.dp)
-    val border by animateColorAsState(
-        targetValue = if (active) Color.Transparent else scheme.outlineVariant,
-        animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "folder_chip_border"
-    )
-    Row(
-        modifier = Modifier
-            .height(36.dp)
-            .clip(chipShape)
-            .background(bg)
-            .border(1.dp, border, chipShape)
-            .combinedClickable(
-                role = androidx.compose.ui.semantics.Role.Tab,
-                onLongClick = onLongClick,
-                onLongClickLabel = onLongClickLabel,
-                onClick = onClick
-            )
-            .semantics { selected = active }
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        if (leadingIcon != null) {
-            Icon(leadingIcon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
-        }
-        Text(
-            text = label,
-            style = if (active) MaterialTheme.typography.labelLargeEmphasized else MaterialTheme.typography.labelLarge,
-            color = fg,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 160.dp)
-        )
-        if (count > 0) {
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 18.dp)
-                    .widthIn(min = 18.dp)
-                    .clip(CircleShape)
-                    .background(badgeTone?.first ?: scheme.primary)
-                    .padding(horizontal = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (count > 999) "999+" else count.toString(),
-                    style = MaterialTheme.typography.labelMediumEmphasized,
-                    color = badgeTone?.second ?: scheme.onPrimary,
-                    maxLines = 1
-                )
+    Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        segments.forEachIndexed { index, segment ->
+            key(segment.key) {
+                val shapes = when {
+                    segments.size == 1 -> ToggleButtonDefaults.shapesFor(40.dp)
+                    index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    index == segments.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                }
+                val checkedBg = segment.tone?.first ?: scheme.primary
+                val checkedFg = segment.tone?.second ?: scheme.onPrimary
+                ToggleButton(
+                    checked = segment.checked,
+                    onCheckedChange = { segment.onClick() },
+                    shapes = shapes,
+                    colors = ToggleButtonDefaults.colors(
+                        // Unselected filters are filled tonal buttons; the selected one is strong.
+                        containerColor = scheme.secondaryContainer,
+                        contentColor = scheme.onSecondaryContainer,
+                        checkedContainerColor = checkedBg,
+                        checkedContentColor = checkedFg
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = Modifier
+                        .heightIn(min = 40.dp)
+                        // A filter picks one of a set, so it reads as a radio button, not a switch.
+                        .semantics { role = Role.RadioButton }
+                ) {
+                    if (segment.leadingIcon != null) {
+                        Icon(segment.leadingIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                    } else {
+                        // The selected filter shows a check that slides in as the button widens.
+                        AnimatedVisibility(
+                            visible = segment.checked,
+                            enter = if (reducedMotion) EnterTransition.None else
+                                fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                                    androidx.compose.animation.expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()),
+                            exit = if (reducedMotion) ExitTransition.None else
+                                fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                                    androidx.compose.animation.shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec())
+                        ) {
+                            Row {
+                                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                        }
+                    }
+                    Text(
+                        text = segment.label,
+                        style = if (segment.checked) MaterialTheme.typography.labelLargeEmphasized else MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 160.dp)
+                    )
+                    if (segment.hasNew) {
+                        val newMessages = stringResource(R.string.home_filter_new_messages)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                // On the selected button the dot takes the content color so it stays visible.
+                                .background(if (segment.checked) checkedFg else checkedBg)
+                                .semantics { contentDescription = newMessages }
+                        )
+                    }
+                }
             }
         }
     }

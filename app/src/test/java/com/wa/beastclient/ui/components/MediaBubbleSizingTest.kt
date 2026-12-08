@@ -59,4 +59,20 @@ class MediaBubbleSizingTest {
         assertEquals(MediaBubbleSizing.UNKNOWN_WIDTH_DP, s.widthDp, 0.01f)
         assertEquals(MediaBubbleSizing.UNKNOWN_HEIGHT_DP, s.heightDp, 0.01f)
     }
+
+    @Test
+    fun shortLandscapeScreensGetALowerMaximum() {
+        // Portrait phones keep the usual cap.
+        assertEquals(MediaBubbleSizing.MAX_HEIGHT_DP, MediaBubbleSizing.maxHeightFor(800f), 0.01f)
+        // A phone on its side (about 380 dp tall) caps photos at 62% of the height.
+        val maxH = MediaBubbleSizing.maxHeightFor(380f)
+        assertEquals(380f * 0.62f, maxH, 0.01f)
+        val tall = MediaBubbleSizing.fit(1080, 1920, maxHeightDp = maxH)
+        assertEquals(maxH, tall.heightDp, 0.01f)
+        assertEquals(1080f / 1920f, ratio(tall), 0.001f)
+        // Never below a usable size, and the placeholder shrinks too.
+        assertEquals(MediaBubbleSizing.MIN_HEIGHT_DP + 40f, MediaBubbleSizing.maxHeightFor(100f), 0.01f)
+        val shortH = MediaBubbleSizing.maxHeightFor(300f)
+        assertEquals(shortH, MediaBubbleSizing.fit(0, 0, maxHeightDp = shortH).heightDp, 0.01f)
+    }
 }

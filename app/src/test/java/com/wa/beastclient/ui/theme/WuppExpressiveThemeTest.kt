@@ -38,6 +38,20 @@ class WuppExpressiveThemeTest {
     }
 
     @Test
+    fun chatBubblesStandOutFromTheChatBackground() {
+        for (mode in WuppThemeMode.entries) {
+            for (pureBlack in listOf(false, true)) {
+                val wa = colorsForTheme(mode, pureBlackOled = pureBlack)
+                val incoming = contrast(wa.incomingBubble, wa.chatCanvas)
+                val outgoing = contrast(wa.outgoingBubble, wa.chatCanvas)
+                println("bubble contrast $mode pureBlack=$pureBlack in=%.2f out=%.2f".format(incoming, outgoing))
+                assertTrue("$mode pureBlack=$pureBlack incoming $incoming", incoming >= 1.2)
+                assertTrue("$mode pureBlack=$pureBlack outgoing $outgoing", outgoing >= 1.2)
+            }
+        }
+    }
+
+    @Test
     fun textOnTonalContainersAndOutlinesStayReadable() {
         for ((mode, pureBlack, s) in presets) {
             val label = "$mode pureBlack=$pureBlack"

@@ -95,6 +95,7 @@ private val FLAT_WAVEFORM = List(VOICE_WAVEFORM_BARS) { 0f }
  * - Avatar smoothly morphs into the 1×/1.5×/2× speed pill during playback so the waveform stays wide and uncluttered
  * - Tap & drag waveform scrubbing with active thumb dot + Ghost Audio receipt guard
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun VoiceNoteBubble(
     msg: MessageEntity,
@@ -282,13 +283,32 @@ fun VoiceNoteBubble(
         }
     }
 
+    // In a bright group bubble the play button takes the bubble's own deep accent, so it still
+    // stands out when the fill is as light as the theme's primary colour.
+    val vividTint = com.wa.beastclient.ui.theme.LocalVividBubbleTint.current
+    val themeScheme = androidx.compose.material3.MaterialTheme.colorScheme
+    val playButtonColor = vividTint?.accent ?: themeScheme.primary
+    val playIconColor = vividTint?.container ?: themeScheme.onPrimary
+    // Material 3 Expressive play button: a filled circle that morphs into a soft cookie shape
+    // while the note plays, so playing and paused read apart at a glance.
+    val playMorph by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0f,
+        animationSpec = androidx.compose.material3.MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "voice_play_morph"
+    )
+    val playShape = rememberExpressiveMorphShape(
+        start = androidx.compose.material3.MaterialShapes.Circle,
+        end = androidx.compose.material3.MaterialShapes.Cookie9Sided,
+        progress = playMorph
+    )
     val playButtonSlot: @Composable () -> Unit = {
         val playInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(40.dp)
                 .expressivePressScale(playInteraction, pressedScale = 0.86f)
-                .clip(CircleShape)
+                .clip(playShape)
+                .background(playButtonColor)
                 .clickable(
                     interactionSource = playInteraction,
                     indication = null
@@ -327,8 +347,8 @@ fun VoiceNoteBubble(
             if (effectiveDownloading) {
                 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
                 LoadingIndicator(
-                    modifier = Modifier.size(22.dp),
-                    color = colors.textPrimary
+                    modifier = Modifier.size(26.dp),
+                    color = playIconColor
                 )
             } else {
                 Icon(
@@ -338,12 +358,8 @@ fun VoiceNoteBubble(
                         else -> Icons.Rounded.PlayArrow
                     },
                     contentDescription = null,
-                    tint = if (msg.isFromMe && colors.isDark) {
-                        Color.White.copy(alpha = 0.90f)
-                    } else {
-                        colors.textSecondary.copy(alpha = 0.95f)
-                    },
-                    modifier = Modifier.size(if (!mediaFileExists) 22.dp else 30.dp)
+                    tint = playIconColor,
+                    modifier = Modifier.size(if (!mediaFileExists) 22.dp else 26.dp)
                 )
             }
         }
@@ -351,16 +367,16 @@ fun VoiceNoteBubble(
 
     Column(
         modifier = modifier
-            .widthIn(min = 196.dp, max = 250.dp)
+            .widthIn(min = 210.dp, max = 260.dp)
             .fillMaxWidth()
-            .padding(vertical = 1.dp)
+            .padding(vertical = 2.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
             playButtonSlot()
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
             // Wide 42-Bar Organic Speech Waveform + Scrubber Thumb Dot + Duration/Meta Row
             Column(modifier = Modifier.weight(1f)) {
@@ -476,7 +492,8 @@ fun VoiceNoteBubble(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 38.dp, top = 0.dp),
+                // Under the waveform: the play button (40) plus its gap (10).
+                .padding(start = 50.dp, top = 0.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

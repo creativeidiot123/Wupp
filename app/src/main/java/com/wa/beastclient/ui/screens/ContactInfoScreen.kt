@@ -19,7 +19,6 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,6 +51,7 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.AutoDelete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -130,6 +130,8 @@ import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.MainViewModel
 import com.wa.beastclient.ui.ResolvedParticipantUi
 import com.wa.beastclient.ui.components.ChatMediaVisibilitySelector
+import com.wa.beastclient.ui.components.KeepMediaDialog
+import com.wa.beastclient.ui.components.keepMediaLabel
 import com.wa.beastclient.ui.components.FullScreenMediaViewer
 import com.wa.beastclient.ui.components.InAppPdfViewerDialog
 import com.wa.beastclient.ui.components.MessageHistorySheet
@@ -340,7 +342,7 @@ fun ContactInfoScreen(
     onBack: () -> Unit,
     onOpenChat: (String) -> Unit
 ) {
-    BackHandler(onBack = onBack)
+    // Back is left to the navigation, so the back gesture shows its preview here too.
 
     val context = LocalContext.current
     val colors = LocalWaColors.current
@@ -402,6 +404,7 @@ fun ContactInfoScreen(
     var showGhostPrivacySheet by remember { mutableStateOf(false) }
     var showMediaVisibilityDialog by remember { mutableStateOf(false) }
     var showAutoDownloadSheet by remember { mutableStateOf(false) }
+    var showKeepMediaDialog by remember { mutableStateOf(false) }
     var mediaViewerTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var fallbackPdfTarget by remember { mutableStateOf<Pair<File, String>?>(null) }
     var activeMemberActionTarget by remember { mutableStateOf<MemberActionTarget?>(null) }
@@ -1643,6 +1646,22 @@ fun ContactInfoScreen(
                         )
                     }
 
+                    // Keep media: how long received photos and videos stay on the phone
+                    item(key = "settings_keep_media") {
+                        val perChatDays = StealthMatrixManager.getPerChatKeepMediaDays(chatJid, stealthConfig)
+                        SettingsCard(
+                            title = stringResource(R.string.keep_media_title),
+                            subtitle = if (perChatDays != null) {
+                                keepMediaLabel(perChatDays)
+                            } else {
+                                stringResource(R.string.media_policy_default_value, keepMediaLabel(stealthConfig.keepMediaDays))
+                            },
+                            icon = Icons.Rounded.AutoDelete,
+                            colors = colors,
+                            onClick = { showKeepMediaDialog = true }
+                        )
+                    }
+
                     // Privacy overrides
                     item(key = "settings_ghost_privacy") {
                         SettingsCard(
@@ -1737,7 +1756,8 @@ fun ContactInfoScreen(
                 viewModel.exportMediaToGallery(
                     item.localMediaPath,
                     "WA_Vault_${item.id}.$ext",
-                    mime
+                    mime,
+                    keepMessageId = item.id
                 )
             }
         )
@@ -1917,6 +1937,18 @@ fun ContactInfoScreen(
                 }
             },
             containerColor = colors.elevatedBar
+        )
+    }
+
+    if (showKeepMediaDialog) {
+        KeepMediaDialog(
+            selectedDays = StealthMatrixManager.getPerChatKeepMediaDays(chatJid, stealthConfig),
+            globalDays = stealthConfig.keepMediaDays,
+            onSelect = { days ->
+                viewModel.setChatKeepMediaDays(chatJid, days)
+                showKeepMediaDialog = false
+            },
+            onDismiss = { showKeepMediaDialog = false }
         )
     }
 
