@@ -1,5 +1,6 @@
 package com.wa.beastclient.ui.screens
 
+import com.wa.beastclient.domain.accounts.UnifiedJid
 import com.wa.beastclient.domain.appearance.resolveWithTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.core.i18n.appString
@@ -617,7 +618,7 @@ fun HomeScreen(
     LaunchedEffect(chats, hiddenLockedJids, homeLifecycle) {
         val topJids = chats.asSequence()
             .map { it.jid }
-            .filter { it !in hiddenLockedJids && !com.wa.beastclient.domain.accounts.UnifiedJid.isForeign(it) }
+            .filter { it !in hiddenLockedJids && !UnifiedJid.isForeign(it) }
             .take(TOP_CHAT_PREWARM_COUNT)
             .toList()
         if (topJids.isEmpty()) return@LaunchedEffect
@@ -1894,7 +1895,7 @@ fun HomeScreen(
         val toggleSelection: (ChatEntity) -> Unit = toggle@{ chat ->
             // Another account's chat (unified inbox) can't be selected: its actions run in that
             // account's own screen.
-            if (com.wa.beastclient.domain.accounts.UnifiedJid.isForeign(chat.jid)) return@toggle
+            if (UnifiedJid.isForeign(chat.jid)) return@toggle
             chatSelectionState = applyChatTapInSelection(
                 state = chatSelectionState,
                 target = chat,
@@ -1903,7 +1904,7 @@ fun HomeScreen(
             selectionOverflowExpanded = false
         }
         val handleLongClick: (ChatEntity) -> Unit = longPress@{ chat ->
-            if (com.wa.beastclient.domain.accounts.UnifiedJid.isForeign(chat.jid)) {
+            if (UnifiedJid.isForeign(chat.jid)) {
                 // Open it in its account instead; peek and selection only work on this account's chats.
                 if (!chatSelectionState.hasAnySelection) onOpenChat(chat.jid)
                 return@longPress
@@ -1924,7 +1925,7 @@ fun HomeScreen(
         val handleAvatarClick: (ChatEntity) -> Unit = { chat ->
             when {
                 chatSelectionState.hasAnySelection -> toggleSelection(chat)
-                com.wa.beastclient.domain.accounts.UnifiedJid.isForeign(chat.jid) -> onOpenChat(chat.jid)
+                UnifiedJid.isForeign(chat.jid) -> onOpenChat(chat.jid)
                 else -> quickContactTarget = chat
             }
         }
@@ -1933,7 +1934,7 @@ fun HomeScreen(
                 toggleSelection(chat)
             } else {
                 // Names start loading while the chat slides in, not after it has opened.
-                if (!com.wa.beastclient.domain.accounts.UnifiedJid.isForeign(chat.jid)) viewModel.prewarmChatNames(chat.jid)
+                if (!UnifiedJid.isForeign(chat.jid)) viewModel.prewarmChatNames(chat.jid)
                 onOpenChat(chat.jid)
             }
         }
@@ -3699,6 +3700,8 @@ private fun loadAvatarBitmap(context: android.content.Context, jid: String, avat
         File(path).takeIf { it.exists() && it.length() > 0 }
     }
     val file = explicitFile ?: run {
+        // Another account supplies its cached file. Its fallback belongs to that account.
+        if (UnifiedJid.isForeign(jid)) return null
         val rawUser = jid.substringBefore("@").substringBefore(":")
         if (rawUser.isBlank()) null else AvatarDirIndex.find(context, rawUser)
     } ?: return null
@@ -3766,7 +3769,9 @@ internal fun ContactAvatar(
     // Ask WhatsApp for a picture only after the phone has looked and found none, never just
     // because the local file hasn't finished decoding yet.
     LaunchedEffect(jid, avatarBmp == null, avatarLookupDone, hideAvatar) {
-        if (!hideAvatar && avatarLookupDone && avatarBmp == null && jid.isNotBlank() && jid != "status@broadcast" && !jid.endsWith("@broadcast")) {
+        if (!hideAvatar && !UnifiedJid.isForeign(jid) && avatarLookupDone &&
+            avatarBmp == null && jid.isNotBlank() && !jid.endsWith("@broadcast")
+        ) {
             WaRealtimeService.requestAvatarIfNeeded(jid)
         }
     }
@@ -4668,7 +4673,6 @@ internal fun ChatListRow(
     val isSelfChat = !chat.isGroup && selfChat.isSelfChat(chat.jid)
     // Unified inbox: which account this chat belongs to (null while only one is connected).
     val accountBadge = com.wa.beastclient.ui.components.LocalUnifiedInbox.current.badgeFor(chat.jid)
-    val avatarJid = com.wa.beastclient.domain.accounts.UnifiedJid.realJid(chat.jid)
     val rowInteraction = remember { MutableInteractionSource() }
     // Finger down on the row: start loading this chat so it opens with messages ready.
     val prewarmChat = com.wa.beastclient.ui.navigation.LocalChatPrewarm.current
@@ -4770,7 +4774,7 @@ internal fun ChatListRow(
         ) {
             Box(modifier = Modifier.clip(avatarMorphShape)) {
                 ContactAvatar(
-                    jid = avatarJid,
+                    jid = chat.jid,
                     avatarPath = chat.avatarPath,
                     isGroup = chat.isGroup,
                     size = avatarSize,
@@ -6724,7 +6728,7 @@ private fun CommunityGroupRow(
     val title = if (chat.isDefaultSubgroup && (chat.name.isBlank() || chat.name == chat.jid.substringBefore("@"))) {
         appString(R.string.home_announcements)
     } else {
-        chat.name.ifBlank { chat.jid.substringBefore("@") }
+        chat.name.ifBlank { UnifiedJid.realJid(chat.jid).substringBefore("@") }
     }
     val subtitle = resolveChatSubtitlePreview(chat).ifBlank {
         chat.aboutText.ifBlank { if (chat.isDefaultSubgroup) appString(R.string.home_announcements) else "" }
@@ -9863,7 +9867,7 @@ internal fun selfChatTickStatus(status: String): String =
 
 /** Which resting shape a chat's avatar takes in the list (see [com.wa.beastclient.ui.components.ChatAvatarKind]). */
 internal fun chatAvatarKind(chat: ChatEntity): com.wa.beastclient.ui.components.ChatAvatarKind {
-    val raw = chat.name.ifBlank { chat.jid.substringBefore("@") }
+    val raw = chat.name.ifBlank { UnifiedJid.realJid(chat.jid).substringBefore("@") }
     val looksLikeNumber = raw.isNotEmpty() && raw.all { it.isDigit() || it == '+' || it == ' ' || it == '-' }
     return when {
         chat.unreadCount > 0 && chat.isGroup -> com.wa.beastclient.ui.components.ChatAvatarKind.UNREAD_GROUP
@@ -9888,7 +9892,7 @@ private fun Modifier.topPaddingFrom(padding: PaddingValues): Modifier = layout {
 }
 
 internal fun chatListTitle(chat: ChatEntity): String {
-    val raw = chat.name.ifBlank { chat.jid.substringBefore("@") }
+    val raw = chat.name.ifBlank { UnifiedJid.realJid(chat.jid).substringBefore("@") }
     if (chat.isGroup || chat.jid.endsWith("@lid")) return raw
     val looksLikeNumber = raw.isNotEmpty() && raw.all { it.isDigit() || it == '+' || it == ' ' || it == '-' }
     if (!looksLikeNumber) return raw
