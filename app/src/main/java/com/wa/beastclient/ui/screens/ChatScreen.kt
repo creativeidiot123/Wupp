@@ -2162,8 +2162,10 @@ fun ChatScreen(
                                             } else if (sub.isNotBlank()) {
                                                 // Too long for the space next to the call buttons (e.g. "last seen
                                                 // today at 9:12 AM"): scroll sideways like WhatsApp instead of
-                                                // cutting it off, and keep going (the default stops after 3 passes)
-                                                // with a pause between passes. Short text that fits doesn't move.
+                                                // cutting it off, with a pause between passes. Short text that fits
+                                                // doesn't move. It stops after a few passes and rests at the start:
+                                                // scrolling forever redrew the whole screen at full refresh rate
+                                                // (~120 frames/s) while the chat sat idle, which drains the battery.
                                                 // Soft edges only when it really scrolls, so short text isn't faded.
                                                 var subBoxWidthPx by remember { mutableIntStateOf(0) }
                                                 var subTextWidthPx by remember { mutableIntStateOf(0) }
@@ -2178,7 +2180,7 @@ fun ChatScreen(
                                                         .onSizeChanged { subBoxWidthPx = it.width }
                                                         .marqueeEdgeFade(enabled = subScrolls)
                                                         .basicMarquee(
-                                                            iterations = Int.MAX_VALUE,
+                                                            iterations = 3,
                                                             initialDelayMillis = 1_200,
                                                             repeatDelayMillis = 2_000,
                                                             // The default gap is a third of the space, which read as a blank hole.
