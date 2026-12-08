@@ -7,6 +7,9 @@
 
 ## [1.1.3-pre.1] - 2026-12-05
 
+### ✨ New
+- Keep media: received photos and videos you don't open or save are cleared from Wupp after a week. Pick 2 days, a month or forever, for all chats or just one. Tap to download them again while WhatsApp still has them.
+
 ### ⚡ Improvements
 - New look, step one: a new rounded default font, springier animations, and dialogs, sheets and menus that match your theme better. Prefer the old font? Pick Clean Sans in Appearance.
 - New Material 3 Expressive look for the chat list and chats: a big header, rounded list sheet, floating folder bar and nav bar, and tail-free bubbles in your theme's colors.
@@ -28,6 +31,7 @@
 - The typing bubble now springs into view.
 - Buttons and settings rows show Android's touch ripple again.
 - More color across the app: header buttons, filter chips, the nav bar and chat buttons each use a different shade from your theme.
+- Received photos and videos no longer fill your phone's gallery. Use Save for the ones you want, or turn the gallery copy back on in settings.
 - If WhatsApp is also on your phone, Wupp now helps you turn off its message and call alerts too, so you don't get everything twice.
 - The lock-screen call permission prompt no longer opens on top of other prompts.
 - New Material You call screens: your theme's colors, a wavy photo frame that spins while ringing, labeled buttons that change shape when on, a big red hang-up button, and a slim floating toolbar on video calls.
