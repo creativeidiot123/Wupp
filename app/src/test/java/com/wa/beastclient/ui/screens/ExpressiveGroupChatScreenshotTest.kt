@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -19,6 +22,7 @@ import com.wa.beastclient.data.db.MessageEntity
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.WuppTheme
 import com.wa.beastclient.ui.theme.WuppThemeMode
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -99,6 +103,51 @@ class ExpressiveGroupChatScreenshotTest(private val theme: WuppThemeMode) {
         composeRule.onNodeWithText("+1 555 000 0102").assertIsDisplayed()
         composeRule.onNodeWithText("+1 555 000 0103").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/expressive_group_${theme.name.lowercase()}.png")
+    }
+
+    @Test
+    fun avatarStaysAtTheBubbleBottomWhenTheReactionChanges() {
+        RuntimeEnvironment.setQualifiers("en-w411dp-h540dp-xxhdpi")
+        val reaction = mutableStateOf("")
+        var bubbleBottom = 0f
+        val sender = SenderDisplayInfo("Maya", keyForColor = "15550000101@s.whatsapp.net")
+        val message = MessageEntity(
+            id = "reaction-layout",
+            chatJid = "120363000000000000@g.us",
+            senderJid = sender.keyForColor,
+            timestamp = 1_765_000_000_000L,
+            body = "Anyone bringing a camera?"
+        )
+
+        composeRule.setContent {
+            WuppTheme(themeMode = theme, assetManager = LocalContext.current.assets) {
+                MessageBubbleRow(
+                    msg = message,
+                    isGroup = true,
+                    showTail = true,
+                    senderDisplay = sender,
+                    reactionBadgeText = reaction.value,
+                    onBubbleBoundsChanged = { bubbleBottom = it.bottom },
+                    ghostPlayedActive = false,
+                    onClickEditBadge = {},
+                    onManualSendPlayedReceipt = {},
+                    onOpenMedia = {},
+                    onLongPress = {}
+                )
+            }
+        }
+
+        fun avatarBottom(): Float = composeRule.onNode(hasText("M") and hasClickAction())
+            .fetchSemanticsNode().boundsInRoot.bottom
+
+        val originalBottom = avatarBottom()
+        assertEquals(bubbleBottom, originalBottom, 0.5f)
+        for (badge in listOf("👍 2", "👍 2\n❤️ 4", "")) {
+            composeRule.runOnIdle { reaction.value = badge }
+            val bottom = avatarBottom()
+            assertEquals(bubbleBottom, bottom, 0.5f)
+            assertEquals(originalBottom, bottom, 0.5f)
+        }
     }
 
     private data class RowSample(

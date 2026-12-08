@@ -1,12 +1,35 @@
 package com.wa.beastclient.ui.screens
 
+import com.wa.beastclient.data.db.MessageEntity
 import com.wa.beastclient.ui.ResolvedParticipantUi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GroupMemberResolutionTest {
+
+    @Test
+    fun `group messages use the same sender key for a linked ID and a phone ID`() {
+        val lid = "249182736451234@lid"
+        val phone = "15551234567@s.whatsapp.net"
+        val lidMessage = MessageEntity(
+            id = "linked",
+            chatJid = "120363000000000000@g.us",
+            senderJid = "249182736451234:5@lid",
+            timestamp = 0L
+        )
+        val phoneMessage = lidMessage.copy(id = "phone", senderJid = "15551234567:2@s.whatsapp.net")
+        val mappings = mapOf(lid to phone)
+        val members = mapOf(lid to ResolvedParticipantUi(jid = lid, altJid = phone))
+
+        val phoneKey = messageClusterSenderKey(phoneMessage, true, emptyMap(), mappings)
+        assertEquals(phone, phoneKey)
+        assertEquals(phoneKey, messageClusterSenderKey(lidMessage, true, emptyMap(), mappings))
+        assertEquals(phoneKey, messageClusterSenderKey(lidMessage, true, members, emptyMap()))
+        assertNotEquals(phoneKey, messageClusterSenderKey(lidMessage, true, emptyMap(), emptyMap()))
+    }
 
     @Test
     fun `resolveMemberChatJid prefers canonical phone JID over LID`() {
