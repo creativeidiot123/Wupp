@@ -1,111 +1,138 @@
 package com.wa.beastclient.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import com.materialkolor.PaletteStyle
+import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.hct.Hct
-import com.materialkolor.palettes.TonalPalette
+import com.materialkolor.material3.dynamicColorScheme
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
 
 /**
- * The colours of one bright group-chat bubble: its fill, the ink on it, and a deeper accent
- * of the same hue for names, links, read ticks and the voice-note play button.
+ * The colours of one group-chat bubble, all Material 3 roles of one dynamic scheme: your own
+ * bubbles use the app's scheme, and each other person gets a scheme of their own, generated the
+ * same way as the app's (same spec, same palette style, light or dark like the app). The bubble
+ * is the scheme's primaryContainer, so it follows light and dark mode like every other surface.
+ * Your own bubbles in a group are therefore the same colour as in one-to-one chats.
  */
 @Immutable
 data class VividBubbleTint(
+    /** primaryContainer. */
     val container: Color,
-    /** Body text. */
+    /** Body text: onPrimaryContainer. */
     val ink: Color,
-    /** Times, delivered ticks and other quiet text: a soft, nearly neutral grey. */
+    /** Times, delivered ticks and other quiet text: onPrimaryContainer, softened. */
     val inkVariant: Color,
-    /** Sender name, links, mentions, read ticks, the quote bar, the selection outline and the play button. */
+    /** Links, mentions, read ticks, the selection outline and the play button: primary. */
     val accent: Color,
-    /** A step deeper than [container], for code blocks and unpicked poll options. */
+    /** Icon on [accent]: onPrimary. */
+    val onAccent: Color,
+    /** Code blocks and unpicked poll options: a light ink overlay on the fill. */
     val containerHigh: Color,
-    /** Two steps deeper, for picked poll options. */
-    val containerHighest: Color
-) {
-    /** Use the sender's hue when it reads against the chat canvas. */
-    fun labelOn(background: Color): Color {
-        val light = background.luminance()
-        val backgroundLuminance = light + 0.05f
-        for (color in listOf(accent, container)) {
-            val foregroundLuminance = color.luminance() + 0.05f
-            val contrast = maxOf(foregroundLuminance, backgroundLuminance) /
-                minOf(foregroundLuminance, backgroundLuminance)
-            if (contrast >= 4.5f) return color
-        }
-        return if (light >= 0.179f) Color.Black else Color.White
-    }
-}
+    /** Picked poll options. */
+    val containerHighest: Color,
+    /** Sender name and number above the bubble: primary, which reads on the chat background. */
+    val label: Color,
+    /**
+     * True when the bubble needs light ink. Read from the colours, not the app's mode: vibrant
+     * dark themes have mid-tone containers with dark text, and parts inside must follow the text.
+     */
+    val isDark: Boolean,
+    /** The scheme these came from, for the sender's placeholder picture. */
+    val scheme: ColorScheme
+)
 
 /** The tint of the bubble being drawn, or null when the bubble uses the theme's own colours. */
 val LocalVividBubbleTint = staticCompositionLocalOf<VividBubbleTint?> { null }
 
-/** How many sender colours a group spreads across the colour wheel. */
-internal const val GROUP_SENDER_HUE_SLOTS = 8
-
-/**
- * Sender hues sit this far apart around the wheel. Slot 0 (your own colour) is never used for
- * someone else, so other people's bubbles always look different from yours.
- */
-private const val GROUP_SENDER_HUE_STEP = 360.0 / (GROUP_SENDER_HUE_SLOTS + 1)
-
-/** High enough that every hue reads as a colour, not a grey; HCT clips it to what each hue can show. */
-private const val VIVID_CHROMA = 48.0
-
-/** Keyed by whole-degree hue and light/dark, so it can never hold more than 720 small entries. */
-private val tintCache = ConcurrentHashMap<Int, VividBubbleTint>()
-
-/**
- * Bright bubble colours for one hue. Like the stock Material 3 Expressive messages app, the
- * bubble stays a light tone in dark mode too (tone 80 instead of tone 30), so group chats
- * keep their colour on a dark or pure black background. The ink is always dark.
- */
-internal fun vividBubbleTint(hue: Double, isDarkTheme: Boolean): VividBubbleTint {
-    val wholeHue = Math.floorMod(hue.toInt(), 360)
-    return tintCache.getOrPut(wholeHue * 2 + if (isDarkTheme) 1 else 0) {
-        val palette = TonalPalette.fromHueAndChroma(wholeHue.toDouble(), VIVID_CHROMA)
-        val quiet = TonalPalette.fromHueAndChroma(wholeHue.toDouble(), 10.0)
-        val containerTone = if (isDarkTheme) 80 else 87
-        VividBubbleTint(
-            container = Color(palette.tone(containerTone)),
-            ink = Color(palette.tone(10)),
-            inkVariant = Color(quiet.tone(30)),
-            accent = Color(palette.tone(35)),
-            containerHigh = Color(palette.tone(containerTone - 7)),
-            containerHighest = Color(palette.tone(containerTone - 14))
-        )
-    }
+/** Bubble colours from this scheme's container roles. */
+fun ColorScheme.groupBubbleTint(): VividBubbleTint {
+    // Vibrant dark schemes put primary and primaryContainer at nearly the same tone, so the
+    // accent is the first role that stands out on the bubble (3:1, the bar for icons).
+    val (accent, onAccent) = listOf(
+        primary to onPrimary,
+        tertiary to onTertiary,
+        inversePrimary to primaryContainer
+    ).firstOrNull { (role, _) -> contrastRatio(role, primaryContainer) >= 3.0 }
+        ?: (onPrimaryContainer to primaryContainer)
+    return VividBubbleTint(
+        container = primaryContainer,
+        ink = onPrimaryContainer,
+        inkVariant = onPrimaryContainer.copy(alpha = 0.9f).compositeOver(primaryContainer),
+        accent = accent,
+        onAccent = onAccent,
+        containerHigh = onPrimaryContainer.copy(alpha = 0.08f).compositeOver(primaryContainer),
+        containerHighest = onPrimaryContainer.copy(alpha = 0.16f).compositeOver(primaryContainer),
+        label = primary,
+        isDark = onPrimaryContainer.luminance() > primaryContainer.luminance(),
+        scheme = this
+    )
 }
+
+private fun contrastRatio(a: Color, b: Color): Double {
+    val la = a.luminance() + 0.05
+    val lb = b.luminance() + 0.05
+    return (maxOf(la, lb) / minOf(la, lb)).toDouble()
+}
+
+/**
+ * How far each sender's hue turns away from the theme's primary hue, in degrees. They all stay
+ * within the theme's own colour family, the way Material relates its colours: secondary keeps
+ * primary's hue, tertiary turns it a little, and extra colours are harmonized toward primary.
+ * So a pink theme gives rose, plum, coral and peach people, never green or cyan. No offset is 0,
+ * so no one else matches your own bubbles.
+ */
+private val GROUP_SENDER_HUE_OFFSETS = doubleArrayOf(-75.0, -50.0, -25.0, 25.0, 50.0, 75.0)
+
+/** How many sender colours a group uses. */
+internal val GROUP_SENDER_HUE_SLOTS = GROUP_SENDER_HUE_OFFSETS.size
+
+private data class SenderTintKey(val hue: Int, val isDark: Boolean)
+
+/** One entry per sender colour per light/dark mode (a handful), so this stays tiny. */
+private val senderTints = ConcurrentHashMap<SenderTintKey, VividBubbleTint>()
 
 /** Which of the [GROUP_SENDER_HUE_SLOTS] colours a sender gets; the same person always gets the same one. */
 internal fun groupSenderHueSlot(senderKey: String): Int =
     Math.floorMod(senderKey.hashCode(), GROUP_SENDER_HUE_SLOTS)
 
-/** The hue for a sender, turned away from the theme's own hue so it never matches your bubbles. */
+/** The hue for a sender: a near neighbour of the theme's own hue. */
 internal fun groupSenderHue(senderKey: String, themePrimary: Color): Double {
     val baseHue = Hct.fromInt(themePrimary.toArgb()).hue
-    return (baseHue + GROUP_SENDER_HUE_STEP * (groupSenderHueSlot(senderKey) + 1)) % 360.0
+    return Math.floorMod((baseHue + GROUP_SENDER_HUE_OFFSETS[groupSenderHueSlot(senderKey)]).roundToInt(), 360).toDouble()
 }
 
-/** Bubble colours for someone else's messages in a group. */
-fun groupSenderBubbleTint(senderKey: String, themePrimary: Color, isDarkTheme: Boolean): VividBubbleTint =
-    vividBubbleTint(groupSenderHue(senderKey, themePrimary), isDarkTheme)
-
-/** Bubble colours for your own messages in a group: the theme's own hue, just as bright. */
-fun ownGroupBubbleTint(themePrimary: Color, isDarkTheme: Boolean): VividBubbleTint =
-    vividBubbleTint(Hct.fromInt(themePrimary.toArgb()).hue, isDarkTheme)
+/**
+ * Bubble colours for someone else's messages in a group, from their own dynamic Material scheme.
+ * Always Material's default Tonal Spot style, even when the app theme is a Vibrant one: everyone's
+ * bubbles stay soft (light containers in light mode, deep ones in dark mode) and only yours carry
+ * the theme's full colour.
+ */
+fun groupSenderBubbleTint(senderKey: String, themePrimary: Color, isDarkTheme: Boolean): VividBubbleTint {
+    val hue = groupSenderHue(senderKey, themePrimary).toInt()
+    return senderTints.getOrPut(SenderTintKey(hue, isDarkTheme)) {
+        dynamicColorScheme(
+            seedColor = Color(Hct.from(hue.toDouble(), 48.0, 50.0).toInt()),
+            isDark = isDarkTheme,
+            isAmoled = false,
+            style = PaletteStyle.TonalSpot,
+            specVersion = ColorSpec.SpecVersion.SPEC_2025
+        ).groupBubbleTint()
+    }
+}
 
 /**
- * Wupp's colours as seen from inside a bright bubble. Every part drawn in a bubble (text, times,
- * ticks, quotes, polls, voice notes, cards) reads these, so it stays readable on the new fill.
- * The bubble is always a light tone, so the parts take their light-mode look.
+ * Wupp's colours as seen from inside a group bubble. Every part drawn in a bubble (text, times,
+ * ticks, quotes, polls, voice notes, cards) reads these, so it stays readable on the fill.
  */
 fun WaColors.insideVividBubble(tint: VividBubbleTint): WaColors = copy(
-    isDark = false,
+    isDark = tint.isDark,
     outgoingBubble = tint.container,
     incomingBubble = tint.container,
     textPrimary = tint.ink,
@@ -118,8 +145,6 @@ fun WaColors.insideVividBubble(tint: VividBubbleTint): WaColors = copy(
     pillActiveBg = tint.containerHighest,
     pillActiveText = tint.ink,
     pillInactiveBg = tint.containerHigh,
-    // Material's light-mode error and warning tones, which read on any light fill.
-    antiDeleteRed = Color(0xFFBA1A1A),
-    warningAmber = Color(0xFF8B5000),
+    antiDeleteRed = tint.scheme.error,
     divider = tint.ink.copy(alpha = 0.14f)
 )

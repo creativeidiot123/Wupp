@@ -43,7 +43,11 @@ class ExpressiveGroupChatScreenshotTest(private val theme: WuppThemeMode) {
         fun params(): List<Array<Any>> = listOf(
             arrayOf<Any>(WuppThemeMode.LIGHT),
             arrayOf<Any>(WuppThemeMode.AMOLED),
-            arrayOf<Any>(WuppThemeMode.SAKURA)
+            arrayOf<Any>(WuppThemeMode.SAKURA),
+            // Vibrant dark: mid-tone bubbles with dark text, where light-mode parts must stay dark.
+            arrayOf<Any>(WuppThemeMode.SYNTHWAVE),
+            // Warm vibrant dark: other people's bubbles must stay in its pink-to-amber family.
+            arrayOf<Any>(WuppThemeMode.EMBER)
         )
     }
 
@@ -57,7 +61,8 @@ class ExpressiveGroupChatScreenshotTest(private val theme: WuppThemeMode) {
             RowSample(maya, "Anyone bringing a camera?", last = false),
             RowSample(maya, "I have room in my bag.", first = false),
             RowSample(null, "Mine is charged!", last = false),
-            RowSample(null, "I'll bring it along.", first = false),
+            // A picked message of yours: its outline must show on the bubble.
+            RowSample(null, "I'll bring it along.", first = false, selected = true),
             RowSample(unknown, "I'll be there at six."),
             RowSample(lee, "See you by the entrance.", reaction = "👍 2")
         )
@@ -88,6 +93,7 @@ class ExpressiveGroupChatScreenshotTest(private val theme: WuppThemeMode) {
                             isLastInCluster = row.last,
                             senderDisplay = row.sender,
                             reactionBadgeText = row.reaction,
+                            isSelected = row.selected,
                             ghostPlayedActive = false,
                             onClickEditBadge = {},
                             onManualSendPlayedReceipt = {},
@@ -155,6 +161,7 @@ class ExpressiveGroupChatScreenshotTest(private val theme: WuppThemeMode) {
         val text: String,
         val first: Boolean = true,
         val last: Boolean = true,
-        val reaction: String = ""
+        val reaction: String = "",
+        val selected: Boolean = false
     )
 }

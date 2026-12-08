@@ -284,12 +284,11 @@ fun VoiceNoteBubble(
         }
     }
 
-    // In a bright group bubble the play button takes the bubble's own deep accent, so it still
-    // stands out when the fill is as light as the theme's primary colour.
+    // In a group bubble the play button takes that bubble's accent (the sender's colours, or yours).
     val vividTint = com.wa.beastclient.ui.theme.LocalVividBubbleTint.current
     val themeScheme = androidx.compose.material3.MaterialTheme.colorScheme
     val playButtonColor = vividTint?.accent ?: themeScheme.primary
-    val playIconColor = vividTint?.container ?: themeScheme.onPrimary
+    val playIconColor = vividTint?.onAccent ?: themeScheme.onPrimary
     // Material 3 Expressive play button: a filled circle that morphs into a soft cookie shape
     // while the note plays, so playing and paused read apart at a glance.
     val playMorph by androidx.compose.animation.core.animateFloatAsState(

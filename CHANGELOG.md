@@ -25,7 +25,7 @@
 - The big Chats title folds into the top bar as you scroll, and chat pictures get their own shapes: circles for contacts, rounded squares for groups, wavy shapes for unread chats, and a dial pad for unknown numbers.
 - Chats and groups with no photo get their own colorful picture made from playful shapes, instead of initials.
 - Incoming message bubbles stand out more from the chat background.
-- Group chats are more colorful: each person gets their own bright bubble color, your bubbles use your theme's color, and each person's picture sits next to their last message. Classic and Outline bubble styles keep their old look.
+- Group chats are more colorful: each person gets a soft Material You color from your theme's color family for their bubble, name, number and placeholder picture, in light and dark mode, and their picture sits next to their last message. Classic and Outline bubble styles keep their old look.
 - The nav bar is now a compact pill in the middle of the screen, only as wide as its tabs.
 - Slimmer chat bubbles: text bubbles fit their words, photos and videos without a caption drop the colored frame, and voice notes get a bigger play button.
 - Landscape and big screens: your chats list and the open chat now sit side by side, and photos and the emoji panel fit a sideways screen.
