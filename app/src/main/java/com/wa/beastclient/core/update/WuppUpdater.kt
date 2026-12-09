@@ -73,9 +73,11 @@ object WuppUpdater {
     private const val PREFS_NAME = "wupp_updater_prefs"
     private const val KEY_AUTO_CHECK = "auto_check_enabled"
     private const val KEY_INCLUDE_PRE_RELEASES = "include_pre_releases"
-    private const val KEY_SKIPPED_TAG = "skipped_release_tag"
+    // Release tag whose update sheet was already shown. Automatic checks never pop it again for that tag.
+    private const val KEY_SEEN_TAG = "seen_release_tag"
     private const val KEY_LAST_CHECK_MS = "last_check_ms"
-    private const val AUTO_CHECK_INTERVAL_MS = 60_000L
+    // Warm resumes re-check at most this often; a cold start or a manual check always asks GitHub.
+    private const val AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60_000L
     private const val UPDATE_CHANNEL_ID = "wupp_updates_channel"
     private const val UPDATE_NOTIFICATION_ID = 4209
 
@@ -93,9 +95,6 @@ object WuppUpdater {
 
     @Volatile
     private var initialized = false
-
-    @Volatile
-    private var dismissedInCurrentVisit = false
 
     @Volatile
     private var checkInFlight = false
@@ -138,21 +137,19 @@ object WuppUpdater {
     fun init(context: Context) {
         if (initialized) return
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(KEY_AUTO_CHECK, true)) {
-            prefs.edit().putBoolean(KEY_AUTO_CHECK, true).apply()
-        }
-        _autoCheckEnabled.value = true
+        _autoCheckEnabled.value = prefs.getBoolean(KEY_AUTO_CHECK, true)
         _includePreReleases.value = prefs.getBoolean(KEY_INCLUDE_PRE_RELEASES, false)
         initialized = true
     }
 
-    fun setAutoCheckEnabled(context: Context, @Suppress("UNUSED_PARAMETER") enabled: Boolean) {
+    fun setAutoCheckEnabled(context: Context, enabled: Boolean) {
         init(context)
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putBoolean(KEY_AUTO_CHECK, true)
+            .putBoolean(KEY_AUTO_CHECK, enabled)
             .apply()
-        _autoCheckEnabled.value = true
+        _autoCheckEnabled.value = enabled
+        if (!enabled) cancelUpdateNotification(context.applicationContext)
     }
 
     fun setIncludePreReleases(context: Context, enabled: Boolean) {
@@ -180,44 +177,20 @@ object WuppUpdater {
         }
     }
 
+    /** Opens the sheet on request (Settings row or notification tap), even for a release already seen. */
     fun openPromptDialog() {
-        dismissedInCurrentVisit = false
         _showPromptDialog.value = true
-    }
-
-    fun onAppBackgrounded() {
-        dismissedInCurrentVisit = false
     }
 
     suspend fun onAppOpened(context: Context) {
         val appCtx = context.applicationContext
         init(appCtx)
         if (!_autoCheckEnabled.value) return
-        val current = _state.value
-        if (!dismissedInCurrentVisit &&
-            (current is UpdateUiState.UpdateAvailable || current is UpdateUiState.ReadyToInstall)
-        ) {
-            _showPromptDialog.value = true
-        }
         checkForUpdates(appCtx, silent = true)
     }
 
-    fun dismissPromptDialog(context: Context, skipVersion: Boolean = false) {
-        dismissedInCurrentVisit = true
+    fun dismissPromptDialog() {
         _showPromptDialog.value = false
-        if (skipVersion) {
-            val tag = when (val s = _state.value) {
-                is UpdateUiState.UpdateAvailable -> s.release.tagName
-                is UpdateUiState.ReadyToInstall -> s.release.tagName
-                else -> null
-            }
-            if (!tag.isNullOrBlank()) {
-                context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .putString(KEY_SKIPPED_TAG, tag)
-                    .apply()
-            }
-        }
     }
 
     suspend fun checkForUpdates(context: Context, silent: Boolean): UpdateUiState {
@@ -225,12 +198,8 @@ object WuppUpdater {
         init(appCtx)
         val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-        if (!silent) {
-            dismissedInCurrentVisit = false
-        }
-
         if (_state.value is UpdateUiState.Downloading) {
-            if (!silent || !dismissedInCurrentVisit) _showPromptDialog.value = true
+            if (!silent) _showPromptDialog.value = true
             return _state.value
         }
 
@@ -239,13 +208,7 @@ object WuppUpdater {
             val now = System.currentTimeMillis()
             val lastCheck = prefs.getLong(KEY_LAST_CHECK_MS, 0L)
             if (now - lastCheck < AUTO_CHECK_INTERVAL_MS && _state.value !is UpdateUiState.Idle) {
-                val cur = _state.value
-                if (!dismissedInCurrentVisit &&
-                    (cur is UpdateUiState.UpdateAvailable || cur is UpdateUiState.ReadyToInstall)
-                ) {
-                    _showPromptDialog.value = true
-                }
-                return cur
+                return _state.value
             }
         }
 
@@ -275,14 +238,22 @@ object WuppUpdater {
                             UpdateUiState.UpdateAvailable(release)
                         }
                         _state.value = nextState
-                        if (!silent || !dismissedInCurrentVisit) {
+                        // Automatic checks pop the sheet and notification once per release; after
+                        // that the update only shows as a badge in Settings. Asking by hand always opens it.
+                        // Re-read the switch: it may have been turned off while the request was running.
+                        val promptNow = !silent ||
+                            (_autoCheckEnabled.value && prefs.getString(KEY_SEEN_TAG, null) != release.tagName)
+                        if (promptNow) {
+                            prefs.edit().putString(KEY_SEEN_TAG, release.tagName).apply()
                             _showPromptDialog.value = true
-                            postUpdateNotification(appCtx, release)
+                            if (silent) postUpdateNotification(appCtx, release)
                         }
                         nextState
                     } else {
                         val upToDate = UpdateUiState.UpToDate(current, System.currentTimeMillis())
                         _state.value = upToDate
+                        // The sheet has nothing to show; don't leave an invisible prompt blocking other dialogs.
+                        _showPromptDialog.value = false
                         upToDate
                     }
                 },
@@ -292,6 +263,7 @@ object WuppUpdater {
                         silent = silent
                     )
                     _state.value = errorState
+                    _showPromptDialog.value = false
                     errorState
                 }
             )
@@ -777,6 +749,11 @@ object WuppUpdater {
             .setContentIntent(pendingIntent)
             .build()
         nm.notify(UPDATE_NOTIFICATION_ID, notification)
+    }
+
+    private fun cancelUpdateNotification(context: Context) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(UPDATE_NOTIFICATION_ID)
     }
 
     fun isNewerVersion(remote: String, current: String): Boolean {

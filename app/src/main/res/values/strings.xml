@@ -1333,6 +1333,8 @@
     <string name="home_report_a_bug_issue">Report a Bug / Issue</string>
     <string name="home_tester_channel_fetches_github_pre_releases">Tester channel — fetches GitHub pre-releases before public rollout.</string>
     <string name="home_receive_pre_release_updates">Receive Pre-release Updates</string>
+    <string name="home_check_updates_automatically">Check for updates automatically</string>
+    <string name="home_check_updates_automatically_subtitle">Shows each new release once. When off, check by hand here.</string>
     <string name="home_check_for_updates">Check for Updates</string>
     <string name="home_updates_amp_github_support">Updates &amp; GitHub Support</string>
     <string name="home_installed_v">Installed v%1$s</string>

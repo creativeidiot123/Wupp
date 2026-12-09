@@ -7132,6 +7132,7 @@ private fun ToolsVaultTab(
     val isSwitchingAccount by viewModel.isSwitchingAccount.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val includePreReleases by viewModel.includePreReleases.collectAsStateWithLifecycle()
+    val autoUpdateEnabled by viewModel.autoUpdateEnabled.collectAsStateWithLifecycle()
     var ownProfile by remember { mutableStateOf(OwnProfileUi()) }
     var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.ALL) }
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -8933,6 +8934,14 @@ private fun ToolsVaultTab(
                                     else -> viewModel.checkForUpdates(silent = false)
                                 }
                             }
+                        )
+                        ExpressiveSegmentedSwitchRow(
+                            icon = WuppGlyphs.RefreshWave,
+                            title = stringResource(R.string.home_check_updates_automatically),
+                            subtitle = stringResource(R.string.home_check_updates_automatically_subtitle),
+                            checked = autoUpdateEnabled,
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onCheckedChange = { viewModel.setAutoUpdateEnabled(it) }
                         )
                         ExpressiveSegmentedSwitchRow(
                             icon = WuppGlyphs.Flask,

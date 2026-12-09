@@ -852,8 +852,7 @@ open class MainActivity : FragmentActivity() {
                         onDownloadToDevice = { release, apkPath -> vm.downloadUpdateToDevice(release, apkPath) },
                         onInstall = { apkFile -> vm.installDownloadedApk(apkFile) },
                         onInstallExternal = { apkFile -> vm.installExternalApkFallback(apkFile) },
-                        onSkipVersion = { vm.dismissUpdatePrompt(skipVersion = false) },
-                        onDismiss = { vm.dismissUpdatePrompt(skipVersion = false) }
+                        onDismiss = { vm.dismissUpdatePrompt() }
                     )
                 }
 
@@ -993,7 +992,6 @@ open class MainActivity : FragmentActivity() {
         AppLockManager.onAppBackgrounded()
         WaRealtimeService.isUiForeground = false
         CallStateManager.onAppForegroundChanged(false)
-        WuppUpdater.onAppBackgrounded()
         com.wa.beastclient.domain.stealth.HistorySessionCleaner.markUiStopped(this)
     }
 }

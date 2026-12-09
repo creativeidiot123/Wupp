@@ -1278,6 +1278,8 @@
     <string name="home_report_a_bug_issue">Segnala un bug</string>
     <string name="home_tester_channel_fetches_github_pre_releases">Canale tester: scarica le versioni preliminari da GitHub prima del rilascio pubblico.</string>
     <string name="home_receive_pre_release_updates">Ricevi versioni preliminari</string>
+    <string name="home_check_updates_automatically">Cerca aggiornamenti automaticamente</string>
+    <string name="home_check_updates_automatically_subtitle">Mostra ogni nuova versione una sola volta. Se disattivato, controlla qui a mano.</string>
     <string name="home_check_for_updates">Controlla aggiornamenti</string>
     <string name="home_updates_amp_github_support">Aggiornamenti e supporto GitHub</string>
     <string name="home_installed_v">Installata v%1$s</string>

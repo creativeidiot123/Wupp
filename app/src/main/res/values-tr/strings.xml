@@ -923,6 +923,8 @@
     <string name="home_report_a_bug_issue">Hata bildir</string>
     <string name="home_tester_channel_fetches_github_pre_releases">Test kanalı: GitHub ön sürümlerini herkese açık yayından önce alır.</string>
     <string name="home_receive_pre_release_updates">Ön sürüm güncellemelerini al</string>
+    <string name="home_check_updates_automatically">Güncellemeleri otomatik denetle</string>
+    <string name="home_check_updates_automatically_subtitle">Her yeni sürümü bir kez gösterir. Kapalıyken buradan elle denetleyin.</string>
     <string name="home_check_for_updates">Güncellemeleri denetle</string>
     <string name="home_updates_amp_github_support">Güncellemeler ve GitHub desteği</string>
     <string name="home_installed_v">v%1$s yüklü</string>

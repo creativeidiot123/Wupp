@@ -3497,8 +3497,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         WuppUpdater.openPromptDialog()
     }
 
-    fun dismissUpdatePrompt(skipVersion: Boolean = false) {
-        WuppUpdater.dismissPromptDialog(appContext, skipVersion = skipVersion)
+    fun dismissUpdatePrompt() {
+        WuppUpdater.dismissPromptDialog()
     }
 
     fun setAutoUpdateEnabled(enabled: Boolean) {

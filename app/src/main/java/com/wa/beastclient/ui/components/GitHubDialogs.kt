@@ -360,7 +360,6 @@ fun AppUpdateDialog(
     onDownloadToDevice: ((AppReleaseInfo, String?) -> Unit)? = null,
     onInstall: (File) -> Unit,
     onInstallExternal: (File) -> Unit = {},
-    onSkipVersion: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val colors = LocalWaColors.current
@@ -398,7 +397,8 @@ fun AppUpdateDialog(
     }
 
     ModalBottomSheet(
-        onDismissRequest = { if (!isDownloading) onDismiss() },
+        // Always closable: a running download keeps going in the background.
+        onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = colors.appSurface,
         contentColor = colors.textPrimary,
@@ -411,6 +411,7 @@ fun AppUpdateDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 22.dp)
         ) {
