@@ -34,14 +34,10 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,7 +52,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -75,6 +70,12 @@ import com.wa.beastclient.domain.appearance.mergeFilterBarSubset
 import com.wa.beastclient.domain.appearance.resolveFilterBarOrder
 import com.wa.beastclient.domain.lists.ChatList
 import com.wa.beastclient.ui.HomeFilterChip
+import com.wa.beastclient.ui.haptics.FilledTonalButton
+import com.wa.beastclient.ui.haptics.IconButton
+import com.wa.beastclient.ui.haptics.Switch
+import com.wa.beastclient.ui.haptics.TextButton
+import com.wa.beastclient.ui.haptics.rememberTapHaptic
+import com.wa.beastclient.ui.haptics.rememberToggleHaptic
 import com.wa.beastclient.ui.icons.Icon
 import sh.calvin.reorderable.ReorderableColumn
 
@@ -165,7 +166,10 @@ fun FilterBarEditorDialog(
     onDismiss: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    val haptics = LocalHapticFeedback.current
+    val toggleTick = rememberToggleHaptic()
+    val moveTick = rememberTapHaptic(HapticFeedbackType.SegmentTick)
+    val dragStartTick = rememberTapHaptic(HapticFeedbackType.GestureThresholdActivate)
+    val dragEndTick = rememberTapHaptic(HapticFeedbackType.GestureEnd)
     val appearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
     val listsById = remember(chatLists) { chatLists.associateBy { it.id } }
 
@@ -197,7 +201,7 @@ fun FilterBarEditorDialog(
     }
 
     fun setShown(chip: HomeFilterChip, show: Boolean) {
-        haptics.performHapticFeedback(if (show) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+        toggleTick(show)
         HomeAppearanceManager.update { cfg ->
             cfg.copy(hiddenFilters = if (show) cfg.hiddenFilters - chip.name else cfg.hiddenFilters + chip.name)
         }
@@ -221,7 +225,7 @@ fun FilterBarEditorDialog(
                         commitRows()
                     },
                     verticalArrangement = Arrangement.spacedBy(2.dp),
-                    onMove = { haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+                    onMove = { moveTick() }
                 ) { index, rowKey, isDragging ->
                     key(rowKey) {
                         ReorderableItem {
@@ -263,11 +267,11 @@ fun FilterBarEditorDialog(
                                         .draggableHandle(
                                             onDragStarted = {
                                                 dragging = true
-                                                haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                                                dragStartTick()
                                             },
                                             onDragStopped = {
                                                 dragging = false
-                                                haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                                                dragEndTick()
                                             }
                                         ),
                                     contentAlignment = Alignment.Center

@@ -187,6 +187,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import com.wa.beastclient.ui.haptics.OutlinedButton
+import com.wa.beastclient.ui.haptics.SmallFloatingActionButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import com.wa.beastclient.ui.haptics.Surface
@@ -3766,7 +3767,7 @@ fun ChatScreen(
                             animationSpec = scrollFabMotion.fastSpatialSpec(),
                             label = "scroll_fab_corner"
                         )
-                        androidx.compose.material3.SmallFloatingActionButton(
+                        SmallFloatingActionButton(
                             onClick = { scope.launch { listState.animateScrollToItem(0) } },
                             interactionSource = scrollFabInteraction,
                             shape = RoundedCornerShape(scrollFabCorner),
