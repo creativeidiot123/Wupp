@@ -59,10 +59,10 @@ import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import com.wa.beastclient.ui.icons.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
+import com.wa.beastclient.ui.haptics.IconButton
+import com.wa.beastclient.ui.haptics.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wa.beastclient.ui.haptics.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue

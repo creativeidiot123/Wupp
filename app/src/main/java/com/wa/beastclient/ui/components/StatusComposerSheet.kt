@@ -37,10 +37,10 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material3.Button
+import com.wa.beastclient.ui.haptics.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.wa.beastclient.ui.haptics.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import com.wa.beastclient.ui.icons.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -338,7 +338,7 @@ fun StatusComposerSheet(
                     }
                 }
 
-                androidx.compose.material3.OutlinedButton(
+                com.wa.beastclient.ui.haptics.OutlinedButton(
                     onClick = { statusCamera.open() },
                     enabled = !isSharing,
                     shape = RoundedCornerShape(WuppRadius.Large),
@@ -486,7 +486,7 @@ fun StatusComposerSheet(
             }
 
             // The old way still works: hand it to official WhatsApp to post.
-            androidx.compose.material3.TextButton(
+            com.wa.beastclient.ui.haptics.TextButton(
                 onClick = {
                     if (!canShare) return@TextButton
                     isSharing = true

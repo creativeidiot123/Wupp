@@ -19,12 +19,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material3.Button
+import com.wa.beastclient.ui.haptics.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
+import com.wa.beastclient.ui.haptics.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import com.wa.beastclient.ui.haptics.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable

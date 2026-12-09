@@ -37,21 +37,21 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Button
+import com.wa.beastclient.ui.haptics.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
+import com.wa.beastclient.ui.haptics.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.wa.beastclient.ui.haptics.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import com.wa.beastclient.ui.icons.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import com.wa.beastclient.ui.haptics.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wa.beastclient.ui.haptics.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -360,7 +360,6 @@ fun AppUpdateDialog(
     onDownloadToDevice: ((AppReleaseInfo, String?) -> Unit)? = null,
     onInstall: (File) -> Unit,
     onInstallExternal: (File) -> Unit = {},
-    onSkipVersion: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val colors = LocalWaColors.current
@@ -398,7 +397,8 @@ fun AppUpdateDialog(
     }
 
     ModalBottomSheet(
-        onDismissRequest = { if (!isDownloading) onDismiss() },
+        // Always closable: a running download keeps going in the background.
+        onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = colors.appSurface,
         contentColor = colors.textPrimary,
@@ -411,6 +411,7 @@ fun AppUpdateDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 22.dp)
         ) {

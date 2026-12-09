@@ -19,7 +19,12 @@ data class WuppAccount(
     val ownJid: String = "",
     val pushName: String = "",
     val createdAtMs: Long = System.currentTimeMillis(),
-    val lastActiveAtMs: Long = System.currentTimeMillis()
+    val lastActiveAtMs: Long = System.currentTimeMillis(),
+    /**
+     * Color (ARGB) that marks this account's chats in the unified inbox, picked in the account
+     * sheet. Null means the automatic color from the account's place in the list.
+     */
+    val color: Int? = null
 ) {
     val displayPhone: String
         get() {
@@ -204,6 +209,20 @@ object AccountManager {
             val updated = _accounts.value.map { acc ->
                 if (acc.id == accountId) acc.copy(label = cleanLabel) else acc
             }
+            _accounts.value = updated
+            persistLocked(registryPrefs(context), updated, _activeAccountId.value)
+        }
+    }
+
+    /** Sets the unified inbox color of [accountId]; null goes back to the automatic one. */
+    fun setAccountColor(context: Context, accountId: String, color: Int?) {
+        init(context)
+        if (ProcessSlot.isSlot) return
+        synchronized(this) {
+            val updated = _accounts.value.map { acc ->
+                if (acc.id == accountId) acc.copy(color = color) else acc
+            }
+            if (updated == _accounts.value) return
             _accounts.value = updated
             persistLocked(registryPrefs(context), updated, _activeAccountId.value)
         }
@@ -519,6 +538,7 @@ internal fun encodeAccountsJson(accounts: List<WuppAccount>): String {
                 put("pushName", acc.pushName)
                 put("createdAtMs", acc.createdAtMs)
                 put("lastActiveAtMs", acc.lastActiveAtMs)
+                acc.color?.let { put("color", it) }
             }
         )
     }
@@ -540,7 +560,8 @@ internal fun decodeAccountsJson(raw: String?): List<WuppAccount> {
                 ownJid = obj.optString("ownJid"),
                 pushName = obj.optString("pushName"),
                 createdAtMs = obj.optLong("createdAtMs", 0L),
-                lastActiveAtMs = obj.optLong("lastActiveAtMs", 0L)
+                lastActiveAtMs = obj.optLong("lastActiveAtMs", 0L),
+                color = if (obj.has("color")) obj.optLong("color").toInt() else null
             )
         }
         out

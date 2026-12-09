@@ -74,6 +74,7 @@
     <string name="chat_peek_delete">حذف</string>
     <string name="chat_peek_group_badge">مجموعة</string>
     <string name="chat_input_placeholder">رسالة</string>
+    <string name="chat_input_placeholder_from_account">رسالة من %1$s</string>
     <string name="chat_announce_only_hint">المشرفون فقط يمكنهم إرسال الرسائل</string>
     <string name="chat_no_messages">لم تتم مزامنة أي رسائل في هذه الدردشة بعد</string>
     <string name="chat_replying_to">الرد على %1$s</string>
@@ -270,6 +271,8 @@
     <string name="settings_notify_preview_subtitle">إظهار المرسل ونص الرسالة في الإشعارات (أخفها للخصوصية على شاشة القفل)</string>
     <string name="settings_notify_vibrate_title">الاهتزاز مع التنبيهات</string>
     <string name="settings_notify_vibrate_subtitle">الاهتزاز عند وصول إشعارات رسائل جديدة</string>
+    <string name="settings_tap_haptics_title">الاهتزاز عند اللمس</string>
+    <string name="settings_tap_haptics_subtitle">اهتزاز خفيف عند لمس الأزرار والمفاتيح والقوائم. يتبع إعداد الاهتزاز عند اللمس في هاتفك.</string>
     <string name="settings_manage_storage_title">إدارة التخزين والذاكرة المؤقتة</string>
     <string name="settings_manage_storage_subtitle">فحص قاعدة البيانات وخزنة الوسائط المحفوظة، ومسح الذاكرة المؤقتة بأمان</string>
     <string name="chat_quoted_not_found">الرسالة الأصلية غير موجودة على هذا الجهاز</string>
@@ -301,7 +304,6 @@
     <string name="ui_account_switcher_label_optional">التسمية (اختياري)</string>
     <string name="ui_account_switcher_work_personal_alt">العمل، شخصي، بديل…</string>
     <string name="ui_account_switcher_create_switch">إنشاء وتبديل</string>
-    <string name="ui_account_switcher_rename_account">إعادة تسمية الحساب</string>
     <string name="ui_account_switcher_account_label">تسمية الحساب</string>
     <string name="ui_account_switcher_this_deletes_this_account_s">يحذف هذا قاعدة بيانات Wupp المحلية لهذا الحساب ومفاتيح الجلسة المرتبطة ووسائط الخزنة على هذا الهاتف. لا يؤثر على تطبيق واتساب في هاتفك الأساسي.</string>
     <string name="ui_chat_emoji_picker_dock_tap_search_to_find_animated">انقر على البحث للعثور على صور GIF متحركة من الويب</string>
@@ -706,7 +708,6 @@
     <string name="home_appearance_reduced_motion">تقليل الحركة</string>
     <string name="home_appearance_display_text_under_navigation_icons">عرض النص تحت أيقونات التنقل</string>
     <string name="home_appearance_show_tab_labels">إظهار أسماء التبويبات</string>
-    <string name="home_appearance_all_unread_favorites_and_groups">الكل، غير المقروءة، المفضلة، والمجموعات</string>
     <string name="home_appearance_show_filter_chips">إظهار أزرار التصفية</string>
     <string name="home_appearance_keep_inline_search_visible_at_the">إبقاء البحث ظاهرًا في الأعلى</string>
     <string name="home_appearance_show_search_bar">إظهار شريط البحث</string>
@@ -1255,6 +1256,8 @@
     <string name="home_report_a_bug_issue">الإبلاغ عن خطأ / مشكلة</string>
     <string name="home_tester_channel_fetches_github_pre_releases">قناة المختبرين — تجلب الإصدارات التجريبية من GitHub قبل الإطلاق العام.</string>
     <string name="home_receive_pre_release_updates">استلام التحديثات التجريبية</string>
+    <string name="home_check_updates_automatically">التحقق من التحديثات تلقائيًا</string>
+    <string name="home_check_updates_automatically_subtitle">يعرض كل إصدار جديد مرة واحدة. عند الإيقاف، تحقّق يدويًا من هنا.</string>
     <string name="home_check_for_updates">البحث عن تحديثات</string>
     <string name="home_updates_amp_github_support">التحديثات ودعم GitHub</string>
     <string name="home_installed_v">المثبت v%1$s</string>
@@ -1354,6 +1357,7 @@
     <string name="home_back_to_all_settings">العودة إلى كل الإعدادات</string>
     <string name="home_contacts_permission_not_granted_showing_server">لم يُمنح إذن جهات الاتصال — تُعرض أسماء الخادم والأرقام فقط</string>
     <string name="home_unread_mention">إشارة غير مقروءة</string>
+    <string name="home_unread_reaction">تفاعل جديد</string>
     <string name="home_announcements">الإعلانات</string>
     <string name="home_view_all">عرض الكل (%1$s)</string>
     <string name="home_show_less">عرض أقل</string>
@@ -1374,7 +1378,6 @@
     <string name="home_your_chats_will_appear_here">ستظهر دردشاتك هنا</string>
     <string name="home_syncing_your_conversations">جارٍ مزامنة محادثاتك...</string>
     <string name="home_message_matches">رسائل مطابقة (%1$s)</string>
-    <string name="home_more_filters">المزيد من الفلاتر</string>
     <string name="home_d_elapsed_d_h_before_meta">مضى %1$s يوم · %2$s يوم (%3$s ساعة) قبل أن تفصل Meta الأجهزة المرتبطة. افتح واتساب الرسمي على الجهاز الأساسي.</string>
     <string name="home_no_recent_calls_yet_tap_any">لا توجد مكالمات حديثة بعد — انقر على أي جهة اتصال بالأسفل لبدء مكالمة.</string>
     <string name="home_no_matching_call_history">لا يوجد سجل مكالمات مطابق</string>
@@ -2246,6 +2249,10 @@
     <string name="unified_switcher_all_connected">تبقى كل حساباتك المرتبطة متصلة. تبقى الدردشات والوسائط والإعدادات منفصلة.</string>
     <string name="unified_switcher_connected">متصل</string>
     <string name="unified_account_badge_description">الحساب: %1$s</string>
+    <string name="account_edit_title">تعديل الحساب</string>
+    <string name="account_inbox_color_title">لون صندوق الوارد</string>
+    <string name="account_inbox_color_hint">في صندوق الوارد الموحّد، تظهر دردشات هذا الحساب بخط رفيع بهذا اللون على حافتها. الحساب الذي تستخدمه الآن بلا خط.</string>
+    <string name="account_inbox_color_option">اللون %1$d</string>
     <string name="unified_account_not_connected">هذا الحساب غير متصل الآن. حاول مرة أخرى بعد قليل.</string>
     <string name="unified_manage_accounts_in_main">أضف الحسابات أو أعد تسميتها أو احذفها من شاشة Wupp الرئيسية.</string>
     <string name="home_appearance_default_filter_title">تفتح الدردشات على</string>
@@ -2291,4 +2298,10 @@
         <item quantity="many">%1$d يومًا</item>
         <item quantity="other">%1$d يوم</item>
     </plurals>
+    <string name="home_filter_people">الأشخاص</string>
+    <string name="home_filters_edit_title">تعديل الفلاتر</string>
+    <string name="home_filters_edit_hint">اسحب المقبض لإعادة الترتيب. أوقف أي فلتر لإخفائه. انقر على الفلتر المحدد مرة أخرى لعرض كل الدردشات.</string>
+    <string name="home_filters_edit_list">تعديل %1$s</string>
+    <string name="home_filters_delete_list">حذف %1$s</string>
+    <string name="home_appearance_filter_chips_subtitle">المجموعات والأشخاص وقوائمك الخاصة</string>
 </resources>

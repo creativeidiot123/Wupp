@@ -1,6 +1,6 @@
 package com.wa.beastclient.ui.screens
 
-import androidx.compose.material3.ripple
+import com.wa.beastclient.ui.haptics.ripple
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.core.i18n.appString
 
@@ -133,7 +133,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
@@ -160,13 +159,13 @@ import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.wa.beastclient.ui.haptics.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.Card
+import com.wa.beastclient.ui.haptics.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.wa.beastclient.ui.haptics.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -182,18 +181,19 @@ import com.wa.beastclient.ui.motion.awaitScreenSettled
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.material3.IconButton
+import com.wa.beastclient.ui.haptics.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.OutlinedButton
+import com.wa.beastclient.ui.haptics.OutlinedButton
+import com.wa.beastclient.ui.haptics.SmallFloatingActionButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.wa.beastclient.ui.haptics.Surface
+import com.wa.beastclient.ui.haptics.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wa.beastclient.ui.haptics.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.TopAppBar
@@ -3686,88 +3686,98 @@ fun ChatScreen(
 
                 val showMentionJumpOrb = unreadMentionsForChat.isNotEmpty() && actionMenuTarget == null
                 val showScrollOrb = showScrollToBottom && actionMenuTarget == null
-                if (showMentionJumpOrb || showScrollOrb) {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 12.dp, bottom = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (showMentionJumpOrb) {
-                            val mentionOrbInteraction = remember { MutableInteractionSource() }
-                            Box(
-                                modifier = Modifier.size(44.dp),
-                                contentAlignment = Alignment.BottomCenter
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .expressivePressScale(mentionOrbInteraction, pressedScale = 0.88f)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (colors.isDark) Color(0xD9202529) else Color(0xEBFFFFFF)
-                                        )
-                                        .clickable(
-                                            interactionSource = mentionOrbInteraction,
-                                            indication = ripple()
-                                        ) {
-                                            val nextTarget = unreadMentionsForChat.firstOrNull()
-                                            if (nextTarget != null) {
-                                                jumpToMentionMessage(nextTarget.messageId)
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AlternateEmail,
-                                        contentDescription = appString(R.string.chat_jump_to_unread_mention),
-                                        tint = colors.brightGreen,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                if (unreadMentionsForChat.size > 1) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .clip(RoundedCornerShape(WuppRadius.Small))
-                                            .background(colors.brightGreen)
-                                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = if (unreadMentionsForChat.size > 99) "99+" else unreadMentionsForChat.size.toString(),
-                                            color = colors.brightGreen.contrastingContentColor(),
-                                            fontSize = WuppTextSize.Micro,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        if (showScrollOrb) {
-                            val scrollOrbInteraction = remember { MutableInteractionSource() }
+                // Always composed so the scroll button can animate out, not just vanish.
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 12.dp, bottom = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (showMentionJumpOrb) {
+                        val mentionOrbInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier.size(44.dp),
+                            contentAlignment = Alignment.BottomCenter
+                        ) {
                             Box(
                                 modifier = Modifier
                                     .size(38.dp)
-                                    .expressivePressScale(scrollOrbInteraction, pressedScale = 0.88f)
+                                    .expressivePressScale(mentionOrbInteraction, pressedScale = 0.88f)
                                     .clip(CircleShape)
                                     .background(
                                         if (colors.isDark) Color(0xD9202529) else Color(0xEBFFFFFF)
                                     )
                                     .clickable(
-                                        interactionSource = scrollOrbInteraction,
+                                        interactionSource = mentionOrbInteraction,
                                         indication = ripple()
-                                    ) { scope.launch { listState.animateScrollToItem(0) } },
+                                    ) {
+                                        val nextTarget = unreadMentionsForChat.firstOrNull()
+                                        if (nextTarget != null) {
+                                            jumpToMentionMessage(nextTarget.messageId)
+                                        }
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.KeyboardDoubleArrowDown,
-                                    contentDescription = appString(R.string.chat_scroll_to_latest_message),
-                                    tint = colors.textPrimary.copy(alpha = 0.90f),
-                                    modifier = Modifier.size(21.dp)
+                                    imageVector = Icons.Rounded.AlternateEmail,
+                                    contentDescription = appString(R.string.chat_jump_to_unread_mention),
+                                    tint = colors.brightGreen,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
+                            if (unreadMentionsForChat.size > 1) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .clip(RoundedCornerShape(WuppRadius.Small))
+                                        .background(colors.brightGreen)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (unreadMentionsForChat.size > 99) "99+" else unreadMentionsForChat.size.toString(),
+                                        color = colors.brightGreen.contrastingContentColor(),
+                                        fontSize = WuppTextSize.Micro,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    // M3 Expressive small FAB: tonal secondary container, springs in and out
+                    // with the theme's motion scheme, and its corners round off while pressed
+                    // like the send button.
+                    val scrollFabMotion = MaterialTheme.motionScheme
+                    AnimatedVisibility(
+                        visible = showScrollOrb,
+                        enter = scaleIn(
+                            animationSpec = scrollFabMotion.fastSpatialSpec(),
+                            initialScale = 0.6f
+                        ) + fadeIn(scrollFabMotion.fastEffectsSpec()),
+                        exit = scaleOut(
+                            animationSpec = scrollFabMotion.fastEffectsSpec(),
+                            targetScale = 0.6f
+                        ) + fadeOut(scrollFabMotion.fastEffectsSpec())
+                    ) {
+                        val scrollFabInteraction = remember { MutableInteractionSource() }
+                        val scrollFabPressed by scrollFabInteraction.collectIsPressedAsState()
+                        val scrollFabCorner by animateDpAsState(
+                            targetValue = if (scrollFabPressed) 20.dp else 12.dp,
+                            animationSpec = scrollFabMotion.fastSpatialSpec(),
+                            label = "scroll_fab_corner"
+                        )
+                        SmallFloatingActionButton(
+                            onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                            interactionSource = scrollFabInteraction,
+                            shape = RoundedCornerShape(scrollFabCorner),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = appString(R.string.chat_scroll_to_latest_message)
+                            )
                         }
                     }
                 }
@@ -4395,10 +4405,26 @@ fun ChatScreen(
                                                 }
                                                 Spacer(modifier = Modifier.width(6.dp))
                                             }
+                                            // With more than one linked account, the empty box says which one
+                                            // sends ("Message from Work"), using the account's own name.
+                                            // Collected here, not inside the empty-text branch, so typing
+                                            // doesn't start and stop the collectors.
+                                            val wuppAccounts by com.wa.beastclient.domain.accounts.AccountManager.accounts.collectAsStateWithLifecycle()
+                                            val sendingAccountId by com.wa.beastclient.domain.accounts.AccountManager.activeAccountId.collectAsStateWithLifecycle()
+                                            val sendingAccountName = wuppAccounts
+                                                .takeIf { list -> list.count { it.ownJid.isNotBlank() } > 1 }
+                                                ?.firstOrNull { it.id == sendingAccountId }
+                                                ?.displayTitle
                                             Box(modifier = Modifier.weight(1f).padding(vertical = 5.dp)) {
                                                 if (draftValue.text.isEmpty()) {
                                                     Text(
-                                                        text = stringResource(R.string.chat_input_placeholder),
+                                                        text = if (sendingAccountName != null) {
+                                                            stringResource(R.string.chat_input_placeholder_from_account, sendingAccountName)
+                                                        } else {
+                                                            stringResource(R.string.chat_input_placeholder)
+                                                        },
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
                                                         color = colors.textSecondary,
                                                         fontSize = WuppTextSize.Title,
                                                         // Follow the chat's text direction (right edge for RTL).
@@ -6271,7 +6297,7 @@ fun ChatScreen(
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        androidx.compose.material3.Checkbox(
+                        com.wa.beastclient.ui.haptics.Checkbox(
                             checked = ghostGuardDontAskAgain,
                             onCheckedChange = { ghostGuardDontAskAgain = it }
                         )
@@ -6790,6 +6816,9 @@ internal fun MessageBubbleRow(
     albumItems: List<MessageEntity> = emptyList(),
     albumActions: MediaAlbumActions? = null
 ) {
+    // Selecting messages and tapping a sender's photo have no ripple, so they tick here.
+    val tickedToggleSelect = com.wa.beastclient.ui.haptics.tickThen(onToggleSelect)
+    val tickedSenderAvatar = com.wa.beastclient.ui.haptics.tickThen(onClickSenderAvatar)
     val isAlbum = albumItems.size >= com.wa.beastclient.ui.components.MEDIA_ALBUM_MIN_ITEMS && albumActions != null
     // The theme's colours, for things drawn outside the bubble (reactions, buttons beside it).
     val themeColors = LocalWaColors.current
@@ -7048,7 +7077,7 @@ internal fun MessageBubbleRow(
                     Modifier.clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = onToggleSelect
+                        onClick = tickedToggleSelect
                     )
                 } else Modifier
             )
@@ -7160,7 +7189,7 @@ internal fun MessageBubbleRow(
                                 Modifier.clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
-                                    onClick = onClickSenderAvatar
+                                    onClick = tickedSenderAvatar
                                 )
                             } else {
                                 Modifier
@@ -7693,7 +7722,7 @@ internal fun MessageBubbleRow(
                                         .combinedClickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
-                                            onClick = onToggleSelect,
+                                            onClick = tickedToggleSelect,
                                             onLongClick = onLongPress
                                         )
                                 )
@@ -8197,7 +8226,7 @@ internal fun MessageBubbleRow(
                                         .combinedClickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
-                                            onClick = onToggleSelect,
+                                            onClick = tickedToggleSelect,
                                             onLongClick = onLongPress
                                         )
                                 )
@@ -8279,7 +8308,7 @@ internal fun MessageBubbleRow(
                                         .combinedClickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
-                                            onClick = onToggleSelect,
+                                            onClick = tickedToggleSelect,
                                             onLongClick = onLongPress
                                         )
                                 )

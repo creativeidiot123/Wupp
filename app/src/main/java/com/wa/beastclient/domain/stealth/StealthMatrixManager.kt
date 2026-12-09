@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.BreakIterator
@@ -292,6 +293,8 @@ data class GlobalStealthConfig(
     val storageLockEnabled: Boolean = false,
     val autoRecordCalls: Boolean = false,
     val chatSoundsEnabled: Boolean = true,
+    /** A light tick on taps (buttons, rows, switches, menus). App-wide, like the theme. */
+    val tapHaptics: Boolean = true,
     val readPopupScope: ReadPopupScope = ReadPopupScope.BOTH,
     val readPopupPosition: ReadPopupPosition = ReadPopupPosition.BOTTOM,
     val localContactFallbackEnabled: Boolean = true,
@@ -416,6 +419,9 @@ object StealthMatrixManager {
     const val MEDIA_ALL = MEDIA_PHOTO or MEDIA_AUDIO or MEDIA_VIDEO or MEDIA_DOCUMENT
 
     private const val PREFS_NAME = "wa_stealth_prefs"
+    /** App-wide look settings, shared by every account (not scoped per account). */
+    private const val APPEARANCE_PREFS_NAME = "wupp_global_appearance"
+    private const val KEY_APPEARANCE_SEEDED = "appearance_seeded_v1"
     private const val KEY_GHOST_PRESENCE = "ghost_presence"
     private const val KEY_HIDE_READ = "hide_read_receipts"
     private const val KEY_BLUE_TICKS_AFTER_REPLY = "blue_ticks_after_reply"
@@ -548,6 +554,7 @@ object StealthMatrixManager {
     private const val KEY_STORAGE_LOCK_ENABLED = "storage_lock_enabled"
     private const val KEY_AUTO_RECORD_CALLS = "auto_record_calls"
     private const val KEY_CHAT_SOUNDS_ENABLED = "chat_sounds_enabled"
+    private const val KEY_TAP_HAPTICS = "tap_haptics"
     private const val KEY_STATUS_AUTO_ADVANCE = "status_auto_advance"
     private const val KEY_CONFIRM_STICKER_SEND = "confirm_sticker_send"
     private const val KEY_GROUP_MESSAGE_NOTIFICATIONS = "group_message_notifications"
@@ -633,7 +640,10 @@ object StealthMatrixManager {
                 .putBoolean(KEY_GALLERY_OFF_MIGRATED, true)
                 .apply()
         }
+        // The look and feel (theme, colors, Material You, fonts, bubbles, tap haptics) is
+        // app-wide, so every account and every account's process looks and feels the same.
         val loaded = readConfigFromPrefs(prefs, now)
+            .withAppearanceOf(readConfigFromPrefs(appearancePrefs(context, reloadFromDisk = true), now))
         // Language is app-wide; carry it across accounts (and migrate older installs once).
         val globalLang = LocaleHelper.storedGlobalLanguage(context)
         _config.value = if (globalLang != null) {
@@ -643,6 +653,83 @@ object StealthMatrixManager {
             loaded
         }
     }
+
+    /**
+     * The app-wide look file. The first time it's opened it's filled from the first account's
+     * own settings, so people keep the look they already picked instead of the default.
+     */
+    @Suppress("DEPRECATION")
+    private fun appearancePrefs(context: Context, reloadFromDisk: Boolean = false): SharedPreferences {
+        val app = context.applicationContext
+        // MODE_MULTI_PROCESS makes Android re-read the file if another account's process wrote it.
+        val global = app.getSharedPreferences(
+            APPEARANCE_PREFS_NAME,
+            if (reloadFromDisk) Context.MODE_MULTI_PROCESS else Context.MODE_PRIVATE
+        )
+        if (!global.getBoolean(KEY_APPEARANCE_SEEDED, false)) {
+            // Read only: another account's process may own that file. If two processes seed at
+            // once they read the same account, so the result is the same.
+            val firstAccountId = AccountManager.accounts.value.firstOrNull()?.id ?: AccountManager.DEFAULT_ACCOUNT_ID
+            val source = AccountManager.getScopedPreferences(app, PREFS_NAME, firstAccountId)
+            val seed = readConfigFromPrefs(source, System.currentTimeMillis())
+            writeAppearance(global.edit(), seed).putBoolean(KEY_APPEARANCE_SEEDED, true).apply()
+        }
+        return global
+    }
+
+    /**
+     * Picks up a look change made in another account's process. Each account runs in its own
+     * process with its own copy of the settings, so call this when a screen comes to the front.
+     */
+    fun refreshAppearance(context: Context) {
+        if (!initialized) return
+        val fromDisk = readConfigFromPrefs(appearancePrefs(context, reloadFromDisk = true), System.currentTimeMillis())
+        // StateFlow skips equal values, so an unchanged look doesn't redraw anything.
+        _config.update { it.withAppearanceOf(fromDisk) }
+    }
+
+    /** This config with the look-and-feel settings taken from [source]; everything else stays. */
+    internal fun GlobalStealthConfig.withAppearanceOf(source: GlobalStealthConfig): GlobalStealthConfig = copy(
+        themeMode = source.themeMode,
+        accentColor = source.accentColor,
+        pureBlackOled = source.pureBlackOled,
+        dynamicMaterialYou = source.dynamicMaterialYou,
+        useSystemFont = source.useSystemFont,
+        fontStyle = source.fontStyle,
+        customFontPath = source.customFontPath,
+        classicFlatLook = source.classicFlatLook,
+        bubbleCornerRadiusDp = source.bubbleCornerRadiusDp,
+        bubbleTails = source.bubbleTails,
+        bubbleTailOnTop = source.bubbleTailOnTop,
+        bubbleStyle = source.bubbleStyle,
+        tickStyle = source.tickStyle,
+        iconPack = source.iconPack,
+        customOutgoingBubbleArgb = source.customOutgoingBubbleArgb,
+        customIncomingBubbleArgb = source.customIncomingBubbleArgb,
+        tapHaptics = source.tapHaptics
+    )
+
+    /** Writes only the look settings, with the same keys the account files use. */
+    private fun writeAppearance(editor: SharedPreferences.Editor, c: GlobalStealthConfig): SharedPreferences.Editor =
+        editor
+            .putString(KEY_THEME_MODE, c.themeMode.storageKey)
+            .putBoolean(KEY_DARK_THEME, colorsForTheme(c.themeMode).isDark)
+            .putString(KEY_ACCENT_COLOR, c.accentColor.storageKey)
+            .putBoolean(KEY_PURE_BLACK_OLED, c.pureBlackOled)
+            .putBoolean(KEY_DYNAMIC_MATERIAL_YOU, c.dynamicMaterialYou)
+            .putBoolean(KEY_USE_SYSTEM_FONT, c.useSystemFont)
+            .putString(KEY_FONT_STYLE, c.fontStyle.storageKey)
+            .putString(KEY_CUSTOM_FONT_PATH, c.customFontPath)
+            .putBoolean(KEY_CLASSIC_LOOK, c.classicFlatLook)
+            .putInt(KEY_BUBBLE_CORNER_RADIUS_DP, c.bubbleCornerRadiusDp.coerceIn(4, 24))
+            .putBoolean(KEY_BUBBLE_TAILS, c.bubbleTails)
+            .putBoolean(KEY_BUBBLE_TAIL_ON_TOP, c.bubbleTailOnTop)
+            .putString(KEY_BUBBLE_STYLE, c.bubbleStyle.storageKey)
+            .putString(KEY_TICK_STYLE, c.tickStyle.storageKey)
+            .putString(KEY_ICON_PACK, c.iconPack.storageKey)
+            .putLong(KEY_CUSTOM_OUTGOING_BUBBLE_ARGB, c.customOutgoingBubbleArgb)
+            .putLong(KEY_CUSTOM_INCOMING_BUBBLE_ARGB, c.customIncomingBubbleArgb)
+            .putBoolean(KEY_TAP_HAPTICS, c.tapHaptics)
 
     /**
      * The redesign made Expressive Sans the default. Clean Sans was the old default and is saved
@@ -776,6 +863,7 @@ object StealthMatrixManager {
             storageLockEnabled = prefs.getBoolean(KEY_STORAGE_LOCK_ENABLED, false),
             autoRecordCalls = prefs.getBoolean(KEY_AUTO_RECORD_CALLS, false),
             chatSoundsEnabled = prefs.getBoolean(KEY_CHAT_SOUNDS_ENABLED, true),
+            tapHaptics = prefs.getBoolean(KEY_TAP_HAPTICS, true),
             readPopupScope = ReadPopupScope.fromStorageKey(prefs.getString(KEY_READ_POPUP_SCOPE, null)),
             readPopupPosition = ReadPopupPosition.fromStorageKey(prefs.getString(KEY_READ_POPUP_POSITION, null)),
             localContactFallbackEnabled = prefs.getBoolean(KEY_LOCAL_CONTACT_FALLBACK, true),
@@ -800,11 +888,17 @@ object StealthMatrixManager {
         )
 
     fun updateConfig(transform: (GlobalStealthConfig) -> GlobalStealthConfig) {
-        val previousLanguage = _config.value.appLanguage
-        val updated = transform(_config.value)
+        val previous = _config.value
+        val updated = transform(previous)
         _config.value = updated
-        if (updated.appLanguage != previousLanguage) {
+        if (updated.appLanguage != previous.appLanguage) {
             appContextRef?.let { LocaleHelper.saveGlobalLanguage(it, updated.appLanguage) }
+        }
+        // Look changed: save it to the shared file. Every look key is written, so a stale copy of
+        // that file in this process can't put back an older value. The account file still gets
+        // the look too (writeConfig below), so an older build reads the same look.
+        if (updated.withAppearanceOf(previous) != updated) {
+            appContextRef?.let { writeAppearance(appearancePrefs(it).edit(), updated).apply() }
         }
         if (::prefs.isInitialized) {
             writeConfig(prefs.edit(), updated).apply()
@@ -902,6 +996,7 @@ object StealthMatrixManager {
                 .putBoolean(KEY_STORAGE_LOCK_ENABLED, updated.storageLockEnabled)
                 .putBoolean(KEY_AUTO_RECORD_CALLS, updated.autoRecordCalls)
                 .putBoolean(KEY_CHAT_SOUNDS_ENABLED, updated.chatSoundsEnabled)
+                .putBoolean(KEY_TAP_HAPTICS, updated.tapHaptics)
                 .putString(KEY_READ_POPUP_SCOPE, updated.readPopupScope.storageKey)
                 .putString(KEY_READ_POPUP_POSITION, updated.readPopupPosition.storageKey)
                 .putBoolean(KEY_LOCAL_CONTACT_FALLBACK, updated.localContactFallbackEnabled)

@@ -79,6 +79,7 @@
     <string name="chat_peek_delete">Supprimer</string>
     <string name="chat_peek_group_badge">Groupe</string>
     <string name="chat_input_placeholder">Message</string>
+    <string name="chat_input_placeholder_from_account">Message depuis %1$s</string>
     <string name="chat_announce_only_hint">Seuls les administrateurs peuvent envoyer des messages</string>
     <string name="chat_no_messages">Aucun message synchronisé dans cette discussion pour le moment</string>
     <string name="chat_replying_to">Réponse à %1$s</string>
@@ -292,6 +293,8 @@
     <string name="settings_notify_preview_subtitle">Affiche l’expéditeur et le texte dans les notifications (à masquer pour plus de confidentialité sur l’écran de verrouillage)</string>
     <string name="settings_notify_vibrate_title">Vibrer pour les alertes</string>
     <string name="settings_notify_vibrate_subtitle">Vibre à l’arrivée d’une notification de nouveau message</string>
+    <string name="settings_tap_haptics_title">Retour haptique</string>
+    <string name="settings_tap_haptics_subtitle">Une légère vibration quand vous touchez des boutons, interrupteurs et menus. Suit le réglage de vibration tactile du téléphone.</string>
     <string name="settings_manage_storage_title">Stockage et cache</string>
     <string name="settings_manage_storage_subtitle">Consultez la base de données et le coffre de médias, et videz le cache temporaire en toute sécurité</string>
 
@@ -327,7 +330,6 @@
     <string name="ui_account_switcher_label_optional">Nom (facultatif)</string>
     <string name="ui_account_switcher_work_personal_alt">Travail, Perso, Autre…</string>
     <string name="ui_account_switcher_create_switch">Créer et basculer</string>
-    <string name="ui_account_switcher_rename_account">Renommer le compte</string>
     <string name="ui_account_switcher_account_label">Nom du compte</string>
     <string name="ui_account_switcher_this_deletes_this_account_s">Cela supprime de ce téléphone la base de données locale Wupp de ce compte, les clés de la session associée et les médias du coffre. Votre application WhatsApp principale n’est pas touchée.</string>
     <string name="ui_chat_emoji_picker_dock_tap_search_to_find_animated">Touchez Rechercher pour trouver des GIF animés sur le web</string>
@@ -728,7 +730,6 @@
     <string name="home_appearance_reduced_motion">Animations réduites</string>
     <string name="home_appearance_display_text_under_navigation_icons">Affiche le texte sous les icônes de navigation</string>
     <string name="home_appearance_show_tab_labels">Afficher le nom des onglets</string>
-    <string name="home_appearance_all_unread_favorites_and_groups">Toutes, Non lues, Favoris et Groupes</string>
     <string name="home_appearance_show_filter_chips">Afficher les filtres</string>
     <string name="home_appearance_keep_inline_search_visible_at_the">Garde la recherche visible en haut</string>
     <string name="home_appearance_show_search_bar">Afficher la barre de recherche</string>
@@ -1277,6 +1278,8 @@
     <string name="home_report_a_bug_issue">Signaler un bug</string>
     <string name="home_tester_channel_fetches_github_pre_releases">Canal de test : récupère les préversions GitHub avant leur sortie publique.</string>
     <string name="home_receive_pre_release_updates">Recevoir les préversions</string>
+    <string name="home_check_updates_automatically">Rechercher les mises à jour automatiquement</string>
+    <string name="home_check_updates_automatically_subtitle">Affiche chaque nouvelle version une seule fois. Désactivé, vérifiez ici manuellement.</string>
     <string name="home_check_for_updates">Rechercher des mises à jour</string>
     <string name="home_updates_amp_github_support">Mises à jour et support GitHub</string>
     <string name="home_installed_v">v%1$s installée</string>
@@ -1376,6 +1379,7 @@
     <string name="home_back_to_all_settings">Retour à tous les paramètres</string>
     <string name="home_contacts_permission_not_granted_showing_server">Accès aux contacts non accordé : seuls les noms et numéros du serveur s’affichent</string>
     <string name="home_unread_mention">Mention non lue</string>
+    <string name="home_unread_reaction">Nouvelle réaction</string>
     <string name="home_announcements">Annonces</string>
     <string name="home_view_all">Tout voir (%1$s)</string>
     <string name="home_show_less">Voir moins</string>
@@ -1396,7 +1400,6 @@
     <string name="home_your_chats_will_appear_here">Vos discussions apparaîtront ici</string>
     <string name="home_syncing_your_conversations">Synchronisation de vos conversations…</string>
     <string name="home_message_matches">Messages correspondants (%1$s)</string>
-    <string name="home_more_filters">Plus de filtres</string>
     <string name="home_d_elapsed_d_h_before_meta">%1$s j écoulés · %2$s j (%3$s h) avant que Meta ne dissocie les appareils compagnons. Ouvrez l’application WhatsApp officielle sur l’appareil principal.</string>
     <string name="home_no_recent_calls_yet_tap_any">Aucun appel récent. Touchez un contact ci-dessous pour appeler.</string>
     <string name="home_no_matching_call_history">Aucun appel correspondant</string>
@@ -2237,6 +2240,10 @@
     <string name="unified_switcher_all_connected">Tous vos comptes associés restent connectés. Les discussions, médias et paramètres restent séparés.</string>
     <string name="unified_switcher_connected">Connecté</string>
     <string name="unified_account_badge_description">Compte : %1$s</string>
+    <string name="account_edit_title">Modifier le compte</string>
+    <string name="account_inbox_color_title">Couleur dans la boîte</string>
+    <string name="account_inbox_color_hint">Dans la boîte de réception unifiée, les discussions de ce compte ont un fin trait de cette couleur sur le bord. Le compte que vous utilisez n\'en a pas.</string>
+    <string name="account_inbox_color_option">Couleur %1$d</string>
     <string name="unified_account_not_connected">Ce compte n\'est pas connecté pour le moment. Réessayez dans un instant.</string>
     <string name="unified_manage_accounts_in_main">Ajoutez, renommez ou supprimez des comptes depuis l\'écran principal de Wupp.</string>
     <string name="home_appearance_default_filter_title">Discussions s’ouvre sur</string>
@@ -2273,4 +2280,10 @@
         <item quantity="many">%1$d jours</item>
         <item quantity="other">%1$d jours</item>
     </plurals>
+    <string name="home_filter_people">Personnes</string>
+    <string name="home_filters_edit_title">Modifier les filtres</string>
+    <string name="home_filters_edit_hint">Faites glisser la poignée pour réorganiser. Désactivez un filtre pour le masquer. Touchez à nouveau un filtre sélectionné pour voir toutes les discussions.</string>
+    <string name="home_filters_edit_list">Modifier %1$s</string>
+    <string name="home_filters_delete_list">Supprimer %1$s</string>
+    <string name="home_appearance_filter_chips_subtitle">Groupes, personnes et vos propres listes</string>
 </resources>

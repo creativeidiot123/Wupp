@@ -33,7 +33,7 @@ import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import com.wa.beastclient.ui.haptics.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -418,10 +418,11 @@ internal fun CallToggleControl(
     modifier: Modifier = Modifier,
     label: String? = null
 ) {
+    val toggleTick = com.wa.beastclient.ui.haptics.rememberToggleHaptic()
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         FilledIconToggleButton(
             checked = checked,
-            onCheckedChange = { onClick() },
+            onCheckedChange = { on -> toggleTick(on); onClick() },
             shapes = IconButtonDefaults.toggleableShapes(),
             colors = IconButtonDefaults.filledIconToggleButtonColors(
                 containerColor = palette.control,
@@ -459,8 +460,9 @@ internal fun CallChromeButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val tick = com.wa.beastclient.ui.haptics.rememberTapHaptic()
     FilledIconButton(
-        onClick = onClick,
+        onClick = { tick(); onClick() },
         shapes = IconButtonDefaults.shapes(),
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = palette.control,
@@ -483,8 +485,9 @@ internal fun CallHangUpButton(
     height: Dp,
     modifier: Modifier = Modifier
 ) {
+    val tick = com.wa.beastclient.ui.haptics.rememberTapHaptic()
     FilledIconButton(
-        onClick = onClick,
+        onClick = { tick(); onClick() },
         shapes = IconButtonDefaults.shapes(
             shape = CircleShape,
             pressedShape = RoundedCornerShape(height * 0.3f)
@@ -516,6 +519,7 @@ internal fun CallRingingAction(
     size: Dp = 84.dp
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val tick = com.wa.beastclient.ui.haptics.rememberTapHaptic()
     Column(modifier = modifier.widthIn(min = size), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
@@ -525,7 +529,7 @@ internal fun CallRingingAction(
                     interactionSource = interaction,
                     indication = null,
                     role = Role.Button,
-                    onClick = onClick
+                    onClick = { tick(); onClick() }
                 )
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center

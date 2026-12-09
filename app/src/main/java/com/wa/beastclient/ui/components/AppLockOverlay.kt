@@ -37,19 +37,19 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.wa.beastclient.ui.haptics.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
+import com.wa.beastclient.ui.haptics.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import com.wa.beastclient.ui.icons.Icon
-import androidx.compose.material3.OutlinedButton
+import com.wa.beastclient.ui.haptics.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.wa.beastclient.ui.haptics.Surface
+import com.wa.beastclient.ui.haptics.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wa.beastclient.ui.haptics.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -367,6 +367,8 @@ fun AppLockOverlay(
                     listOf("DEL", "0", "OK")
                 )
 
+                // Keypad keys tick like a keyboard.
+                val keyTick = com.wa.beastclient.ui.haptics.rememberTapHaptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.KeyboardTap)
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     rows.forEach { row ->
                         Row(
@@ -394,6 +396,7 @@ fun AppLockOverlay(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null
                                         ) {
+                                            keyTick()
                                             when (key) {
                                                 "DEL" -> {
                                                     errorText = null

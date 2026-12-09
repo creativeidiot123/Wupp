@@ -152,7 +152,11 @@ data class HomeAppearanceConfig(
     val newChatButtonStyle: HomeNewChatStyle = HomeNewChatStyle.TOP_BAR_ONLY,
     val reducedMotion: Boolean = false,
     val hiddenNavTabs: Set<Int> = emptySet(),
-    val navTabOrder: List<Int> = DEFAULT_NAV_TAB_ORDER
+    val navTabOrder: List<Int> = DEFAULT_NAV_TAB_ORDER,
+    /** Order of the filter buttons above the chat list, see [DEFAULT_FILTER_BAR_ORDER]. */
+    val filterBarOrder: List<String> = DEFAULT_FILTER_BAR_ORDER,
+    /** Built-in filters taken off the filter bar. */
+    val hiddenFilters: Set<String> = DEFAULT_HIDDEN_FILTERS
 )
 
 fun presetDefaultsFor(layout: HomeLayoutPreset): HomeAppearanceConfig = when (layout) {
@@ -389,7 +393,9 @@ internal fun serializeHomeAppearance(config: HomeAppearanceConfig): String {
         appendLine("newChatButtonStyle=${config.newChatButtonStyle.key}")
         appendLine("reducedMotion=${config.reducedMotion}")
         appendLine("hiddenNavTabs=$hiddenTabsStr")
-        append("navTabOrder=$navOrderStr")
+        appendLine("navTabOrder=$navOrderStr")
+        appendLine("filterBarOrder=${sanitizeFilterBarOrder(config.filterBarOrder).joinToString(",")}")
+        append("hiddenFilters=${sanitizeHiddenFilters(config.hiddenFilters).joinToString(",")}")
     }
 }
 
@@ -454,7 +460,13 @@ internal fun deserializeHomeAppearance(raw: String?): HomeAppearanceConfig {
             newChatButtonStyle = HomeNewChatStyle.fromKey(map["newChatButtonStyle"] ?: base.newChatButtonStyle.key),
             reducedMotion = map["reducedMotion"]?.toBooleanStrictOrNull() ?: base.reducedMotion,
             hiddenNavTabs = sanitizeHiddenNavTabs(parsedHiddenTabs),
-            navTabOrder = sanitizeNavTabOrder(parsedNavOrder)
+            navTabOrder = sanitizeNavTabOrder(parsedNavOrder),
+            filterBarOrder = sanitizeFilterBarOrder(map["filterBarOrder"]?.split(',').orEmpty()),
+            // Missing means a layout saved before this setting: use the defaults. Empty means
+            // every built-in filter is shown.
+            hiddenFilters = map["hiddenFilters"]
+                ?.let { raw -> sanitizeHiddenFilters(raw.split(',').toSet()) }
+                ?: DEFAULT_HIDDEN_FILTERS
         )
     }.getOrDefault(HomeAppearanceConfig())
 }
@@ -490,7 +502,9 @@ object HomeAppearanceManager {
                 previewMaxLines = it.previewMaxLines.coerceIn(1, 2),
                 sectionOrder = sanitizeSectionOrder(it.sectionOrder),
                 hiddenNavTabs = sanitizeHiddenNavTabs(it.hiddenNavTabs),
-                navTabOrder = sanitizeNavTabOrder(it.navTabOrder)
+                navTabOrder = sanitizeNavTabOrder(it.navTabOrder),
+                filterBarOrder = sanitizeFilterBarOrder(it.filterBarOrder),
+                hiddenFilters = sanitizeHiddenFilters(it.hiddenFilters)
             )
         }
         _config.value = next
@@ -514,7 +528,14 @@ object HomeAppearanceManager {
 
     fun applyLayoutPreset(preset: HomeLayoutPreset) {
         val defaults = presetDefaultsFor(preset)
-        update { cur -> defaults.copy(hiddenNavTabs = cur.hiddenNavTabs, navTabOrder = cur.navTabOrder) }
+        update { cur ->
+            defaults.copy(
+                hiddenNavTabs = cur.hiddenNavTabs,
+                navTabOrder = cur.navTabOrder,
+                filterBarOrder = cur.filterBarOrder,
+                hiddenFilters = cur.hiddenFilters
+            )
+        }
     }
 
     fun resetCurrentLayout() {

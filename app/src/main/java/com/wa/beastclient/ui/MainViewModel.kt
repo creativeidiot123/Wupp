@@ -63,6 +63,7 @@ import com.wa.beastclient.domain.lists.ChatList
 import com.wa.beastclient.domain.lists.ChatListStore
 import com.wa.beastclient.domain.mentions.UnreadMentionEntry
 import com.wa.beastclient.domain.mentions.UnreadMentionManager
+import com.wa.beastclient.domain.mentions.UnreadReactionManager
 import com.wa.beastclient.domain.scheduling.ScheduledMessage
 import com.wa.beastclient.domain.scheduling.ScheduledMessageManager
 import com.wa.beastclient.domain.accounts.WuppAccount
@@ -106,32 +107,43 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.wa.beastclient.domain.appearance.FILTER_LIST_KEY_PREFIX
 import java.io.File
 
-/** Key of the "list:<id>" choice in the "Chats opens on" setting (#537). */
-internal const val DEFAULT_FILTER_LIST_PREFIX = "list:"
-
-/** Chips the Chats tab can open on (#537). Locked, Deleted and Edited always need a tap. */
-internal val DEFAULT_FILTER_CHIPS = listOf(HomeFilterChip.ALL, HomeFilterChip.UNREAD, HomeFilterChip.FAVORITES)
+/**
+ * Chips the Chats tab can open on (#537). ALL means no filter picked. Locked, Deleted and Edited
+ * always need a tap.
+ */
+internal val DEFAULT_FILTER_CHIPS = listOf(
+    HomeFilterChip.ALL,
+    HomeFilterChip.GROUPS,
+    HomeFilterChip.PEOPLE,
+    HomeFilterChip.UNREAD,
+    HomeFilterChip.FAVORITES
+)
 
 /**
  * The chip and list the Chats tab opens on, from the saved [key]. A list that was deleted, or
  * a key we don't know, falls back to All.
  */
 internal fun resolveDefaultHomeFilter(key: String, listIds: Collection<String>): Pair<HomeFilterChip, String?> {
-    if (key.startsWith(DEFAULT_FILTER_LIST_PREFIX)) {
-        val id = key.removePrefix(DEFAULT_FILTER_LIST_PREFIX)
+    // Same "list:<id>" key the filter bar order uses.
+    if (key.startsWith(FILTER_LIST_KEY_PREFIX)) {
+        val id = key.removePrefix(FILTER_LIST_KEY_PREFIX)
         return HomeFilterChip.ALL to id.takeIf { it in listIds }
     }
     val chip = DEFAULT_FILTER_CHIPS.firstOrNull { it.name == key } ?: HomeFilterChip.ALL
     return chip to null
 }
 
+/** The built-in filters. ALL is "no filter picked": it has no button of its own. */
 enum class HomeFilterChip(@androidx.annotation.StringRes val labelRes: Int) {
     ALL(R.string.home_filter_all),
     UNREAD(R.string.home_filter_unread),
     FAVORITES(R.string.home_filter_favorites),
     GROUPS(R.string.nav_groups),
+    /** One-to-one chats only: the opposite of Groups. */
+    PEOPLE(R.string.home_filter_people),
     LOCKED(R.string.home_filter_locked),
     DELETED(R.string.message_history_deleted),
     EDITED(R.string.ui_chat_peek_popup_edited);
@@ -287,7 +299,8 @@ internal fun filterHomeThreads(
             !(it.name.startsWith("@") && it.lastMessagePreview.isBlank()) &&
             (groupFilter == null || it.isGroup == groupFilter)
     }
-    val effectiveChip = if (groupFilter != null && chip == HomeFilterChip.GROUPS) {
+    // On a tab that already shows only chats or only groups, these two mean nothing.
+    val effectiveChip = if (groupFilter != null && (chip == HomeFilterChip.GROUPS || chip == HomeFilterChip.PEOPLE)) {
         HomeFilterChip.ALL
     } else {
         chip
@@ -297,6 +310,7 @@ internal fun filterHomeThreads(
         HomeFilterChip.UNREAD -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.unreadCount > 0 }
         HomeFilterChip.FAVORITES -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.isFavorite }
         HomeFilterChip.GROUPS -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.isGroup }
+        HomeFilterChip.PEOPLE -> chatThreads.filter { (!hideLocked || !it.isLocked) && !it.isGroup }
         HomeFilterChip.LOCKED -> if (hideLocked) emptyList() else chatThreads.filter { it.isLocked }
         HomeFilterChip.DELETED -> chatThreads.filter { (!hideLocked || !it.isLocked) && (it.hasDeletedMessages || it.lastMessageIsDeleted) }
         HomeFilterChip.EDITED -> chatThreads.filter { (!hideLocked || !it.isLocked) && it.hasEditedMessages }
@@ -466,7 +480,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             id to UnifiedAccountBadge(
                 accountId = id,
                 label = acc.displayTitle,
-                colorIndex = all.indexOfFirst { it.id == id }.coerceAtLeast(0),
+                color = com.wa.beastclient.ui.components.accountInboxColor(
+                    acc,
+                    all.indexOfFirst { it.id == id }.coerceAtLeast(0)
+                ),
                 isThisAccount = id == active
             )
         }.toMap()
@@ -621,6 +638,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         AccountManager.init(appContext)
         ChatDraftManager.init(appContext)
         UnreadMentionManager.init(appContext)
+        UnreadReactionManager.init(appContext)
         HomeAppearanceManager.init(appContext)
         StealthMatrixManager.init(appContext)
         AppLockManager.init(appContext)
@@ -659,6 +677,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 AppLockManager.setLockedChatsRevealed(false)
                 ChatDraftManager.reloadForActiveAccount()
                 UnreadMentionManager.reloadForActiveAccount()
+                UnreadReactionManager.reloadForActiveAccount()
                 _selectedGroupsFilter.value = HomeFilterChip.ALL
                 _selectedGroupsListId.value = null
                 applyDefaultHomeFilter()
@@ -1062,6 +1081,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteChatList(id: String) {
         ChatListStore.delete(appContext, id)
+        // Drop it from the saved filter order too, so the order doesn't collect dead keys.
+        HomeAppearanceManager.update { it.copy(filterBarOrder = it.filterBarOrder - (FILTER_LIST_KEY_PREFIX + id)) }
         if (_selectedListId.value == id) _selectedListId.value = null
         if (_selectedGroupsListId.value == id) _selectedGroupsListId.value = null
     }
@@ -1780,6 +1801,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearChatMessages(chatJid: String) {
         viewModelScope.launch(Dispatchers.IO) {
             UnreadMentionManager.clearChatMentions(chatJid)
+            UnreadReactionManager.clearChat(chatJid)
             dao.deleteMessagesForChat(chatJid)
             dao.updateChatPreviewAfterClear(chatJid, "", "TEXT", System.currentTimeMillis(), 0)
         }
@@ -2113,6 +2135,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 dao.updateUnreadCount(jid, count)
                 if (!unread) {
                     UnreadMentionManager.clearChatMentions(jid)
+                    UnreadReactionManager.clearChat(jid)
                 }
             }
         }
@@ -3474,8 +3497,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         WuppUpdater.openPromptDialog()
     }
 
-    fun dismissUpdatePrompt(skipVersion: Boolean = false) {
-        WuppUpdater.dismissPromptDialog(appContext, skipVersion = skipVersion)
+    fun dismissUpdatePrompt() {
+        WuppUpdater.dismissPromptDialog()
     }
 
     fun setAutoUpdateEnabled(enabled: Boolean) {

@@ -80,6 +80,7 @@
     <string name="chat_peek_delete">Sil</string>
     <string name="chat_peek_group_badge">Grup</string>
     <string name="chat_input_placeholder">Mesaj</string>
+    <string name="chat_input_placeholder_from_account">Mesaj · %1$s</string>
     <string name="chat_announce_only_hint">Yalnızca yöneticiler mesaj gönderebilir</string>
     <string name="chat_no_messages">Bu sohbette henüz senkronize mesaj yok</string>
     <string name="chat_replying_to">%1$s yanıtlanıyor</string>
@@ -266,6 +267,8 @@
     <string name="settings_notify_preview_subtitle">Bildirimlerde göndereni ve mesaj metnini gösterir (kilit ekranı gizliliği için kapatın)</string>
     <string name="settings_notify_vibrate_title">Bildirimlerde Titreşim</string>
     <string name="settings_notify_vibrate_subtitle">Yeni mesaj geldiğinde titreşim kullan</string>
+    <string name="settings_tap_haptics_title">Dokunma titreşimi</string>
+    <string name="settings_tap_haptics_subtitle">Düğmelere, anahtarlara ve menülere dokunduğunuzda hafif bir titreşim. Telefonunuzun dokunma titreşimi ayarını izler.</string>
     <string name="settings_manage_storage_title">Depolama ve Önbelleği Yönet</string>
     <string name="settings_manage_storage_subtitle">Veritabanı, medya kasası ve geçici önbellek boyutunu görüntüleyip temizleyin</string>
 
@@ -372,7 +375,6 @@
     <string name="home_appearance_reduced_motion">Azaltılmış hareket</string>
     <string name="home_appearance_display_text_under_navigation_icons">Gezinme simgelerinin altında metin gösterir</string>
     <string name="home_appearance_show_tab_labels">Sekme adlarını göster</string>
-    <string name="home_appearance_all_unread_favorites_and_groups">Tümü, Okunmamış, Favoriler ve Gruplar</string>
     <string name="home_appearance_show_filter_chips">Filtreleri göster</string>
     <string name="home_appearance_keep_inline_search_visible_at_the">Aramayı üstte görünür tutar</string>
     <string name="home_appearance_show_search_bar">Arama çubuğunu göster</string>
@@ -921,6 +923,8 @@
     <string name="home_report_a_bug_issue">Hata bildir</string>
     <string name="home_tester_channel_fetches_github_pre_releases">Test kanalı: GitHub ön sürümlerini herkese açık yayından önce alır.</string>
     <string name="home_receive_pre_release_updates">Ön sürüm güncellemelerini al</string>
+    <string name="home_check_updates_automatically">Güncellemeleri otomatik denetle</string>
+    <string name="home_check_updates_automatically_subtitle">Her yeni sürümü bir kez gösterir. Kapalıyken buradan elle denetleyin.</string>
     <string name="home_check_for_updates">Güncellemeleri denetle</string>
     <string name="home_updates_amp_github_support">Güncellemeler ve GitHub desteği</string>
     <string name="home_installed_v">v%1$s yüklü</string>
@@ -1020,6 +1024,7 @@
     <string name="home_back_to_all_settings">Tüm ayarlara dön</string>
     <string name="home_contacts_permission_not_granted_showing_server">Kişiler izni verilmedi: yalnızca sunucu adları ve numaraları gösteriliyor</string>
     <string name="home_unread_mention">Okunmamış bahsetme</string>
+    <string name="home_unread_reaction">Yeni tepki</string>
     <string name="home_announcements">Duyurular</string>
     <string name="home_view_all">Tümünü gör (%1$s)</string>
     <string name="home_show_less">Daha az göster</string>
@@ -1040,7 +1045,6 @@
     <string name="home_your_chats_will_appear_here">Sohbetleriniz burada görünecek</string>
     <string name="home_syncing_your_conversations">Sohbetleriniz senkronize ediliyor…</string>
     <string name="home_message_matches">Mesaj eşleşmeleri (%1$s)</string>
-    <string name="home_more_filters">Daha fazla filtre</string>
     <string name="home_d_elapsed_d_h_before_meta">%1$s gün geçti · Meta bağlı cihazların bağlantısını kesmeden önce %2$s gün (%3$s sa) kaldı. Ana cihazda resmi WhatsApp\'ı açın.</string>
     <string name="home_no_recent_calls_yet_tap_any">Henüz son arama yok. Arama başlatmak için aşağıdan bir kişiye dokunun.</string>
     <string name="home_no_matching_call_history">Eşleşen arama geçmişi yok</string>
@@ -1534,7 +1538,6 @@
     <string name="ui_account_switcher_label_optional">Etiket (isteğe bağlı)</string>
     <string name="ui_account_switcher_work_personal_alt">İş, Kişisel, Diğer…</string>
     <string name="ui_account_switcher_create_switch">Oluştur ve geç</string>
-    <string name="ui_account_switcher_rename_account">Hesabı yeniden adlandır</string>
     <string name="ui_account_switcher_account_label">Hesap etiketi</string>
     <string name="ui_account_switcher_this_deletes_this_account_s">Bu işlem, bu hesabın bu telefondaki yerel Wupp veritabanını, bağlı oturum anahtarlarını ve kasa medyasını siler. Ana WhatsApp uygulamanızı etkilemez.</string>
     <string name="ui_chat_emoji_picker_dock_tap_search_to_find_animated">İnternetten hareketli GIF bulmak için aramaya dokunun</string>
@@ -2227,6 +2230,10 @@
     <string name="unified_switcher_all_connected">Bağlı tüm hesapların bağlı kalır. Sohbetler, medya ve ayarlar ayrı tutulur.</string>
     <string name="unified_switcher_connected">Bağlı</string>
     <string name="unified_account_badge_description">Hesap: %1$s</string>
+    <string name="account_edit_title">Hesabı düzenle</string>
+    <string name="account_inbox_color_title">Gelen kutusu rengi</string>
+    <string name="account_inbox_color_hint">Birleşik gelen kutusunda bu hesabın sohbetlerinin kenarında bu renkte ince bir çizgi olur. Şu an kullandığın hesapta çizgi olmaz.</string>
+    <string name="account_inbox_color_option">Renk %1$d</string>
     <string name="unified_account_not_connected">Bu hesap şu anda bağlı değil. Birazdan tekrar dene.</string>
     <string name="unified_manage_accounts_in_main">Hesapları ana Wupp ekranından ekle, yeniden adlandır veya kaldır.</string>
     <string name="home_appearance_default_filter_title">Sohbetler şununla açılır</string>
@@ -2260,4 +2267,10 @@
         <item quantity="one">%1$d gün</item>
         <item quantity="other">%1$d gün</item>
     </plurals>
+    <string name="home_filter_people">Kişiler</string>
+    <string name="home_filters_edit_title">Filtreleri düzenle</string>
+    <string name="home_filters_edit_hint">Sıralamak için tutamacı sürükleyin. Gizlemek için bir filtreyi kapatın. Tüm sohbetleri görmek için seçili filtreye yeniden dokunun.</string>
+    <string name="home_filters_edit_list">%1$s düzenle</string>
+    <string name="home_filters_delete_list">%1$s sil</string>
+    <string name="home_appearance_filter_chips_subtitle">Gruplar, kişiler ve kendi listeleriniz</string>
 </resources>

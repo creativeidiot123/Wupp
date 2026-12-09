@@ -80,6 +80,7 @@
     <string name="chat_peek_delete">Delete</string>
     <string name="chat_peek_group_badge">Group</string>
     <string name="chat_input_placeholder">Message</string>
+    <string name="chat_input_placeholder_from_account">Message from %1$s</string>
     <string name="chat_announce_only_hint">Only admins can send messages</string>
     <string name="chat_no_messages">No messages synced in this chat yet</string>
     <string name="chat_replying_to">Replying to %1$s</string>
@@ -292,6 +293,8 @@
     <string name="settings_notify_preview_subtitle">Show sender &amp; message text in notifications (hide for lock-screen privacy)</string>
     <string name="settings_notify_vibrate_title">Vibrate on Alerts</string>
     <string name="settings_notify_vibrate_subtitle">Vibrate when new message notifications arrive</string>
+    <string name="settings_tap_haptics_title">Haptic Feedback</string>
+    <string name="settings_tap_haptics_subtitle">A light tick when you tap buttons, switches and menus. Follows your phone\'s touch feedback setting.</string>
     <string name="settings_manage_storage_title">Manage Storage &amp; Cache</string>
     <string name="settings_manage_storage_subtitle">Inspect database, saved media vault, and safely clear temp cache</string>
 
@@ -327,7 +330,6 @@
     <string name="ui_account_switcher_label_optional">Label (optional)</string>
     <string name="ui_account_switcher_work_personal_alt">Work, Personal, Alt…</string>
     <string name="ui_account_switcher_create_switch">Create &amp; Switch</string>
-    <string name="ui_account_switcher_rename_account">Rename account</string>
     <string name="ui_account_switcher_account_label">Account label</string>
     <string name="ui_account_switcher_this_deletes_this_account_s">This deletes this account\'s local Wupp database, linked session keys, and vault media on this phone. It does not affect your main WhatsApp phone app.</string>
     <string name="ui_chat_emoji_picker_dock_tap_search_to_find_animated">Tap search to find animated GIFs from the web</string>
@@ -746,7 +748,6 @@
     <string name="home_appearance_reduced_motion">Reduced motion</string>
     <string name="home_appearance_display_text_under_navigation_icons">Display text under navigation icons</string>
     <string name="home_appearance_show_tab_labels">Show tab labels</string>
-    <string name="home_appearance_all_unread_favorites_and_groups">All, Unread, Favorites, and Groups</string>
     <string name="home_appearance_show_filter_chips">Show filter chips</string>
     <string name="home_appearance_keep_inline_search_visible_at_the">Keep inline search visible at the top</string>
     <string name="home_appearance_show_search_bar">Show search bar</string>
@@ -1332,6 +1333,8 @@
     <string name="home_report_a_bug_issue">Report a Bug / Issue</string>
     <string name="home_tester_channel_fetches_github_pre_releases">Tester channel — fetches GitHub pre-releases before public rollout.</string>
     <string name="home_receive_pre_release_updates">Receive Pre-release Updates</string>
+    <string name="home_check_updates_automatically">Check for updates automatically</string>
+    <string name="home_check_updates_automatically_subtitle">Shows each new release once. When off, check by hand here.</string>
     <string name="home_check_for_updates">Check for Updates</string>
     <string name="home_updates_amp_github_support">Updates &amp; GitHub Support</string>
     <string name="home_installed_v">Installed v%1$s</string>
@@ -1431,6 +1434,7 @@
     <string name="home_back_to_all_settings">Back to all settings</string>
     <string name="home_contacts_permission_not_granted_showing_server">Contacts permission not granted — showing server names and numbers only</string>
     <string name="home_unread_mention">Unread mention</string>
+    <string name="home_unread_reaction">New reaction</string>
     <string name="home_announcements">Announcements</string>
     <string name="home_view_all">View all (%1$s)</string>
     <string name="home_show_less">Show less</string>
@@ -1451,7 +1455,6 @@
     <string name="home_your_chats_will_appear_here">Your chats will appear here</string>
     <string name="home_syncing_your_conversations">Syncing your conversations...</string>
     <string name="home_message_matches">Message matches (%1$s)</string>
-    <string name="home_more_filters">More filters</string>
     <string name="home_d_elapsed_d_h_before_meta">%1$sd elapsed · %2$sd (%3$sh) before Meta unlinks companions. Open official WhatsApp on primary device.</string>
     <string name="home_no_recent_calls_yet_tap_any">No recent calls yet — tap any contact below to start a call.</string>
     <string name="home_no_matching_call_history">No matching call history</string>
@@ -2331,6 +2334,10 @@
     <string name="unified_switcher_all_connected">All your linked accounts stay connected. Chats, media, and settings stay separated.</string>
     <string name="unified_switcher_connected">Connected</string>
     <string name="unified_account_badge_description">Account: %1$s</string>
+    <string name="account_edit_title">Edit account</string>
+    <string name="account_inbox_color_title">Inbox color</string>
+    <string name="account_inbox_color_hint">In the unified inbox, chats from this account get a thin line in this color on their edge. The account you\'re using has no line.</string>
+    <string name="account_inbox_color_option">Color %1$d</string>
     <string name="unified_account_not_connected">That account isn\'t connected right now. Try again in a moment.</string>
     <string name="unified_manage_accounts_in_main">Add, rename, or remove accounts from your main Wupp screen.</string>
     <string name="home_appearance_default_filter_title">Chats opens on</string>
@@ -2365,4 +2372,10 @@
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>
     </plurals>
+    <string name="home_filter_people">People</string>
+    <string name="home_filters_edit_title">Edit filters</string>
+    <string name="home_filters_edit_hint">Drag the handle to reorder. Switch a filter off to hide it. Tap a selected filter again to see all chats.</string>
+    <string name="home_filters_edit_list">Edit %1$s</string>
+    <string name="home_filters_delete_list">Delete %1$s</string>
+    <string name="home_appearance_filter_chips_subtitle">Groups, people and your own lists</string>
 </resources>

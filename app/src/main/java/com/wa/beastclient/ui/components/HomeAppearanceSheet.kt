@@ -38,18 +38,18 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Button
+import com.wa.beastclient.ui.haptics.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import com.wa.beastclient.ui.icons.Icon
-import androidx.compose.material3.IconButton
+import com.wa.beastclient.ui.haptics.IconButton
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import com.wa.beastclient.ui.haptics.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.wa.beastclient.ui.haptics.Surface
+import com.wa.beastclient.ui.haptics.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -865,7 +865,7 @@ private fun SectionOrderControls(cfg: HomeAppearanceConfig) {
     // order left to change here: only whether the filters show.
     ToggleRow(
         title = appString(R.string.home_appearance_show_filter_chips),
-        subtitle = appString(R.string.home_appearance_all_unread_favorites_and_groups),
+        subtitle = appString(R.string.home_appearance_filter_chips_subtitle),
         checked = cfg.showFilterChips,
         accent = accent,
         onCheckedChange = { checked -> HomeAppearanceManager.update { it.copy(showFilterChips = checked) } }
@@ -884,7 +884,7 @@ private fun DefaultHomeFilterPicker(accent: Color) {
     val lists by remember(context) { com.wa.beastclient.domain.lists.ChatListStore.observe(context) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val options = com.wa.beastclient.ui.DEFAULT_FILTER_CHIPS.map { it.name to stringResource(it.labelRes) } +
-        lists.map { com.wa.beastclient.ui.DEFAULT_FILTER_LIST_PREFIX + it.id to it.name }
+        lists.map { com.wa.beastclient.domain.appearance.FILTER_LIST_KEY_PREFIX + it.id to it.name }
     // A list that was deleted shows as All, which is what Wupp opens on then.
     val selected = stealth.defaultHomeFilter.takeIf { key -> options.any { it.first == key } }
         ?: com.wa.beastclient.ui.HomeFilterChip.ALL.name

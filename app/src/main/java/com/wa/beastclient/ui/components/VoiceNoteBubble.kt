@@ -1,6 +1,6 @@
 package com.wa.beastclient.ui.components
 
-import androidx.compose.material3.ripple
+import com.wa.beastclient.ui.haptics.ripple
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.core.i18n.appString
 

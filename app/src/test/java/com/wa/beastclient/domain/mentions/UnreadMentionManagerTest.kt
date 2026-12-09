@@ -151,6 +151,26 @@ class UnreadMentionManagerTest {
     }
 
     @Test
+    fun openingTheGroupHidesTheListBadgeButKeepsMentionsForTheJumpButton() {
+        UnreadMentionManager.recordUnreadMention(groupJid, "msg-1", 1000L)
+        assertTrue(UnreadMentionManager.getUnreadMentions(groupJid).hasUnseenInList())
+
+        UnreadMentionManager.markListSeen(groupJid)
+        assertFalse(UnreadMentionManager.getUnreadMentions(groupJid).hasUnseenInList())
+        assertEquals(1, UnreadMentionManager.getUnreadMentions(groupJid).size)
+
+        UnreadMentionManager.recordUnreadMention(groupJid, "msg-2", 2000L)
+        assertTrue(UnreadMentionManager.getUnreadMentions(groupJid).hasUnseenInList())
+
+        UnreadMentionManager.recordUnreadMention(groupJid, "msg-3", 3000L, listSeen = true)
+        val seenFlags = UnreadMentionManager.getUnreadMentions(groupJid).map { it.listSeen }
+        assertEquals(listOf(true, false, true), seenFlags)
+
+        val encoded = UnreadMentionManager.encodeEntries(UnreadMentionManager.getUnreadMentions(groupJid))
+        assertEquals(UnreadMentionManager.getUnreadMentions(groupJid), UnreadMentionManager.decodeEntries(encoded))
+    }
+
+    @Test
     fun capsStoredMentionsPerChatAtFifty() {
         for (i in 1..60) {
             UnreadMentionManager.recordUnreadMention(groupJid, "msg-$i", i * 1000L)
