@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
+import com.wa.beastclient.core.service.WaRealtimeService
 import com.wa.beastclient.data.db.ContactEntity
 import com.wa.beastclient.data.db.WaDao
 import com.wa.beastclient.domain.accounts.AccountManager
@@ -452,6 +453,33 @@ object DeviceContactFallbackResolver {
         return restoredCount
     }
 
+    /** The phone id (`…@s.whatsapp.net`) saved for a hidden id [jid], else "". */
+    internal fun phoneJidFor(jid: String, lidToPn: Map<String, String>): String {
+        if (!jid.endsWith("@lid")) return ""
+        return lidToPn[jid]?.trim()?.takeIf { it.endsWith("@s.whatsapp.net") }.orEmpty()
+    }
+
+    /**
+     * Phonebook name for a chat or contact row. A hidden id has no phone number in it, so its
+     * saved phone id from [lidToPn] is tried first; without one, a hidden id can't match.
+     * A hidden id's own digits stored as its name are skipped, so they never pass for a phone
+     * number and pick up a stranger's name.
+     */
+    internal fun lookupPhonebookName(
+        index: DeviceContactIndex,
+        jid: String,
+        name: String,
+        lidToPn: Map<String, String>
+    ): String? {
+        val nameCandidate = if (jid.endsWith("@lid")) {
+            val lidDigits = jid.substringBefore("@").substringBefore(":")
+            name.takeUnless { it.filter(Char::isDigit) == lidDigits }.orEmpty()
+        } else {
+            name
+        }
+        return index.lookup(phoneJidFor(jid, lidToPn), jid, nameCandidate)
+    }
+
     suspend fun backfillMissingContactNames(
         context: Context,
         dao: WaDao,
@@ -475,6 +503,21 @@ object DeviceContactFallbackResolver {
         val contactUpdates = LinkedHashMap<String, ContactEntity>()
         var updatedCount = 0
         val now = System.currentTimeMillis()
+        // Hidden-id (`…@lid`) chats and contacts carry no phone number, so the phonebook can't
+        // match them. Look up the phone id Wupp already saved, only for rows that may take a
+        // phonebook name (all of them when phonebook names win). One local call, no network.
+        val hiddenIds = HashSet<String>()
+        for (chat in chats) {
+            if (chat.jid.endsWith("@lid") && !chat.isGroup &&
+                (preferPhonebook || isServerNameMissing(chat.name, chat.jid))
+            ) hiddenIds += chat.jid
+        }
+        for (contact in contacts) {
+            if (contact.jid.endsWith("@lid") && (preferPhonebook || isServerNameMissing(contact.name, contact.jid))) {
+                hiddenIds += contact.jid
+            }
+        }
+        val lidToPn = if (hiddenIds.isEmpty()) emptyMap() else WaRealtimeService.findKnownAliasesForBatch(context, hiddenIds)
 
         for (chat in chats) {
             if (chat.isGroup || chat.isCommunityParent || chat.jid.endsWith("@newsletter") || chat.jid.endsWith("@broadcast")) {
@@ -487,9 +530,11 @@ object DeviceContactFallbackResolver {
                 }
                 continue
             }
+            val phoneJid = phoneJidFor(chat.jid, lidToPn)
             val existingContact = contactsByJid[chat.jid]
-            val localName = index.lookup(chat.jid, chat.name)
-            val missingChatName = isServerNameMissing(chat.name, chat.jid)
+                ?: phoneJid.takeIf { it.isNotBlank() }?.let { contactsByJid[it] }
+            val localName = lookupPhonebookName(index, chat.jid, chat.name, lidToPn)
+            val missingChatName = isServerNameMissing(chat.name, chat.jid, phoneJid)
 
             if (preferPhonebook) {
                 if (!localName.isNullOrBlank()) {
@@ -518,7 +563,7 @@ object DeviceContactFallbackResolver {
             }
 
             if (!missingChatName) continue
-            if (existingContact != null && !isServerNameMissing(existingContact.name, chat.jid)) {
+            if (existingContact != null && !isServerNameMissing(existingContact.name, chat.jid, phoneJid)) {
                 dao.updateChatName(chat.jid, existingContact.name, overwrite = true)
                 updatedCount++
                 continue
@@ -543,9 +588,9 @@ object DeviceContactFallbackResolver {
                 continue
             }
             if (contactUpdates.containsKey(contact.jid)) continue
-            val missingName = isServerNameMissing(contact.name, contact.jid)
+            val missingName = isServerNameMissing(contact.name, contact.jid, phoneJidFor(contact.jid, lidToPn))
             if (!preferPhonebook && !missingName) continue
-            val localName = index.lookup(contact.jid, contact.name) ?: continue
+            val localName = lookupPhonebookName(index, contact.jid, contact.name, lidToPn) ?: continue
             if (preferPhonebook && !missingName && !appliedSet.contains(contact.jid)) {
                 editor.putString(KEY_SERVER_BACKUP_PREFIX + contact.jid, contact.name.trim())
             }

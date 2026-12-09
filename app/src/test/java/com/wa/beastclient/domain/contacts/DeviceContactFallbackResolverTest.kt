@@ -41,6 +41,42 @@ class DeviceContactFallbackResolverTest {
     }
 
     @Test
+    fun hiddenIdChatMatchesPhonebookThroughItsSavedPhoneId() {
+        val index = DeviceContactIndex.fromEntries(listOf("0300 1234567" to "Mom"))
+        val lidToPn = mapOf("89321932197312@lid" to "923001234567@s.whatsapp.net")
+
+        assertEquals(
+            "Mom",
+            DeviceContactFallbackResolver.lookupPhonebookName(index, "89321932197312@lid", "89321932197312", lidToPn)
+        )
+        // No saved phone id: the hidden id's own digits must never match someone's number.
+        assertNull(
+            DeviceContactFallbackResolver.lookupPhonebookName(index, "89321932197312@lid", "", emptyMap())
+        )
+        // A hidden id's digits stored as its name must not suffix-match a real number.
+        val lookalike = DeviceContactIndex.fromEntries(listOf("+44 21932197312" to "Stranger"))
+        assertNull(
+            DeviceContactFallbackResolver.lookupPhonebookName(lookalike, "89321932197312@lid", "89321932197312", emptyMap())
+        )
+        // Phone ids still match as before, and their own entry in the map is ignored.
+        assertEquals(
+            "Mom",
+            DeviceContactFallbackResolver.lookupPhonebookName(index, "923001234567@s.whatsapp.net", "", lidToPn)
+        )
+    }
+
+    @Test
+    fun phoneJidForOnlyMapsHiddenIdsToPhoneIds() {
+        val lidToPn = mapOf(
+            "111@lid" to "923001234567@s.whatsapp.net",
+            "222@lid" to "333@lid"
+        )
+        assertEquals("923001234567@s.whatsapp.net", DeviceContactFallbackResolver.phoneJidFor("111@lid", lidToPn))
+        assertEquals("", DeviceContactFallbackResolver.phoneJidFor("222@lid", lidToPn))
+        assertEquals("", DeviceContactFallbackResolver.phoneJidFor("923001234567@s.whatsapp.net", lidToPn))
+    }
+
+    @Test
     fun deviceContactIndexRefusesAmbiguousSuffixCollisions() {
         val index = DeviceContactIndex.fromEntries(
             listOf(
