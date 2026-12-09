@@ -83,7 +83,7 @@ import com.wa.beastclient.ui.components.ForwardMessageDialog
 import com.wa.bridge.whatsbridge.Whatsbridge
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wa.beastclient.ui.haptics.TextButton
 import kotlinx.coroutines.launch
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -284,6 +284,8 @@ open class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // The look is shared by all accounts; pick up a change made in another account's process.
+        StealthMatrixManager.refreshAppearance(this)
         com.wa.beastclient.ui.theme.applyHighRefreshRate(
             this,
             StealthMatrixManager.config.value.highRefreshRate
@@ -574,13 +576,12 @@ open class MainActivity : FragmentActivity() {
                 iconPack = stealth.iconPack,
                 tickStyle = stealth.tickStyle,
                 bubbleStyle = stealth.bubbleStyle,
+                tapHaptics = stealth.tapHaptics,
                 assetManager = assets
             ) {
-                // A light tick when a tap opens a chat. Follows the phone's "touch feedback" setting.
-                val openChatHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-                val tickOnChatOpen: () -> Unit = {
-                    openChatHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
-                }
+                // A light tick when a tap opens a chat (also from search, contact info and links
+                // inside a chat, which aren't plain taps on a row).
+                val tickOnChatOpen = com.wa.beastclient.ui.haptics.rememberTapHaptic()
                 val isRtlLayout = androidx.compose.ui.platform.LocalLayoutDirection.current ==
                     androidx.compose.ui.unit.LayoutDirection.Rtl
                 val navAppearance by com.wa.beastclient.domain.appearance.HomeAppearanceManager.config.collectAsStateWithLifecycle()
@@ -725,7 +726,9 @@ open class MainActivity : FragmentActivity() {
                                                 // A row of another account (unified inbox) opens in that account's process.
                                                 val other = UnifiedJid.decode(jid)
                                                 if (other != null) {
-                                                    if (!openChatInOtherAccount(other.first, other.second)) {
+                                                    if (openChatInOtherAccount(other.first, other.second)) {
+                                                        tickOnChatOpen()
+                                                    } else {
                                                         android.widget.Toast.makeText(
                                                             this@MainActivity,
                                                             appString(R.string.unified_account_not_connected),

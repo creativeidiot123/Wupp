@@ -28,8 +28,8 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.HorizontalDivider
 import com.wa.beastclient.ui.icons.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
+import com.wa.beastclient.ui.haptics.IconButton
+import com.wa.beastclient.ui.haptics.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect

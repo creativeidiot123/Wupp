@@ -292,6 +292,8 @@
     <string name="settings_notify_preview_subtitle">Show sender &amp; message text in notifications (hide for lock-screen privacy)</string>
     <string name="settings_notify_vibrate_title">Vibrate on Alerts</string>
     <string name="settings_notify_vibrate_subtitle">Vibrate when new message notifications arrive</string>
+    <string name="settings_tap_haptics_title">Haptic Feedback</string>
+    <string name="settings_tap_haptics_subtitle">A light tick when you tap buttons, switches and menus. Follows your phone\'s touch feedback setting.</string>
     <string name="settings_manage_storage_title">Manage Storage &amp; Cache</string>
     <string name="settings_manage_storage_subtitle">Inspect database, saved media vault, and safely clear temp cache</string>
 

@@ -26,14 +26,14 @@ import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
+import com.wa.beastclient.ui.haptics.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import com.wa.beastclient.ui.icons.Icon
-import androidx.compose.material3.OutlinedButton
+import com.wa.beastclient.ui.haptics.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wa.beastclient.ui.haptics.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf

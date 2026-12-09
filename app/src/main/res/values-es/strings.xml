@@ -291,6 +291,8 @@
     <string name="settings_notify_preview_subtitle">Muestra el remitente y el texto en las notificaciones (desactívalo para más privacidad en la pantalla de bloqueo)</string>
     <string name="settings_notify_vibrate_title">Vibrar con los avisos</string>
     <string name="settings_notify_vibrate_subtitle">Vibra cuando llega una notificación de mensaje nuevo</string>
+    <string name="settings_tap_haptics_title">Vibración al tocar</string>
+    <string name="settings_tap_haptics_subtitle">Una vibración ligera al tocar botones, interruptores y menús. Sigue el ajuste de vibración táctil del teléfono.</string>
     <string name="settings_manage_storage_title">Almacenamiento y caché</string>
     <string name="settings_manage_storage_subtitle">Revisa la base de datos y la bóveda de archivos guardados, y vacía la caché temporal con seguridad</string>
 

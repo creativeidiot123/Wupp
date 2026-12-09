@@ -80,9 +80,9 @@ import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
-import androidx.compose.material3.Button
+import com.wa.beastclient.ui.haptics.Button
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.wa.beastclient.ui.haptics.DropdownMenuItem
 import com.wa.beastclient.ui.icons.Icon
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -90,11 +90,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
+import com.wa.beastclient.ui.haptics.FilledTonalButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
+import com.wa.beastclient.ui.haptics.Surface
+import com.wa.beastclient.ui.haptics.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.FlowRow
@@ -213,6 +213,7 @@ open class CallActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        com.wa.beastclient.domain.stealth.StealthMatrixManager.refreshAppearance(this)
         refreshKeyguardState()
     }
 
@@ -373,6 +374,7 @@ open class CallActivity : ComponentActivity() {
                 iconPack = stealth.iconPack,
                 tickStyle = stealth.tickStyle,
                 bubbleStyle = stealth.bubbleStyle,
+                tapHaptics = stealth.tapHaptics,
                 assetManager = assets
             ) {
                 if (callState.phase == CallPhase.INCOMING_RINGING && keyguardLockedState && !inPipModeState) {

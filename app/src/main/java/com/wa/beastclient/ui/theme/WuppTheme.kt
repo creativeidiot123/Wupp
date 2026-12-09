@@ -17,6 +17,8 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -558,6 +560,7 @@ fun WuppTheme(
     iconPack: com.wa.beastclient.ui.icons.WuppIconPack = com.wa.beastclient.ui.icons.WuppIconPack.AUTO,
     tickStyle: WuppTickStyle = WuppTickStyle.AUTO,
     bubbleStyle: WuppBubbleStyle = WuppBubbleStyle.AUTO,
+    tapHaptics: Boolean = true,
     assetManager: AssetManager,
     content: @Composable () -> Unit
 ) {
@@ -649,7 +652,12 @@ fun WuppTheme(
         }
     }
 
+    // Long-press buzzes go through this, so letting go of a long press doesn't also tick.
+    val platformHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val haptics = remember(platformHaptics) { com.wa.beastclient.ui.haptics.TapHaptics.notingLongPresses(platformHaptics) }
+
     CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalHapticFeedback provides haptics,
         LocalWuppEmojiFontFamily provides emojiFontFamily,
         LocalWaColors provides waColors,
         LocalWaMonoFamily provides sansFamily,
@@ -665,7 +673,8 @@ fun WuppTheme(
         LocalWuppBubbleRadiusDp provides bubbleCornerRadiusDp.coerceIn(4, 24),
         com.wa.beastclient.ui.icons.LocalWuppIconPack provides look.iconPack,
         LocalWuppTickStyle provides look.tickStyle,
-        LocalWuppBubbleStyle provides look.bubbleStyle
+        LocalWuppBubbleStyle provides look.bubbleStyle,
+        com.wa.beastclient.ui.haptics.LocalWuppTapHaptics provides tapHaptics
     ) {
         MaterialExpressiveTheme(
             colorScheme = m3Scheme,
@@ -673,9 +682,15 @@ fun WuppTheme(
             // The system's animation scale still applies.
             motionScheme = WuppMotionScheme,
             shapes = expressiveShapes,
-            typography = typography,
-            content = content
-        )
+            typography = typography
+        ) {
+            // Every plain tappable thing ticks on tap (see ui/haptics/TapHaptics.kt).
+            val ripple = LocalIndication.current
+            val tapEffect = remember(ripple) {
+                (ripple as? IndicationNodeFactory)?.let { com.wa.beastclient.ui.haptics.HapticIndication(it) } ?: ripple
+            }
+            CompositionLocalProvider(LocalIndication provides tapEffect, content = content)
+        }
     }
 }
 
