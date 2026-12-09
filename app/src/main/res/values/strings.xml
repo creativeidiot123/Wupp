@@ -1622,7 +1622,6 @@
     <string name="scheduled_repeat_type_daily_label">Daily</string>
     <string name="scheduled_repeat_type_weekly_label">Weekly</string>
     <string name="scheduled_repeat_type_custom_days_label">Custom days</string>
-    <string name="wupp_theme_mode_amoled_label" translatable="false">AMOLED</string>
     <!-- WuppClockFormat labels -->
     <string name="wupp_clock_format_system_label">Follow device setting</string>
     <string name="wupp_clock_format_system_subtitle">Match your phone\'s 12-hour or 24-hour clock</string>

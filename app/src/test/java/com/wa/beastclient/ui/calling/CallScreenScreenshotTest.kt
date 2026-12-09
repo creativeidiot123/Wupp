@@ -62,7 +62,7 @@ class CallScreenScreenshotTest(private val theme: WuppThemeMode) {
             }
         }
         composeRule.mainClock.advanceTimeBy(1_200)
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/call_${name}_${theme.storageKey}.png")
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/call_${name}_${theme.name.lowercase()}.png")
     }
 
     private val base = CallUiState(
