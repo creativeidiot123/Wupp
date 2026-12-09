@@ -1,7 +1,6 @@
 package com.wa.beastclient.ui.calling
 
 import android.app.Application
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -41,7 +40,7 @@ class LockScreenIncomingCallScreenshotTest(private val locale: String) {
     private fun render(name: String, state: CallUiState) {
         RuntimeEnvironment.setQualifiers("$locale-w411dp-h891dp-xxhdpi")
         composeRule.setContent {
-            WuppTheme(themeMode = WuppThemeMode.AMOLED, assetManager = LocalContext.current.assets) {
+            WuppTheme(themeMode = WuppThemeMode.AMOLED) {
                 LockScreenIncomingCall(
                     state = state,
                     onAnswer = {},

@@ -73,7 +73,6 @@ import com.wa.beastclient.data.db.MessageEntity
 import com.wa.beastclient.data.media.MediaThumbs
 import com.wa.beastclient.ui.icons.Icon
 import com.wa.beastclient.ui.theme.LocalWaColors
-import com.wa.beastclient.ui.theme.LocalWuppBubbleRadiusDp
 import com.wa.beastclient.ui.theme.LocalWuppChatFontScale
 import com.wa.beastclient.ui.theme.LocalWuppEmojiFontFamily
 import com.wa.beastclient.ui.theme.WuppRadius
@@ -381,7 +380,7 @@ private fun InteractivePicture(
         1.91f
     }
     // Corners follow the bubble, inset by its thin edge, like a photo with a caption.
-    val corner = (LocalWuppBubbleRadiusDp.current - 3).coerceAtLeast(4).dp
+    val corner = WuppRadius.Medium
     Box(
         modifier = Modifier
             .fillMaxWidth()

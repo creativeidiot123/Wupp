@@ -73,7 +73,6 @@ class NavBarLabelFitScreenshotTest(
         composeRule.setContent {
             WuppTheme(
                 themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
-                assetManager = androidx.compose.ui.platform.LocalContext.current.assets
             ) {
                 val tabLabels = listOf(
                     stringResource(R.string.nav_chats),

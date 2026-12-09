@@ -81,7 +81,6 @@ import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.components.StagedOutboundMedia
 import com.wa.beastclient.ui.components.probeVideoMetadata
 import com.wa.beastclient.ui.theme.LocaleHelper
-import com.wa.beastclient.ui.theme.WuppThemeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
@@ -1389,31 +1388,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { WaRealtimeService.setGhostPresence(next) }
     }
 
-    fun setThemeMode(themeMode: WuppThemeMode) {
-        StealthMatrixManager.updateConfig { it.copy(themeMode = themeMode) }
-    }
-
-    fun setAccentColor(accentColor: com.wa.beastclient.ui.theme.WuppAccentColor) {
-        StealthMatrixManager.updateConfig { it.copy(accentColor = accentColor) }
-    }
-
-    fun setUseSystemFont(enabled: Boolean) {
-        StealthMatrixManager.updateConfig {
-            it.copy(
-                useSystemFont = enabled,
-                fontStyle = if (enabled) com.wa.beastclient.ui.theme.WuppFontStyle.SYSTEM else com.wa.beastclient.ui.theme.WuppFontStyle.FLEX
-            )
-        }
-    }
-
-    fun setPureBlackOled(enabled: Boolean) {
-        StealthMatrixManager.updateConfig { it.copy(pureBlackOled = enabled) }
-    }
-
-    fun setDynamicMaterialYou(enabled: Boolean) {
-        StealthMatrixManager.updateConfig { it.copy(dynamicMaterialYou = enabled) }
-    }
-
     fun setAntiCallMode(mode: com.wa.beastclient.domain.stealth.AntiCallMode) {
         val prev = StealthMatrixManager.config.value.antiCallMode
         StealthMatrixManager.updateConfig { it.copy(antiCallMode = mode) }
@@ -1459,74 +1433,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
             }
-        }
-    }
-
-    fun setFontStyle(style: com.wa.beastclient.ui.theme.WuppFontStyle) {
-        StealthMatrixManager.updateConfig {
-            it.copy(
-                fontStyle = style,
-                useSystemFont = style == com.wa.beastclient.ui.theme.WuppFontStyle.SYSTEM
-            )
-        }
-    }
-
-    fun importCustomFontFromUri(uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val fontsDir = File(appContext.filesDir, "fonts").apply { mkdirs() }
-            val dest = File(fontsDir, "custom_user_font_${System.currentTimeMillis()}.ttf")
-            val ok = runCatching {
-                appContext.contentResolver.openInputStream(uri)?.use { input ->
-                    dest.outputStream().use { out -> input.copyTo(out) }
-                }
-                dest.exists() && dest.length() > 100L &&
-                    android.graphics.Typeface.createFromFile(dest) != null
-            }.getOrDefault(false)
-            if (ok) {
-                fontsDir.listFiles()?.forEach { old ->
-                    if (old.absolutePath != dest.absolutePath) old.delete()
-                }
-                StealthMatrixManager.updateConfig {
-                    it.copy(
-                        fontStyle = com.wa.beastclient.ui.theme.WuppFontStyle.CUSTOM,
-                        customFontPath = dest.absolutePath,
-                        useSystemFont = false
-                    )
-                }
-                showToast(appString(R.string.main_view_model_custom_font_applied))
-            } else {
-                dest.delete()
-                showToast(appString(R.string.main_view_model_unsupported_font_file_use_ttf_or))
-            }
-        }
-    }
-
-    fun setBubbleCornerRadiusDp(radiusDp: Int) {
-        StealthMatrixManager.updateConfig { it.copy(bubbleCornerRadiusDp = radiusDp.coerceIn(4, 24)) }
-    }
-
-    fun setBubbleTails(enabled: Boolean) {
-        StealthMatrixManager.updateConfig { it.copy(bubbleTails = enabled) }
-    }
-
-    fun setBubbleStyle(style: com.wa.beastclient.ui.theme.WuppBubbleStyle) {
-        StealthMatrixManager.updateConfig { it.copy(bubbleStyle = style) }
-    }
-
-    fun setTickStyle(style: com.wa.beastclient.ui.theme.WuppTickStyle) {
-        StealthMatrixManager.updateConfig { it.copy(tickStyle = style) }
-    }
-
-    fun setIconPack(pack: com.wa.beastclient.ui.icons.WuppIconPack) {
-        StealthMatrixManager.updateConfig { it.copy(iconPack = pack) }
-    }
-
-    fun setCustomBubbleColors(outgoingArgb: Long, incomingArgb: Long) {
-        StealthMatrixManager.updateConfig {
-            it.copy(
-                customOutgoingBubbleArgb = outgoingArgb,
-                customIncomingBubbleArgb = incomingArgb
-            )
         }
     }
 

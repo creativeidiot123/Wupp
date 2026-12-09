@@ -14,14 +14,7 @@ import com.wa.beastclient.data.db.WaDao
 import com.wa.beastclient.domain.accounts.AccountManager
 import com.wa.beastclient.domain.settings.MapBackedPreferences
 import com.wa.beastclient.ui.theme.LocaleHelper
-import com.wa.beastclient.ui.icons.WuppIconPack
-import com.wa.beastclient.ui.theme.WuppAccentColor
-import com.wa.beastclient.ui.theme.WuppBubbleStyle
 import com.wa.beastclient.ui.theme.WuppClockFormat
-import com.wa.beastclient.ui.theme.WuppFontStyle
-import com.wa.beastclient.ui.theme.WuppThemeMode
-import com.wa.beastclient.ui.theme.colorsForTheme
-import com.wa.beastclient.ui.theme.WuppTickStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -201,9 +194,6 @@ data class GlobalStealthConfig(
     val disappearingImmunity: Boolean = true,
     /** Messages forwarded from Wupp go out as new messages, without WhatsApp's "Forwarded" label. */
     val hideForwardedFlag: Boolean = false,
-    val themeMode: WuppThemeMode = WuppThemeMode.AMOLED,
-    val accentColor: WuppAccentColor = WuppAccentColor.DEFAULT,
-    val useSystemFont: Boolean = false,
     val quickReactionEmojis: List<String> = StealthMatrixManager.DEFAULT_QUICK_REACTIONS,
     val classicFlatLook: Boolean = false,
     /** Smooth mode: "auto" (on for lower-end phones), "on" or "off". See DevicePerformance. */
@@ -271,19 +261,6 @@ data class GlobalStealthConfig(
     val suppressIncomingRingWhenOfficialInstalled: Boolean = false,
     val officialCallMuteConfirmed: Boolean = false,
     val antiCallMode: AntiCallMode = AntiCallMode.OFF,
-    val pureBlackOled: Boolean = false,
-    val dynamicMaterialYou: Boolean = false,
-    val fontStyle: WuppFontStyle = WuppFontStyle.FLEX,
-    val customFontPath: String = "",
-    val bubbleCornerRadiusDp: Int = 15,
-    val bubbleTails: Boolean = true,
-    /** Tail on the first bubble's top corner (WhatsApp style) instead of the last bubble's bottom (#481). */
-    val bubbleTailOnTop: Boolean = false,
-    val bubbleStyle: WuppBubbleStyle = WuppBubbleStyle.AUTO,
-    val tickStyle: WuppTickStyle = WuppTickStyle.AUTO,
-    val iconPack: WuppIconPack = WuppIconPack.AUTO,
-    val customOutgoingBubbleArgb: Long = 0L,
-    val customIncomingBubbleArgb: Long = 0L,
     val vaultLockEnabled: Boolean = false,
     /** Ask for fingerprint, face or PIN before showing deleted and edited messages (#422). */
     val historyLockEnabled: Boolean = false,
@@ -431,9 +408,6 @@ object StealthMatrixManager {
     private const val KEY_GHOST_GUARD_PROMPT = "ghost_outbound_guard_prompt"
     private const val KEY_DISAPPEARING_IMMUNITY = "disappearing_immunity"
     private const val KEY_HIDE_FORWARDED_FLAG = "hide_forwarded_flag"
-    private const val KEY_DARK_THEME = "dark_theme"
-    private const val KEY_THEME_MODE = "app_theme_mode"
-    private const val KEY_ACCENT_COLOR = "app_accent_color"
     private const val KEY_CHAT_WALLPAPER_URI = "chat_wallpaper_uri"
     private const val KEY_CHAT_WALLPAPER_DIM = "chat_wallpaper_dim"
     private const val KEY_CHAT_WALLPAPER_DOODLE = "chat_wallpaper_doodle"
@@ -443,7 +417,6 @@ object StealthMatrixManager {
     private const val KEY_CHAT_WALLPAPER_OVERRIDES = "chat_wallpaper_overrides_json"
     private const val KEY_PER_CHAT_AUTO_DL = "per_chat_auto_dl_json"
     private const val KEY_PER_CHAT_TEXT_DIR = "per_chat_text_direction_json"
-    private const val KEY_USE_SYSTEM_FONT = "use_system_font"
     private const val KEY_QUICK_REACTIONS = "quick_reaction_emojis_json"
     private const val KEY_CLASSIC_LOOK = "classic_whatsapp_look"
     private const val KEY_SMOOTH_MODE = "smooth_mode"
@@ -532,22 +505,8 @@ object StealthMatrixManager {
     private const val KEY_SUPPRESS_RING_WITH_OFFICIAL = "suppress_ring_with_official"
     private const val KEY_OFFICIAL_CALL_MUTE_CONFIRMED = "official_call_mute_confirmed"
     private const val KEY_ANTI_CALL_MODE = "anti_call_mode"
-    private const val KEY_PURE_BLACK_OLED = "pure_black_oled"
-    private const val KEY_DYNAMIC_MATERIAL_YOU = "dynamic_material_you"
-    private const val KEY_FONT_STYLE = "font_style"
-    /** Set once the old default font (Clean Sans) has been moved to Expressive Sans. */
-    private const val KEY_FONT_FLEX_MIGRATED = "font_flex_migrated"
     /** Left by an earlier build that turned the default doodle off; see [restoreDefaultChatDoodleOnce]. */
     private const val KEY_PLAIN_CHAT_BG_MIGRATED = "plain_chat_bg_migrated"
-    private const val KEY_CUSTOM_FONT_PATH = "custom_font_path"
-    private const val KEY_BUBBLE_CORNER_RADIUS_DP = "bubble_corner_radius_dp"
-    private const val KEY_BUBBLE_TAILS = "bubble_tails"
-    private const val KEY_BUBBLE_TAIL_ON_TOP = "bubble_tail_on_top"
-    private const val KEY_BUBBLE_STYLE = "bubble_style"
-    private const val KEY_TICK_STYLE = "tick_style"
-    private const val KEY_ICON_PACK = "icon_pack"
-    private const val KEY_CUSTOM_OUTGOING_BUBBLE_ARGB = "custom_outgoing_bubble_argb"
-    private const val KEY_CUSTOM_INCOMING_BUBBLE_ARGB = "custom_incoming_bubble_argb"
     private const val KEY_VAULT_LOCK_ENABLED = "vault_lock_enabled"
     private const val KEY_HISTORY_LOCK_ENABLED = "history_lock_enabled"
     private const val KEY_HISTORY_CLEAR_ON_CLOSE = "history_clear_on_close"
@@ -630,7 +589,6 @@ object StealthMatrixManager {
         if (!prefs.contains(KEY_PRIMARY_HEARTBEAT_MS)) {
             prefs.edit().putLong(KEY_PRIMARY_HEARTBEAT_MS, now).apply()
         }
-        migrateDefaultFontToFlexOnce(prefs)
         restoreDefaultChatDoodleOnce(prefs)
         // Copying every received photo to the phone gallery filled it with junk. Switch it off
         // once for existing installs; people who want it can turn it back on.
@@ -640,8 +598,7 @@ object StealthMatrixManager {
                 .putBoolean(KEY_GALLERY_OFF_MIGRATED, true)
                 .apply()
         }
-        // The look and feel (theme, colors, Material You, fonts, bubbles, tap haptics) is
-        // app-wide, so every account and every account's process looks and feels the same.
+        // The chrome style and tap haptics are shared between accounts.
         val loaded = readConfigFromPrefs(prefs, now)
             .withAppearanceOf(readConfigFromPrefs(appearancePrefs(context, reloadFromDisk = true), now))
         // Language is app-wide; carry it across accounts (and migrate older installs once).
@@ -655,8 +612,7 @@ object StealthMatrixManager {
     }
 
     /**
-     * The app-wide look file. The first time it's opened it's filled from the first account's
-     * own settings, so people keep the look they already picked instead of the default.
+     * The shared appearance file is seeded from the first account's chrome and haptics settings.
      */
     @Suppress("DEPRECATION")
     private fun appearancePrefs(context: Context, reloadFromDisk: Boolean = false): SharedPreferences {
@@ -690,61 +646,15 @@ object StealthMatrixManager {
 
     /** This config with the look-and-feel settings taken from [source]; everything else stays. */
     internal fun GlobalStealthConfig.withAppearanceOf(source: GlobalStealthConfig): GlobalStealthConfig = copy(
-        themeMode = source.themeMode,
-        accentColor = source.accentColor,
-        pureBlackOled = source.pureBlackOled,
-        dynamicMaterialYou = source.dynamicMaterialYou,
-        useSystemFont = source.useSystemFont,
-        fontStyle = source.fontStyle,
-        customFontPath = source.customFontPath,
         classicFlatLook = source.classicFlatLook,
-        bubbleCornerRadiusDp = source.bubbleCornerRadiusDp,
-        bubbleTails = source.bubbleTails,
-        bubbleTailOnTop = source.bubbleTailOnTop,
-        bubbleStyle = source.bubbleStyle,
-        tickStyle = source.tickStyle,
-        iconPack = source.iconPack,
-        customOutgoingBubbleArgb = source.customOutgoingBubbleArgb,
-        customIncomingBubbleArgb = source.customIncomingBubbleArgb,
         tapHaptics = source.tapHaptics
     )
 
     /** Writes only the look settings, with the same keys the account files use. */
     private fun writeAppearance(editor: SharedPreferences.Editor, c: GlobalStealthConfig): SharedPreferences.Editor =
         editor
-            .putString(KEY_THEME_MODE, c.themeMode.storageKey)
-            .putBoolean(KEY_DARK_THEME, colorsForTheme(c.themeMode).isDark)
-            .putString(KEY_ACCENT_COLOR, c.accentColor.storageKey)
-            .putBoolean(KEY_PURE_BLACK_OLED, c.pureBlackOled)
-            .putBoolean(KEY_DYNAMIC_MATERIAL_YOU, c.dynamicMaterialYou)
-            .putBoolean(KEY_USE_SYSTEM_FONT, c.useSystemFont)
-            .putString(KEY_FONT_STYLE, c.fontStyle.storageKey)
-            .putString(KEY_CUSTOM_FONT_PATH, c.customFontPath)
             .putBoolean(KEY_CLASSIC_LOOK, c.classicFlatLook)
-            .putInt(KEY_BUBBLE_CORNER_RADIUS_DP, c.bubbleCornerRadiusDp.coerceIn(4, 24))
-            .putBoolean(KEY_BUBBLE_TAILS, c.bubbleTails)
-            .putBoolean(KEY_BUBBLE_TAIL_ON_TOP, c.bubbleTailOnTop)
-            .putString(KEY_BUBBLE_STYLE, c.bubbleStyle.storageKey)
-            .putString(KEY_TICK_STYLE, c.tickStyle.storageKey)
-            .putString(KEY_ICON_PACK, c.iconPack.storageKey)
-            .putLong(KEY_CUSTOM_OUTGOING_BUBBLE_ARGB, c.customOutgoingBubbleArgb)
-            .putLong(KEY_CUSTOM_INCOMING_BUBBLE_ARGB, c.customIncomingBubbleArgb)
             .putBoolean(KEY_TAP_HAPTICS, c.tapHaptics)
-
-    /**
-     * The redesign made Expressive Sans the default. Clean Sans was the old default and is saved
-     * for nearly everyone (the whole config is written on any settings change), so it can't tell
-     * a real pick from the default. Move it over once; anyone who wants it back can pick it again
-     * in Appearance and it stays.
-     */
-    private fun migrateDefaultFontToFlexOnce(prefs: SharedPreferences) {
-        if (prefs.getBoolean(KEY_FONT_FLEX_MIGRATED, false)) return
-        val stored = prefs.getString(KEY_FONT_STYLE, null)
-        prefs.edit()
-            .putString(KEY_FONT_STYLE, fontStyleKeyAfterFlexMigration(stored))
-            .putBoolean(KEY_FONT_FLEX_MIGRATED, true)
-            .apply()
-    }
 
     /**
      * An earlier redesign build briefly turned the doodle off for anyone on the default chat
@@ -760,14 +670,6 @@ object StealthMatrixManager {
         editor.apply()
     }
 
-    /** The saved font key after the one-time move: the old default becomes Expressive Sans. */
-    internal fun fontStyleKeyAfterFlexMigration(stored: String?): String? =
-        if (stored.equals(WuppFontStyle.ROBO_CLEAN.storageKey, ignoreCase = true)) {
-            WuppFontStyle.FLEX.storageKey
-        } else {
-            stored
-        }
-
     private fun readConfigFromPrefs(prefs: SharedPreferences, now: Long): GlobalStealthConfig =
         GlobalStealthConfig(
             ghostPresence = prefs.getBoolean(KEY_GHOST_PRESENCE, true),
@@ -779,12 +681,6 @@ object StealthMatrixManager {
             ghostOutboundGuardPrompt = prefs.getBoolean(KEY_GHOST_GUARD_PROMPT, false),
             disappearingImmunity = prefs.getBoolean(KEY_DISAPPEARING_IMMUNITY, true),
             hideForwardedFlag = prefs.getBoolean(KEY_HIDE_FORWARDED_FLAG, false),
-            themeMode = WuppThemeMode.fromStorageKey(
-                prefs.getString(KEY_THEME_MODE, null),
-                prefs.getBoolean(KEY_DARK_THEME, true)
-            ),
-            accentColor = WuppAccentColor.fromStorageKey(prefs.getString(KEY_ACCENT_COLOR, null)),
-            useSystemFont = prefs.getBoolean(KEY_USE_SYSTEM_FONT, false),
             quickReactionEmojis = parseQuickReactions(prefs.getString(KEY_QUICK_REACTIONS, null)),
             classicFlatLook = prefs.getBoolean(KEY_CLASSIC_LOOK, false),
             smoothMode = prefs.getString(KEY_SMOOTH_MODE, null) ?: "auto",
@@ -842,21 +738,6 @@ object StealthMatrixManager {
             suppressIncomingRingWhenOfficialInstalled = prefs.getBoolean(KEY_SUPPRESS_RING_WITH_OFFICIAL, false),
             officialCallMuteConfirmed = prefs.getBoolean(KEY_OFFICIAL_CALL_MUTE_CONFIRMED, false),
             antiCallMode = AntiCallMode.fromStorageKey(prefs.getString(KEY_ANTI_CALL_MODE, null)),
-            pureBlackOled = prefs.getBoolean(KEY_PURE_BLACK_OLED, false),
-            dynamicMaterialYou = prefs.getBoolean(KEY_DYNAMIC_MATERIAL_YOU, false),
-            fontStyle = WuppFontStyle.fromStorageKey(
-                prefs.getString(KEY_FONT_STYLE, null),
-                prefs.getBoolean(KEY_USE_SYSTEM_FONT, false)
-            ),
-            customFontPath = prefs.getString(KEY_CUSTOM_FONT_PATH, "") ?: "",
-            bubbleCornerRadiusDp = prefs.getInt(KEY_BUBBLE_CORNER_RADIUS_DP, 15).coerceIn(4, 24),
-            bubbleTails = prefs.getBoolean(KEY_BUBBLE_TAILS, true),
-            bubbleTailOnTop = prefs.getBoolean(KEY_BUBBLE_TAIL_ON_TOP, false),
-            bubbleStyle = WuppBubbleStyle.fromStorageKey(prefs.getString(KEY_BUBBLE_STYLE, null)),
-            tickStyle = WuppTickStyle.fromStorageKey(prefs.getString(KEY_TICK_STYLE, null)),
-            iconPack = WuppIconPack.fromStorageKey(prefs.getString(KEY_ICON_PACK, null)),
-            customOutgoingBubbleArgb = prefs.getLong(KEY_CUSTOM_OUTGOING_BUBBLE_ARGB, 0L),
-            customIncomingBubbleArgb = prefs.getLong(KEY_CUSTOM_INCOMING_BUBBLE_ARGB, 0L),
             vaultLockEnabled = prefs.getBoolean(KEY_VAULT_LOCK_ENABLED, false),
             historyLockEnabled = prefs.getBoolean(KEY_HISTORY_LOCK_ENABLED, false),
             historyClearOnClose = prefs.getBoolean(KEY_HISTORY_CLEAR_ON_CLOSE, false),
@@ -916,13 +797,6 @@ object StealthMatrixManager {
                 .putBoolean(KEY_GHOST_GUARD_PROMPT, updated.ghostOutboundGuardPrompt)
                 .putBoolean(KEY_DISAPPEARING_IMMUNITY, updated.disappearingImmunity)
                 .putBoolean(KEY_HIDE_FORWARDED_FLAG, updated.hideForwardedFlag)
-                .putString(KEY_THEME_MODE, updated.themeMode.storageKey)
-                .putString(KEY_ACCENT_COLOR, updated.accentColor.storageKey)
-                .putBoolean(
-                    KEY_DARK_THEME,
-                    colorsForTheme(updated.themeMode).isDark
-                )
-                .putBoolean(KEY_USE_SYSTEM_FONT, updated.useSystemFont)
                 .putString(KEY_QUICK_REACTIONS, encodeQuickReactions(updated.quickReactionEmojis))
                 .putBoolean(KEY_CLASSIC_LOOK, updated.classicFlatLook)
                 .putString(KEY_SMOOTH_MODE, updated.smoothMode)
@@ -978,18 +852,6 @@ object StealthMatrixManager {
                 .putBoolean(KEY_SUPPRESS_RING_WITH_OFFICIAL, updated.suppressIncomingRingWhenOfficialInstalled)
                 .putBoolean(KEY_OFFICIAL_CALL_MUTE_CONFIRMED, updated.officialCallMuteConfirmed)
                 .putString(KEY_ANTI_CALL_MODE, updated.antiCallMode.storageKey)
-                .putBoolean(KEY_PURE_BLACK_OLED, updated.pureBlackOled)
-                .putBoolean(KEY_DYNAMIC_MATERIAL_YOU, updated.dynamicMaterialYou)
-                .putString(KEY_FONT_STYLE, updated.fontStyle.storageKey)
-                .putString(KEY_CUSTOM_FONT_PATH, updated.customFontPath)
-                .putInt(KEY_BUBBLE_CORNER_RADIUS_DP, updated.bubbleCornerRadiusDp.coerceIn(4, 24))
-                .putBoolean(KEY_BUBBLE_TAILS, updated.bubbleTails)
-                .putBoolean(KEY_BUBBLE_TAIL_ON_TOP, updated.bubbleTailOnTop)
-                .putString(KEY_BUBBLE_STYLE, updated.bubbleStyle.storageKey)
-                .putString(KEY_TICK_STYLE, updated.tickStyle.storageKey)
-                .putString(KEY_ICON_PACK, updated.iconPack.storageKey)
-                .putLong(KEY_CUSTOM_OUTGOING_BUBBLE_ARGB, updated.customOutgoingBubbleArgb)
-                .putLong(KEY_CUSTOM_INCOMING_BUBBLE_ARGB, updated.customIncomingBubbleArgb)
                 .putBoolean(KEY_VAULT_LOCK_ENABLED, updated.vaultLockEnabled)
                 .putBoolean(KEY_HISTORY_LOCK_ENABLED, updated.historyLockEnabled)
                 .putBoolean(KEY_HISTORY_CLEAR_ON_CLOSE, updated.historyClearOnClose)
@@ -1024,7 +886,6 @@ object StealthMatrixManager {
      * are derived from other keys, or are internal bookkeeping, so copying them is unsafe or useless.
      */
     private val NON_PORTABLE_KEYS: Set<String> = setOf(
-        KEY_DARK_THEME,
         KEY_CHAT_WALLPAPER_URI,
         KEY_CHAT_WALLPAPER_SCALE,
         KEY_CHAT_WALLPAPER_OFFSET_X,
@@ -1038,7 +899,6 @@ object StealthMatrixManager {
         KEY_VISIBLE_GALLERY_JIDS,
         KEY_PRIMARY_HEARTBEAT_MS,
         KEY_OFFICIAL_CALL_MUTE_CONFIRMED,
-        KEY_CUSTOM_FONT_PATH,
         KEY_VAULT_LOCK_ENABLED,
         KEY_HISTORY_LOCK_ENABLED,
         KEY_STORAGE_LOCK_ENABLED,
@@ -1092,10 +952,6 @@ object StealthMatrixManager {
         if (applied == 0) return 0
 
         var parsed = readConfigFromPrefs(merged, System.currentTimeMillis())
-        if (parsed.fontStyle == WuppFontStyle.CUSTOM && parsed.customFontPath.isBlank()) {
-            // The imported font file is not on this phone; keep the current font instead.
-            parsed = parsed.copy(fontStyle = current.fontStyle, useSystemFont = current.useSystemFont)
-        }
         if (parsed.appLanguage != LocaleHelper.LANG_SYSTEM && parsed.appLanguage !in LocaleHelper.SUPPORTED_LANGUAGES) {
             parsed = parsed.copy(appLanguage = current.appLanguage)
         }

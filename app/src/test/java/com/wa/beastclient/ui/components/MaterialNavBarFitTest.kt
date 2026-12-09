@@ -59,7 +59,6 @@ class MaterialNavBarFitTest(
         composeRule.setContent {
             WuppTheme(
                 themeMode = WuppThemeMode.LIGHT,
-                assetManager = androidx.compose.ui.platform.LocalContext.current.assets
             ) {
                 val tabLabels = listOf(
                     stringResource(R.string.nav_chats),

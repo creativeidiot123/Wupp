@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
@@ -58,7 +57,6 @@ class ViewOnceSlimRowScreenshotTest(private val dark: Boolean) {
         composeRule.setContent {
             WuppTheme(
                 themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
-                assetManager = LocalContext.current.assets
             ) {
                 val colors = LocalWaColors.current
                 Column(

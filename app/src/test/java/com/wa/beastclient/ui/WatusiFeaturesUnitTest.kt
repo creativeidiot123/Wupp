@@ -1,6 +1,5 @@
 package com.wa.beastclient.ui
 
-import androidx.compose.ui.graphics.Color
 import com.wa.beastclient.core.calling.CallRecordingWriter
 import com.wa.beastclient.core.calling.mixCallPcmSample
 import com.wa.beastclient.core.service.WaRealtimeService
@@ -11,8 +10,7 @@ import com.wa.beastclient.data.media.EagerMediaVault
 import com.wa.beastclient.ui.components.MessageHistoryFilter
 import com.wa.beastclient.ui.components.buildMessageHistoryEntries
 import com.wa.beastclient.ui.components.shouldEraseBackgroundPixel
-import com.wa.beastclient.ui.theme.WuppAccentColor
-import com.wa.beastclient.ui.theme.WuppFontStyle
+import com.wa.beastclient.ui.theme.wuppColorScheme
 import com.wa.beastclient.ui.theme.WuppThemeMode
 import com.wa.beastclient.ui.theme.colorsForTheme
 import org.junit.Assert.assertEquals
@@ -26,37 +24,6 @@ import java.nio.ByteOrder
 import kotlin.io.path.createTempDirectory
 
 class WatusiFeaturesUnitTest {
-
-    @Test
-    fun pureBlackOledForcesPitchBlackSurfacesAcrossThemes() {
-        WuppThemeMode.entries.forEach { mode ->
-            val colors = colorsForTheme(
-                mode = mode,
-                accent = WuppAccentColor.OCEAN,
-                pureBlackOled = true,
-                customOutgoingBubbleArgb = 0xFF6B21A8L
-            )
-            assertTrue(colors.isDark)
-            assertEquals(Color.Black, colors.appSurface)
-            assertEquals(Color.Black, colors.chatCanvas)
-            assertEquals(Color(0xFF6B21A8L), colors.outgoingBubble)
-        }
-    }
-
-    @Test
-    fun amoledIsDefaultThemeMode() {
-        assertEquals(WuppThemeMode.AMOLED, com.wa.beastclient.domain.stealth.GlobalStealthConfig().themeMode)
-        assertEquals(WuppThemeMode.AMOLED, WuppThemeMode.fromStorageKey(null, legacyDarkFallback = true))
-        assertEquals(WuppThemeMode.LIGHT, WuppThemeMode.fromStorageKey(null, legacyDarkFallback = false))
-        assertEquals(WuppThemeMode.AMOLED, WuppThemeMode.fromStorageKey("dark", legacyDarkFallback = true))
-    }
-
-    @Test
-    fun fontStyleFromStorageMigratesLegacySystemFontFlag() {
-        assertEquals(WuppFontStyle.SYSTEM, WuppFontStyle.fromStorageKey(null, legacyUseSystemFont = true))
-        assertEquals(WuppFontStyle.FLEX, WuppFontStyle.fromStorageKey(null, legacyUseSystemFont = false))
-        assertEquals(WuppFontStyle.SERIF_EDITORIAL, WuppFontStyle.fromStorageKey("serif", legacyUseSystemFont = true))
-    }
 
     @Test
     fun mixCallPcmSampleClampsSafelyWithoutOverflow() {
@@ -237,19 +204,16 @@ class WatusiFeaturesUnitTest {
             outlineVariant = androidx.compose.ui.graphics.Color(0xFF45464F),
             error = androidx.compose.ui.graphics.Color(0xFFFFB4AB)
         )
-        val themed = com.wa.beastclient.ui.theme.colorsForTheme(
-            mode = com.wa.beastclient.ui.theme.WuppThemeMode.AMOLED,
-            dynamicScheme = fakeDynamicDark
-        )
-        // The AMOLED theme keeps a pure black background even with Material You colors.
-        assertEquals(androidx.compose.ui.graphics.Color.Black, themed.appSurface)
+        val mode = WuppThemeMode.NOIR_GOLD
+        val themed = colorsForTheme(mode, wuppColorScheme(mode, dynamicScheme = fakeDynamicDark))
+        assertEquals(fakeDynamicDark.surface, themed.appSurface)
         assertEquals(fakeDynamicDark.surfaceContainerHigh, themed.elevatedBar)
         assertEquals(fakeDynamicDark.primary, themed.brightGreen)
         assertEquals(fakeDynamicDark.primaryContainer, themed.outgoingBubble)
         assertEquals(fakeDynamicDark.secondaryContainer, themed.pillActiveBg)
         assertEquals(fakeDynamicDark.onSecondaryContainer, themed.pillActiveText)
-        assertTrue(themed.accentGreen != com.wa.beastclient.ui.theme.WaAmoledColors.accentGreen)
-        assertTrue(themed.outgoingBubble != com.wa.beastclient.ui.theme.WaAmoledColors.outgoingBubble)
+        assertTrue(themed.accentGreen != com.wa.beastclient.ui.theme.WaNoirGoldColors.accentGreen)
+        assertTrue(themed.outgoingBubble != com.wa.beastclient.ui.theme.WaNoirGoldColors.outgoingBubble)
     }
 
     @Test

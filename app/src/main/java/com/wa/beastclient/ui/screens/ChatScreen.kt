@@ -354,8 +354,7 @@ import com.wa.beastclient.ui.components.SwipeToReplyBox
 import com.wa.beastclient.ui.components.VoiceNoteBubble
 import com.wa.beastclient.ui.components.WallpaperPickerDialog
 import com.wa.beastclient.ui.components.TypingDots
-import com.wa.beastclient.ui.components.TailBubbleShape
-import com.wa.beastclient.ui.components.styledBubbleShape
+import com.wa.beastclient.ui.components.expressiveBubbleCorners
 import com.wa.beastclient.ui.components.CallMessageCard
 import com.wa.beastclient.ui.components.parseCallLog
 import com.wa.beastclient.ui.components.WuppGlassBottomBar
@@ -364,7 +363,6 @@ import com.wa.beastclient.ui.components.WuppGlassContainer
 import com.wa.beastclient.ui.components.WuppGlassTopBar
 import com.wa.beastclient.ui.components.scrollEdgeFade
 import com.wa.beastclient.ui.components.wuppBackdropSource
-import com.wa.beastclient.ui.components.whatsAppClusterInnerShape
 import com.wa.beastclient.ui.components.buildDocumentExportFileName
 import com.wa.beastclient.ui.components.deleteBeforeSelection
 import com.wa.beastclient.ui.components.expressivePressScale
@@ -393,13 +391,11 @@ import com.wa.beastclient.ui.components.SharedContactPreview
 import com.wa.beastclient.ui.components.isContactMessage
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.LocalVividBubbleTint
-import com.wa.beastclient.ui.theme.WuppBubbleStyle
 import com.wa.beastclient.ui.theme.groupSenderBubbleTint
 import com.wa.beastclient.ui.theme.groupBubbleTint
 import com.wa.beastclient.ui.theme.insideVividBubble
 import com.wa.beastclient.ui.theme.LocalWuppStickerSizeDp
 import com.wa.beastclient.ui.theme.LocalWaMonoFamily
-import com.wa.beastclient.ui.theme.LocalWuppBubbleRadiusDp
 import com.wa.beastclient.ui.theme.LocalWuppShowSeconds
 import com.wa.beastclient.ui.theme.LocalWuppUse24Hour
 import kotlinx.coroutines.Dispatchers
@@ -542,9 +538,6 @@ fun ChatScreen(
     var announcementThreadTarget by remember(chatJid) { mutableStateOf<MessageEntity?>(null) }
     val effectivePrivacy by remember(chatJid) { viewModel.observeEffectivePrivacy(chatJid) }.collectAsStateWithLifecycle(initialValue = null)
     val stealthConfig by viewModel.stealthConfig.collectAsStateWithLifecycle()
-    // #481: the tail goes on the first bubble of a run when it sits at the top (WhatsApp style),
-    // on the last one when it sits at the bottom.
-    val tailRowFor: (Boolean, Boolean) -> Boolean = { first, last -> if (stealthConfig.bubbleTailOnTop) first else last }
     val chatTextDirection = stealthConfig.perChatTextDirection[chatJid] ?: com.wa.beastclient.domain.stealth.ChatTextDirection.AUTO
     val effectiveWallpaper = remember(chatJid, stealthConfig) {
         StealthMatrixManager.resolveChatWallpaper(chatJid, cfg = stealthConfig)
@@ -2925,8 +2918,6 @@ fun ChatScreen(
                                         isGroup = isGroupChat,
                                         isChannel = isChannel,
                                         channelDisplayName = channelDisplayName,
-                                        showTail = if (isChannel) false else tailRowFor(isFirstInCluster, isLastInCluster) && stealthConfig.bubbleTails,
-                                        tailOnTop = stealthConfig.bubbleTailOnTop,
                                         isFirstInCluster = isFirstInCluster,
                                         isLastInCluster = isLastInCluster,
                                         showSenderHeader = if (isChannel) false else showSenderForRow,
@@ -2989,8 +2980,6 @@ fun ChatScreen(
                                             isGroup = chat?.isGroup == true,
                                             isChannel = false,
                                             channelDisplayName = channelDisplayName,
-                                            showTail = tailRowFor(isFirstInCluster, isLastInCluster) && stealthConfig.bubbleTails,
-                                            tailOnTop = stealthConfig.bubbleTailOnTop,
                                             isFirstInCluster = isFirstInCluster,
                                             isLastInCluster = isLastInCluster,
                                             showSenderHeader = showSenderForRow,
@@ -5758,7 +5747,6 @@ fun ChatScreen(
                 MessageBubbleRow(
                     msg = target,
                     isGroup = infoIsGroup,
-                    showTail = stealthConfig.bubbleTails,
                     showSenderHeader = false,
                     showSenderAvatar = false,
                     // Same sender key as the chat list, so the bubble keeps the colour it has there.
@@ -5770,7 +5758,6 @@ fun ChatScreen(
                         chatsByJid = chatsByJid,
                         senderPushByJid = senderPushByJid
                     ),
-                    tailOnTop = stealthConfig.bubbleTailOnTop,
                     ghostPlayedActive = true,
                     onClickEditBadge = {},
                     onManualSendPlayedReceipt = {},
@@ -6764,14 +6751,12 @@ internal fun MessageBubbleRow(
     isGroup: Boolean,
     isChannel: Boolean = false,
     channelDisplayName: String = "",
-    showTail: Boolean,
-    showSenderHeader: Boolean = showTail,
+    showSenderHeader: Boolean = false,
     isFirstInCluster: Boolean = true,
-    isLastInCluster: Boolean = showTail,
+    isLastInCluster: Boolean = true,
     /** Group sender's picture beside the bubble; it ends a run, so it sits on the last one. */
     showSenderAvatar: Boolean = isLastInCluster,
     senderLabelOnWallpaper: Boolean = false,
-    tailOnTop: Boolean = false,
     isSenderAdmin: Boolean = false,
     senderDisplay: SenderDisplayInfo? = null,
     groupSenderKey: String? = null,
@@ -6828,12 +6813,7 @@ internal fun MessageBubbleRow(
     val context = LocalContext.current
     val effectiveOutgoing = msg.isFromMe && !isChannel
     val isGroupMessage = isGroup && !isChannel
-    val bubbleStyle = com.wa.beastclient.ui.theme.LocalWuppBubbleStyle.current
-    val classicBubbles = bubbleStyle == WuppBubbleStyle.CLASSIC
-    val expressiveGroup = isGroupMessage && !classicBubbles && bubbleStyle != WuppBubbleStyle.OUTLINE
-    val hasSenderLabel = isGroupMessage && !effectiveOutgoing && showSenderHeader
-    val senderLabelOutside = expressiveGroup && hasSenderLabel
-    val senderLabelInside = hasSenderLabel && !senderLabelOutside
+    val showSenderLabel = isGroupMessage && !effectiveOutgoing && showSenderHeader
     val showGroupGutter = isGroupMessage && !effectiveOutgoing
     val alignSenderAvatar = showGroupGutter && showSenderAvatar
     val isSticker = msg.msgType == "STICKER" && !msg.isDeletedBySender
@@ -6841,12 +6821,11 @@ internal fun MessageBubbleRow(
         !msg.isViewOnce &&
         msg.msgType != "VIEW_ONCE_STRIPPED" &&
         !msg.isDeletedBySender
-    // A photo/video with nothing else in the bubble (no caption, reply or group sender name).
+    // A photo/video with nothing else in the bubble (no caption or reply).
     // It is drawn without a frame: no outline, and its corners follow the bubble.
     val isBareMedia = isMediaCard && !isChannel &&
         msg.body.isBlank() &&
-        msg.quotedId.isNullOrBlank() &&
-        !senderLabelInside
+        msg.quotedId.isNullOrBlank()
     // One to three emoji and nothing else: drawn big with no bubble behind them, like WhatsApp.
     // In groups the sender name sits above them with no bubble, as for stickers. A reply keeps
     // the bubble so the quoted message has a card (the emoji are still big).
@@ -6857,12 +6836,7 @@ internal fun MessageBubbleRow(
         msg.linkUrl.isBlank() &&
         msg.mentionsCsv.isBlank() &&
         remember(msg.body) { jumboEmojiCount(msg.body) > 0 }
-    val outlineBubbles = bubbleStyle == com.wa.beastclient.ui.theme.WuppBubbleStyle.OUTLINE && !isSticker && !isBareJumboEmoji && !isChannel
-    // Only the classic style draws a tail; the others keep the same footprint without one.
-    val drawTail = showTail && classicBubbles
-    // Material 3 Expressive: a photo or video with nothing else around it is the bubble itself,
-    // with no coloured frame; its corners are the bubble's corners. Classic keeps WhatsApp's frame.
-    val framelessMedia = isBareMedia && !msg.isForwarded && !classicBubbles
+    val framelessMedia = isBareMedia && !msg.isForwarded
     // The same key picks a sender's name colour and bubble colour, so one person keeps one colour.
     // Only other people's group messages are coloured by sender.
     val cleanSenderJid = if (isGroupMessage && !effectiveOutgoing) {
@@ -6891,12 +6865,10 @@ internal fun MessageBubbleRow(
     }
     // Material 3 Expressive group chats: each person gets their own dynamic colour scheme and
     // their bubbles use its primaryContainer; yours use the app's, so a busy group is easy to follow.
-    // Classic and Outline keep their own look, and a bubble colour the person picked is kept.
-    val vividGroupBubble = expressiveGroup && !isSticker && !isBareJumboEmoji && !framelessMedia &&
-        (if (effectiveOutgoing) !themeColors.hasCustomOutgoingBubble else !themeColors.hasCustomIncomingBubble)
+    val vividGroupBubble = isGroupMessage && !isSticker && !isBareJumboEmoji && !framelessMedia
     val themeScheme = MaterialTheme.colorScheme
     // The sender's colours: their bubble, their name above it and their placeholder picture.
-    val senderTint = if (expressiveGroup && !effectiveOutgoing) {
+    val senderTint = if (isGroupMessage && !effectiveOutgoing) {
         remember(senderColorKey, themeScheme.primary, themeColors.isDark) {
             groupSenderBubbleTint(
                 senderKey = senderColorKey,
@@ -6918,9 +6890,8 @@ internal fun MessageBubbleRow(
     } else {
         themeColors
     }
-    // Something drawn inside the bubble above a photo or video: a group name, "Forwarded" or a reply.
-    val mediaHasContentAbove = senderLabelInside ||
-        (msg.isForwarded && !msg.isDeletedBySender) ||
+    // Something drawn inside the bubble above a photo or video: "Forwarded" or a reply.
+    val mediaHasContentAbove = (msg.isForwarded && !msg.isDeletedBySender) ||
         !msg.quotedId.isNullOrBlank()
     // A message the sender deleted gets a red outline and a light red wash over its usual colour,
     // so a kept copy stands out from normal messages at a glance.
@@ -6928,8 +6899,6 @@ internal fun MessageBubbleRow(
     val baseBubbleColor = when {
         isSticker || isBareJumboEmoji -> Color.Transparent
         framelessMedia -> Color.Transparent
-        outlineBubbles && isBareMedia -> Color.Transparent
-        outlineBubbles -> colors.chatCanvas.copy(alpha = 0.88f)
         effectiveOutgoing -> colors.outgoingBubble
         else -> colors.incomingBubble
     }
@@ -6938,25 +6907,11 @@ internal fun MessageBubbleRow(
     } else {
         baseBubbleColor
     }
-    val bubbleBorderColor = when {
-        isDeletedBubble -> colors.antiDeleteRed.copy(alpha = 0.7f)
-        !outlineBubbles || isBareMedia -> Color.Transparent
-        effectiveOutgoing -> colors.accentGreen.copy(alpha = 0.75f)
-        else -> colors.textSecondary.copy(alpha = 0.38f)
-    }
-    val drawBubbleBorder = isDeletedBubble || (outlineBubbles && !isBareMedia)
+    val bubbleCorners = expressiveBubbleCorners(effectiveOutgoing, isFirstInCluster, isLastInCluster)
     val shape = when {
         isSticker || isBareJumboEmoji -> RoundedCornerShape(0.dp)
         isChannel -> RoundedCornerShape(WuppRadius.Medium)
-        else -> styledBubbleShape(
-            style = bubbleStyle,
-            isFromMe = effectiveOutgoing,
-            showTail = drawTail,
-            isFirstInCluster = isFirstInCluster,
-            isLastInCluster = isLastInCluster,
-            cornerRadiusDp = LocalWuppBubbleRadiusDp.current,
-            tailOnTop = tailOnTop
-        )
+        else -> bubbleCorners.toShape()
     }
 
     // A picked message gets a thick outline in the theme colour around its bubble, keeping its fill.
@@ -7023,26 +6978,14 @@ internal fun MessageBubbleRow(
     }
     val isLocationCard = parsedLocation != null
 
-    val tailOffsetDp = 5.5.dp
-    // Expressive bubbles have big round corners, so text sits a little further in from them.
-    val expressiveBubbles = bubbleStyle == com.wa.beastclient.ui.theme.WuppBubbleStyle.EXPRESSIVE
-    // A framed photo, video or map sits this far in from the bubble's edge on every side.
-    val mediaInset = if (classicBubbles) 3.dp else 4.dp
-    val sideStartPad = when {
+    val mediaInset = 4.dp
+    val horizontalPad = when {
         isSticker -> 0.dp
         isBareJumboEmoji -> 2.dp
         framelessMedia -> 0.dp
-        isMediaCard || isLocationCard -> if (!isChannel && drawTail && !effectiveOutgoing) 8.5.dp else mediaInset
-        isDocCard || isContactCard -> if (!isChannel && drawTail && !effectiveOutgoing) 11.5.dp else 6.dp
-        else -> if (!isChannel && drawTail && !effectiveOutgoing) 15.5.dp else if (expressiveBubbles) 12.dp else 10.dp
-    }
-    val sideEndPad = when {
-        isSticker -> 0.dp
-        isBareJumboEmoji -> 2.dp
-        framelessMedia -> 0.dp
-        isMediaCard || isLocationCard -> if (!isChannel && drawTail && effectiveOutgoing) 8.5.dp else mediaInset
-        isDocCard || isContactCard -> if (!isChannel && drawTail && effectiveOutgoing) 11.5.dp else 6.dp
-        else -> if (!isChannel && drawTail && effectiveOutgoing) 15.5.dp else if (expressiveBubbles) 12.dp else 10.dp
+        isMediaCard || isLocationCard -> mediaInset
+        isDocCard || isContactCard -> 6.dp
+        else -> 12.dp
     }
     val topBottomPad = when {
         isSticker -> 0.dp
@@ -7064,8 +7007,6 @@ internal fun MessageBubbleRow(
     }
     // A round forward button next to a photo or video that is saved on the phone.
     val showQuickForward = isMediaCard && hasVaultFile && onQuickForward != null && !isSelectionMode && !isChannel && !isAlbum
-    val nonTailStartAlign = if (classicBubbles && !isChannel && !isSticker && !isBareJumboEmoji && !effectiveOutgoing && !showTail) tailOffsetDp else 0.dp
-    val nonTailEndAlign = if (classicBubbles && !isChannel && !isSticker && !isBareJumboEmoji && effectiveOutgoing && !showTail) tailOffsetDp else 0.dp
     val resolvedReactionText = reactionBadgeText.ifBlank { msg.reactionSummary }
     val hasReactionPill = resolvedReactionText.isNotBlank()
 
@@ -7087,11 +7028,11 @@ internal fun MessageBubbleRow(
                 start = when {
                     isChannel -> 4.dp
                     effectiveOutgoing -> 44.dp
-                    else -> nonTailStartAlign
+                    else -> 0.dp
                 },
                 end = when {
                     isChannel -> 4.dp
-                    effectiveOutgoing -> nonTailEndAlign
+                    effectiveOutgoing -> 0.dp
                     showGroupGutter -> 28.dp
                     else -> 40.dp
                 }
@@ -7121,7 +7062,7 @@ internal fun MessageBubbleRow(
                             }
                         )
                 ) {
-                    val showSenderIdentity = expressiveGroup && !hideContactNames && !hideProfilePictures
+                    val showSenderIdentity = isGroupMessage && !hideContactNames && !hideProfilePictures
                     ContactAvatar(
                         jid = msg.senderJid,
                         avatarPath = if (hideProfilePictures) null else senderAvatarPath,
@@ -7170,12 +7111,11 @@ internal fun MessageBubbleRow(
                 .then(if (alignSenderAvatar) Modifier.alignBy(MessageBubbleBottom) else Modifier),
             horizontalAlignment = if (effectiveOutgoing) Alignment.End else Alignment.Start
         ) {
-            val senderLabel: @Composable () -> Unit = {
-                // Above the bubble the name is the sender's primary colour, made to read on the chat
-                // background; inside a Classic or Outline bubble it keeps the old name colours.
+            if (showSenderLabel) {
+                // The sender's color stays readable above the bubble.
                 val palette = listOf(Color(0xFF4FB3E8), Color(0xFFFFB74D), Color(0xFF7CE8A5), Color(0xFFF48FB1))
                 val c = senderTint?.label ?: palette[Math.floorMod(senderColorKey.hashCode(), palette.size)]
-                val labelBackground = if (senderLabelOutside && senderLabelOnWallpaper) {
+                val labelBackground = if (senderLabelOnWallpaper) {
                     themeColors.chatCanvas
                 } else {
                     Color.Transparent
@@ -7195,18 +7135,10 @@ internal fun MessageBubbleRow(
                                 Modifier
                             }
                         )
-                        .then(
-                            when {
-                                senderLabelOutside -> Modifier
-                                    .widthIn(max = bubbleMaxW)
-                                    .padding(start = 4.dp, bottom = 3.dp)
-                                    .background(labelBackground, CircleShape)
-                                    .padding(horizontal = 4.dp)
-                                isMediaCard -> Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp)
-                                isDocCard -> Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
-                                else -> Modifier.padding(bottom = 2.dp)
-                            }
-                        ),
+                        .widthIn(max = bubbleMaxW)
+                        .padding(start = 4.dp, bottom = 3.dp)
+                        .background(labelBackground, CircleShape)
+                        .padding(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -7223,14 +7155,14 @@ internal fun MessageBubbleRow(
                         Icon(
                             imageVector = Icons.Rounded.Shield,
                             contentDescription = appString(R.string.chat_group_admin),
-                            tint = if (senderLabelOutside) c else colors.accentGreen,
+                            tint = c,
                             modifier = Modifier.size(12.5.dp)
                         )
                     }
                     if (resolvedPhone.isNotBlank()) {
                         Text(
                             text = resolvedPhone,
-                            color = if (senderLabelOutside) c else colors.textSecondary,
+                            color = c,
                             fontSize = WuppTextSize.Caption,
                             maxLines = 1
                         )
@@ -7258,7 +7190,7 @@ internal fun MessageBubbleRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .padding(start = if (senderLabelOutside) 8.dp else 0.dp, bottom = 3.dp)
+                            .padding(start = 8.dp, bottom = 3.dp)
                             .clip(RoundedCornerShape(WuppRadius.Small))
                             .background(labelBackground)
                             .background(c.copy(alpha = 0.14f))
@@ -7266,7 +7198,6 @@ internal fun MessageBubbleRow(
                     )
                 }
             }
-            if (senderLabelOutside) senderLabel()
         CompositionLocalProvider(
             LocalWaColors provides colors,
             LocalVividBubbleTint provides vividTint
@@ -7291,7 +7222,7 @@ internal fun MessageBubbleRow(
                 .then(
                     when {
                         selectionOutlineColor.alpha > 0f -> Modifier.border(2.dp, selectionOutlineColor, selectionOutlineShape)
-                        drawBubbleBorder -> Modifier.border(1.2.dp, bubbleBorderColor, shape)
+                        isDeletedBubble -> Modifier.border(1.2.dp, colors.antiDeleteRed.copy(alpha = 0.7f), shape)
                         else -> Modifier
                     }
                 )
@@ -7313,7 +7244,7 @@ internal fun MessageBubbleRow(
                 },
                 onLongClick = onLongPress
             )
-            .padding(start = sideStartPad, end = sideEndPad, top = topBottomPad, bottom = topBottomPad)
+            .padding(horizontal = horizontalPad, vertical = topBottomPad)
         ) {
             // Quotes and plain text bubbles size to their widest part first, so the text can
             // stretch to the bubble's width and the time and ticks always sit in its bottom-right
@@ -7330,7 +7261,6 @@ internal fun MessageBubbleRow(
             Column(
                 modifier = if (useTightIntrinsicWidth || useRtlIntrinsicWidth) Modifier.width(IntrinsicSize.Max) else Modifier
             ) {
-                if (senderLabelInside) senderLabel()
 
                 // "Forwarded" above the message, like WhatsApp; 5 forwards or more reads "Forwarded many times".
                 if (msg.isForwarded && !msg.isDeletedBySender) {
@@ -7753,22 +7683,13 @@ internal fun MessageBubbleRow(
                     // Photo / Video / GIF (auto-download images/GIFs; videos stay tap-to-download)
                     msg.msgType == "IMAGE" || msg.msgType == "VIDEO" || msg.msgType == "GIF" -> if (isAlbum) {
                         // Several photos and videos sent together: one grid instead of a column of bubbles.
-                        val albumRadiusDp = LocalWuppBubbleRadiusDp.current
                         val albumShape: androidx.compose.ui.graphics.Shape = when {
                             framelessMedia -> shape
-                            outlineBubbles && isBareMedia -> RoundedCornerShape(albumRadiusDp.dp)
                             else -> com.wa.beastclient.ui.components.insetMediaShape(
-                                bubble = com.wa.beastclient.ui.components.styledBubbleCorners(
-                                    style = bubbleStyle,
-                                    isFromMe = effectiveOutgoing,
-                                    isFirstInCluster = isFirstInCluster,
-                                    isLastInCluster = isLastInCluster,
-                                    cornerRadiusDp = albumRadiusDp
-                                ),
+                                bubble = bubbleCorners,
                                 inset = mediaInset,
                                 contentAbove = mediaHasContentAbove,
-                                contentBelow = false,
-                                innerCorner = if (classicBubbles) 4.dp else WuppRadius.Small
+                                contentBelow = false
                             )
                         }
                         MediaAlbumGrid(
@@ -7894,23 +7815,14 @@ internal fun MessageBubbleRow(
                         // Image corners follow the bubble: the bubble's own shape when there is no
                         // frame, else each corner shrunk by the frame's width so the frame stays
                         // even; corners next to a name, reply or caption stay small.
-                        val bubbleRadiusDp = LocalWuppBubbleRadiusDp.current
                         val mediaShape: androidx.compose.ui.graphics.Shape = when {
                             isChannel -> RoundedCornerShape(WuppRadius.Medium)
                             framelessMedia -> shape
-                            outlineBubbles && isBareMedia -> RoundedCornerShape(bubbleRadiusDp.dp)
                             else -> com.wa.beastclient.ui.components.insetMediaShape(
-                                bubble = com.wa.beastclient.ui.components.styledBubbleCorners(
-                                    style = bubbleStyle,
-                                    isFromMe = effectiveOutgoing,
-                                    isFirstInCluster = isFirstInCluster,
-                                    isLastInCluster = isLastInCluster,
-                                    cornerRadiusDp = bubbleRadiusDp
-                                ),
+                                bubble = bubbleCorners,
                                 inset = mediaInset,
                                 contentAbove = mediaHasContentAbove,
-                                contentBelow = msg.body.isNotBlank(),
-                                innerCorner = if (classicBubbles) 4.dp else WuppRadius.Small
+                                contentBelow = msg.body.isNotBlank()
                             )
                         }
                         val mediaBoxSizeMod = if (mediaWidthDp != null) {
@@ -8437,7 +8349,7 @@ internal fun MessageBubbleRow(
                             mentionDisplayResolver = mentionDisplayResolver,
                             bareEmoji = isBareJumboEmoji,
                             fillBubbleWidth = useTightIntrinsicWidth || useRtlIntrinsicWidth,
-                            textWidthHint = bubbleMaxW - sideStartPad - sideEndPad
+                            textWidthHint = bubbleMaxW - horizontalPad * 2
                         )
                     }
                 }

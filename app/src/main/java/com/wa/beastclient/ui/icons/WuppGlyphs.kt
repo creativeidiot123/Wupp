@@ -7,66 +7,32 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
-import java.util.concurrent.ConcurrentHashMap
 
-/**
- * One hand-drawn glyph per Settings option, so no two rows share an icon. Each glyph is a set
- * of line paths on a 24 unit grid; the active [WuppIconPack] decides the pen (weight, caps,
- * corners, duotone fill), so the whole list changes character with the pack.
- */
+/** One hand-drawn Classic glyph per settings option, on a 24-unit grid. */
 object WuppGlyphs {
 
-    private const val PREFIX = "Glyph."
-    private val defs = LinkedHashMap<String, Array<out String>>()
-    private val cache = ConcurrentHashMap<String, ImageVector>()
+    private val glyphNames = mutableSetOf<String>()
+    internal val names: Set<String> get() = glyphNames
 
-    /** Every glyph name, for tests and previews. */
-    val names: Set<String> get() = defs.keys
-
-    internal fun isGlyph(name: String) = name.startsWith(PREFIX)
-
-    internal fun forPack(name: String, pack: WuppIconPack): ImageVector? {
-        val key = name.removePrefix(PREFIX)
-        val paths = defs[key] ?: return null
-        return cache.getOrPut("${pack.storageKey}/$key") { render(key, paths, pack) }
-    }
-
-    private fun render(name: String, paths: Array<out String>, pack: WuppIconPack): ImageVector {
-        val square = pack == WuppIconPack.SHARP || pack == WuppIconPack.PIXEL
-        val width = when (pack) {
-            WuppIconPack.THREAD, WuppIconPack.AUTO -> 1.6f
-            WuppIconPack.OUTLINE -> 1.8f
-            WuppIconPack.DUOTONE -> 1.7f
-            WuppIconPack.SHARP -> 1.9f
-            WuppIconPack.CLASSIC -> 2.1f
-            WuppIconPack.PIXEL -> 2.4f
-        }
+    private fun glyph(name: String, vararg paths: String): ImageVector {
+        check(glyphNames.add(name)) { "Duplicate glyph $name" }
         val builder = ImageVector.Builder(
-            name = "$PREFIX$name",
+            name = "Glyph.$name",
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
             viewportHeight = 24f
         )
         for (d in paths) {
-            val closed = d.trimEnd().endsWith("z", ignoreCase = true)
-            val duoFill = pack == WuppIconPack.DUOTONE && closed
             builder.addPath(
                 pathData = addPathNodes(d),
-                fill = if (duoFill) SolidColor(Color.Black) else null,
-                fillAlpha = if (duoFill) 0.28f else 1f,
                 stroke = SolidColor(Color.Black),
-                strokeLineWidth = width,
-                strokeLineCap = if (square) StrokeCap.Square else StrokeCap.Round,
-                strokeLineJoin = if (square) StrokeJoin.Miter else StrokeJoin.Round
+                strokeLineWidth = 2.1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
             )
         }
         return builder.build()
-    }
-
-    private fun glyph(name: String, vararg d: String): ImageVector {
-        check(defs.put(name, d) == null) { "Duplicate glyph $name" }
-        return render(name, d, WuppIconPack.THREAD)
     }
 
     private fun c(cx: Float, cy: Float, r: Float): String =

@@ -2,7 +2,6 @@ package com.wa.beastclient.ui.components
 
 import com.wa.beastclient.core.i18n.appString
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
@@ -625,7 +623,6 @@ fun DeliveryTickIcon(
 ) {
     val colors = LocalWaColors.current
     if (status.equals(com.wa.beastclient.core.service.OutboxStatus.FAILED, ignoreCase = true)) {
-        // Not sent: same mark in every tick style, so it never reads as "waiting".
         Icon(
             imageVector = Icons.Rounded.ErrorOutline,
             contentDescription = stringResource(R.string.message_not_sent),
@@ -634,46 +631,17 @@ fun DeliveryTickIcon(
         )
         return
     }
-    val tickStyle = com.wa.beastclient.ui.theme.LocalWuppTickStyle.current
-    if (tickStyle != com.wa.beastclient.ui.theme.WuppTickStyle.CLASSIC &&
-        tickStyle != com.wa.beastclient.ui.theme.WuppTickStyle.AUTO
-    ) {
-        val level = receiptLevelOf(status)
-        // Grey to blue fades in when a message is read, instead of switching at once.
-        val glyphTint by animateColorAsState(
-            targetValue = if (level == ReceiptLevel.READ) colors.blueTick else mutedColor,
-            animationSpec = tween(TICK_COLOR_FADE_MS),
-            label = "tick_tint"
-        )
-        ReceiptGlyph(
-            level = level,
-            style = tickStyle,
-            tint = glyphTint,
-            description = status,
-            modifier = modifier
-        )
-        return
-    }
-    val (resId, tint) = when (status.uppercase()) {
-        "READ", "PLAYED" -> R.drawable.ic_msg_delivered to colors.blueTick
-        "DELIVERED" -> R.drawable.ic_msg_delivered to mutedColor
-        "SENT", "LOCAL_SENT" -> R.drawable.ic_msg_sent to mutedColor
-        else -> R.drawable.ic_msg_pending to mutedColor
-    }
-    val animatedTint by animateColorAsState(
-        targetValue = tint,
+    val level = receiptLevelOf(status)
+    val glyphTint by animateColorAsState(
+        targetValue = if (level == ReceiptLevel.READ) colors.blueTick else mutedColor,
         animationSpec = tween(TICK_COLOR_FADE_MS),
         label = "tick_tint"
     )
-    // The tick glyphs fill the middle of a square icon. Cropping the empty top and bottom keeps
-    // their real shape at WhatsApp's size instead of squashing them flat.
-    Image(
-        painter = painterResource(resId),
-        contentDescription = status,
-        colorFilter = ColorFilter.tint(animatedTint),
-        contentScale = if (resId == R.drawable.ic_msg_pending) androidx.compose.ui.layout.ContentScale.Fit
-        else androidx.compose.ui.layout.ContentScale.Crop,
-        modifier = modifier.size(width = 18.dp, height = 12.dp)
+    ReceiptGlyph(
+        level = level,
+        tint = glyphTint,
+        description = status,
+        modifier = modifier
     )
 }
 

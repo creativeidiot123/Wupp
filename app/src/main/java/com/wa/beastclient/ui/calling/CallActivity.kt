@@ -356,26 +356,12 @@ open class CallActivity : ComponentActivity() {
             }
 
             WuppTheme(
-                themeMode = stealth.themeMode,
-                accentColor = stealth.accentColor,
-                pureBlackOled = stealth.pureBlackOled,
-                dynamicColors = stealth.dynamicMaterialYou,
-                useSystemFont = stealth.useSystemFont,
-                fontStyle = stealth.fontStyle,
-                customFontPath = stealth.customFontPath,
-                bubbleCornerRadiusDp = stealth.bubbleCornerRadiusDp,
-                customOutgoingBubbleArgb = stealth.customOutgoingBubbleArgb,
-                customIncomingBubbleArgb = stealth.customIncomingBubbleArgb,
                 showSecondsInTimestamps = stealth.showSecondsInTimestamps,
                 use24HourFormat = StealthMatrixManager.is24HourEnabled(this, stealth.clockFormat),
                 chatFontScale = stealth.chatFontScale,
                 classicUi = stealth.classicFlatLook,
                 smoothMode = com.wa.beastclient.core.perf.DevicePerformance.smoothModeActive(this, stealth.smoothMode),
-                iconPack = stealth.iconPack,
-                tickStyle = stealth.tickStyle,
-                bubbleStyle = stealth.bubbleStyle,
-                tapHaptics = stealth.tapHaptics,
-                assetManager = assets
+                tapHaptics = stealth.tapHaptics
             ) {
                 if (callState.phase == CallPhase.INCOMING_RINGING && keyguardLockedState && !inPipModeState) {
                     LockScreenIncomingCall(

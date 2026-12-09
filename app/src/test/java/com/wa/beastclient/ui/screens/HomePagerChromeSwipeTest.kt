@@ -64,7 +64,6 @@ class HomePagerChromeSwipeTest {
         composeRule.setContent {
             WuppTheme(
                 themeMode = WuppThemeMode.AMOLED,
-                assetManager = androidx.compose.ui.platform.LocalContext.current.assets
             ) {
                 val pagerState = rememberPagerState(pageCount = { tabOrder.size })
                 val c = rememberHomePagerChrome(pagerState, tabOrder)
@@ -140,7 +139,6 @@ class HomePagerChromeSwipeTest {
         composeRule.setContent {
             WuppTheme(
                 themeMode = WuppThemeMode.AMOLED,
-                assetManager = androidx.compose.ui.platform.LocalContext.current.assets
             ) {
                 val pagerState = rememberPagerState(pageCount = { tabOrder.size })
                 val c = rememberHomePagerChrome(pagerState, tabOrder)
