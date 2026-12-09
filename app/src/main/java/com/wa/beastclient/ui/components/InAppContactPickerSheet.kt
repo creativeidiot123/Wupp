@@ -29,12 +29,12 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import com.wa.beastclient.ui.icons.Icon
-import androidx.compose.material3.IconButton
+import com.wa.beastclient.ui.haptics.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
+import com.wa.beastclient.ui.haptics.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wa.beastclient.ui.haptics.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue

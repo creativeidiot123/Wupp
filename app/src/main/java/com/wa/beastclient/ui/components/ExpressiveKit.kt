@@ -1,6 +1,6 @@
 package com.wa.beastclient.ui.components
 
-import androidx.compose.material3.ripple
+import com.wa.beastclient.ui.haptics.ripple
 import com.wa.beastclient.R
 
 import com.wa.beastclient.core.i18n.appString
@@ -37,7 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import com.wa.beastclient.ui.icons.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import com.wa.beastclient.ui.haptics.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.toShape
@@ -187,6 +187,7 @@ fun ExpressiveSwitch(
         label = "pill_switch_thumb"
     )
     val interactionSource = remember { MutableInteractionSource() }
+    val toggleTick = com.wa.beastclient.ui.haptics.rememberToggleHaptic()
 
     Box(
         modifier = Modifier
@@ -196,7 +197,10 @@ fun ExpressiveSwitch(
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = { onCheckedChange(!checked) }
+                onClick = {
+                    toggleTick(!checked)
+                    onCheckedChange(!checked)
+                }
             ),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -285,6 +289,7 @@ fun ExpressiveSegmentedSwitchRow(
     val colors = LocalWaColors.current
     val interactionSource = remember { MutableInteractionSource() }
     val shape = expressiveSegmentShape(position)
+    val rowToggleTick = com.wa.beastclient.ui.haptics.rememberToggleHaptic()
 
     ExpressiveSegmentedContainer(
         position = position,
@@ -301,7 +306,10 @@ fun ExpressiveSegmentedSwitchRow(
                     enabled = enabled,
                     interactionSource = interactionSource,
                     indication = ripple(),
-                    onClick = { onCheckedChange(!checked) }
+                    onClick = {
+                        rowToggleTick(!checked)
+                        onCheckedChange(!checked)
+                    }
                 )
                 .padding(horizontal = 16.dp, vertical = if (subtitle.isBlank()) 10.dp else 9.dp),
             verticalAlignment = Alignment.CenterVertically

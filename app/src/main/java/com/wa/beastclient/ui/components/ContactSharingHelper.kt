@@ -19,12 +19,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.wa.beastclient.ui.haptics.Button
 import androidx.compose.material3.ButtonDefaults
 import com.wa.beastclient.ui.icons.Icon
-import androidx.compose.material3.Surface
+import com.wa.beastclient.ui.haptics.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wa.beastclient.ui.haptics.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

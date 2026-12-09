@@ -1,6 +1,6 @@
 package com.wa.beastclient.ui.components
 
-import androidx.compose.material3.ripple
+import com.wa.beastclient.ui.haptics.ripple
 import com.wa.beastclient.core.i18n.appString
 
 import androidx.compose.animation.animateColorAsState
@@ -82,9 +82,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
@@ -124,7 +122,7 @@ import kotlin.math.sign
 import com.wa.beastclient.ui.theme.WuppTextSize
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.wa.beastclient.ui.haptics.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.res.stringResource
 import com.wa.beastclient.R
@@ -906,18 +904,14 @@ fun WuppGlassNavBar(
 ) {
     val colors = LocalWaColors.current
     val navIsLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
-    // A light tick on every nav bar tap. Follows the phone's "touch feedback" setting.
-    val haptics = LocalHapticFeedback.current
+    // A light tick on every tab change: some tabs have no ripple, and a scrub along the bar
+    // isn't a tap. The trailing button's ripple ticks by itself.
+    val tick = com.wa.beastclient.ui.haptics.rememberTapHaptic()
     val tapTab: (Int) -> Unit = { id ->
-        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+        tick()
         onSelectTab(id)
     }
-    val tapTrailingAction: (() -> Unit)? = onTrailingActionClick?.let { action ->
-        {
-            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-            action()
-        }
-    }
+    val tapTrailingAction = onTrailingActionClick
     val tabEditingEnabled = onMoveTab != null || onHideTab != null || onEditTabs != null
     var menuTabId by remember { mutableStateOf<Int?>(null) }
     val editBarLabel = stringResource(R.string.nav_tab_edit_bar)
@@ -980,7 +974,7 @@ fun WuppGlassNavBar(
     }
 
     if (classicMode) {
-        androidx.compose.material3.Surface(
+        com.wa.beastclient.ui.haptics.Surface(
             color = colors.elevatedBar,
             tonalElevation = 0.dp,
             modifier = modifier.fillMaxWidth()

@@ -270,6 +270,8 @@
     <string name="settings_notify_preview_subtitle">إظهار المرسل ونص الرسالة في الإشعارات (أخفها للخصوصية على شاشة القفل)</string>
     <string name="settings_notify_vibrate_title">الاهتزاز مع التنبيهات</string>
     <string name="settings_notify_vibrate_subtitle">الاهتزاز عند وصول إشعارات رسائل جديدة</string>
+    <string name="settings_tap_haptics_title">الاهتزاز عند اللمس</string>
+    <string name="settings_tap_haptics_subtitle">اهتزاز خفيف عند لمس الأزرار والمفاتيح والقوائم. يتبع إعداد الاهتزاز عند اللمس في هاتفك.</string>
     <string name="settings_manage_storage_title">إدارة التخزين والذاكرة المؤقتة</string>
     <string name="settings_manage_storage_subtitle">فحص قاعدة البيانات وخزنة الوسائط المحفوظة، ومسح الذاكرة المؤقتة بأمان</string>
     <string name="chat_quoted_not_found">الرسالة الأصلية غير موجودة على هذا الجهاز</string>

@@ -266,6 +266,8 @@
     <string name="settings_notify_preview_subtitle">Bildirimlerde göndereni ve mesaj metnini gösterir (kilit ekranı gizliliği için kapatın)</string>
     <string name="settings_notify_vibrate_title">Bildirimlerde Titreşim</string>
     <string name="settings_notify_vibrate_subtitle">Yeni mesaj geldiğinde titreşim kullan</string>
+    <string name="settings_tap_haptics_title">Dokunma titreşimi</string>
+    <string name="settings_tap_haptics_subtitle">Düğmelere, anahtarlara ve menülere dokunduğunuzda hafif bir titreşim. Telefonunuzun dokunma titreşimi ayarını izler.</string>
     <string name="settings_manage_storage_title">Depolama ve Önbelleği Yönet</string>
     <string name="settings_manage_storage_subtitle">Veritabanı, medya kasası ve geçici önbellek boyutunu görüntüleyip temizleyin</string>
 

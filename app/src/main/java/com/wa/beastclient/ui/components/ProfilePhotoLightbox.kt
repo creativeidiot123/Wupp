@@ -1,6 +1,6 @@
 package com.wa.beastclient.ui.components
 
-import androidx.compose.material3.ripple
+import com.wa.beastclient.ui.haptics.ripple
 import com.wa.beastclient.core.i18n.appString
 
 import android.graphics.BitmapFactory

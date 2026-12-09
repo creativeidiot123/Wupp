@@ -187,43 +187,43 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.wa.beastclient.ui.haptics.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
+import com.wa.beastclient.ui.haptics.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
+import com.wa.beastclient.ui.haptics.Checkbox
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.wa.beastclient.ui.haptics.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.ExtendedFloatingActionButton
+import com.wa.beastclient.ui.haptics.ExtendedFloatingActionButton
+import com.wa.beastclient.ui.haptics.FloatingActionButton
+import com.wa.beastclient.ui.haptics.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
+import com.wa.beastclient.ui.haptics.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonMenu
-import androidx.compose.material3.ExtendedFloatingActionButton
+import com.wa.beastclient.ui.haptics.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.HorizontalDivider
 import com.wa.beastclient.ui.icons.Icon
 import com.wa.beastclient.ui.icons.WuppGlyphs
-import androidx.compose.material3.IconButton
+import com.wa.beastclient.ui.haptics.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import com.wa.beastclient.ui.haptics.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.wa.beastclient.ui.haptics.Surface
+import com.wa.beastclient.ui.haptics.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.Role
-import androidx.compose.material3.TextButton
+import com.wa.beastclient.ui.haptics.TextButton
 import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -1827,7 +1827,7 @@ fun HomeScreen(
                             null
                         }
                         if (metaAiChatJid != null) {
-                            androidx.compose.material3.SmallFloatingActionButton(
+                            com.wa.beastclient.ui.haptics.SmallFloatingActionButton(
                                 onClick = { onOpenChat(metaAiChatJid) },
                                 containerColor = colors.elevatedBar,
                                 contentColor = colors.textPrimary,
@@ -1842,7 +1842,7 @@ fun HomeScreen(
                         }
                         // #384: a separate camera button above New chat (hidden with the camera shortcut setting).
                         if (!stealth.hideHomeCameraShortcut && bridgeStatus.isLoggedIn) {
-                            androidx.compose.material3.SmallFloatingActionButton(
+                            com.wa.beastclient.ui.haptics.SmallFloatingActionButton(
                                 onClick = { openCameraToChat() },
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -8800,6 +8800,19 @@ private fun ToolsVaultTab(
                                 viewModel.updateGlobalStealth { c -> c.copy(chatSoundsEnabled = it) }
                             }
                         )
+                        ExpressiveSegmentedSwitchRow(
+                            icon = WuppGlyphs.Vibrate,
+                            title = stringResource(R.string.settings_tap_haptics_title),
+                            checked = stealth.tapHaptics,
+                            position = ExpressiveSegmentPosition.MIDDLE,
+                            onInfoClick = {
+                                infoDialogContent = context.getString(R.string.settings_tap_haptics_title) to
+                                    context.getString(R.string.settings_tap_haptics_subtitle)
+                            },
+                            onCheckedChange = {
+                                viewModel.updateGlobalStealth { c -> c.copy(tapHaptics = it) }
+                            }
+                        )
                         ExpressiveSegmentedActionRow(
                             icon = if (isSyncNotifHidden) WuppGlyphs.BannerOff else WuppGlyphs.BannerOn,
                             title = if (isSyncNotifHidden) appString(R.string.home_persistent_sync_banner) else appString(R.string.home_hide_persistent_sync_banner),
@@ -10195,7 +10208,7 @@ private fun HomeHeaderButton(
             .background(container)
             .combinedClickable(
                 interactionSource = interaction,
-                indication = androidx.compose.material3.ripple(),
+                indication = com.wa.beastclient.ui.haptics.ripple(),
                 role = androidx.compose.ui.semantics.Role.Button,
                 onLongClick = onLongClick,
                 onLongClickLabel = onLongClickLabel,
@@ -10234,6 +10247,8 @@ private data class HomeFilterSegment(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HomeFilterButtonGroup(segments: List<HomeFilterSegment>, reducedMotion: Boolean = false) {
+    // Chip-like filters: a segment tick, like stepping through a selector.
+    val filterTick = com.wa.beastclient.ui.haptics.rememberTapHaptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
     val scheme = MaterialTheme.colorScheme
     Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
         segments.forEachIndexed { index, segment ->
@@ -10248,7 +10263,7 @@ private fun HomeFilterButtonGroup(segments: List<HomeFilterSegment>, reducedMoti
                 val checkedFg = segment.tone?.second ?: scheme.onPrimary
                 ToggleButton(
                     checked = segment.checked,
-                    onCheckedChange = { segment.onClick() },
+                    onCheckedChange = { filterTick(); segment.onClick() },
                     shapes = shapes,
                     colors = ToggleButtonDefaults.colors(
                         // Unselected filters are filled tonal buttons; the selected one is strong.

@@ -292,6 +292,8 @@
     <string name="settings_notify_preview_subtitle">Affiche l’expéditeur et le texte dans les notifications (à masquer pour plus de confidentialité sur l’écran de verrouillage)</string>
     <string name="settings_notify_vibrate_title">Vibrer pour les alertes</string>
     <string name="settings_notify_vibrate_subtitle">Vibre à l’arrivée d’une notification de nouveau message</string>
+    <string name="settings_tap_haptics_title">Retour haptique</string>
+    <string name="settings_tap_haptics_subtitle">Une légère vibration quand vous touchez des boutons, interrupteurs et menus. Suit le réglage de vibration tactile du téléphone.</string>
     <string name="settings_manage_storage_title">Stockage et cache</string>
     <string name="settings_manage_storage_subtitle">Consultez la base de données et le coffre de médias, et videz le cache temporaire en toute sécurité</string>
 

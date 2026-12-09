@@ -1,6 +1,6 @@
 package com.wa.beastclient.ui.screens
 
-import androidx.compose.material3.ripple
+import com.wa.beastclient.ui.haptics.ripple
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.core.i18n.appString
 
@@ -160,13 +160,13 @@ import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.wa.beastclient.ui.haptics.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.Card
+import com.wa.beastclient.ui.haptics.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.wa.beastclient.ui.haptics.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -182,18 +182,18 @@ import com.wa.beastclient.ui.motion.awaitScreenSettled
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.material3.IconButton
+import com.wa.beastclient.ui.haptics.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.OutlinedButton
+import com.wa.beastclient.ui.haptics.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.wa.beastclient.ui.haptics.Surface
+import com.wa.beastclient.ui.haptics.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wa.beastclient.ui.haptics.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.TopAppBar
@@ -6271,7 +6271,7 @@ fun ChatScreen(
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        androidx.compose.material3.Checkbox(
+                        com.wa.beastclient.ui.haptics.Checkbox(
                             checked = ghostGuardDontAskAgain,
                             onCheckedChange = { ghostGuardDontAskAgain = it }
                         )
@@ -6790,6 +6790,9 @@ internal fun MessageBubbleRow(
     albumItems: List<MessageEntity> = emptyList(),
     albumActions: MediaAlbumActions? = null
 ) {
+    // Selecting messages and tapping a sender's photo have no ripple, so they tick here.
+    val tickedToggleSelect = com.wa.beastclient.ui.haptics.tickThen(onToggleSelect)
+    val tickedSenderAvatar = com.wa.beastclient.ui.haptics.tickThen(onClickSenderAvatar)
     val isAlbum = albumItems.size >= com.wa.beastclient.ui.components.MEDIA_ALBUM_MIN_ITEMS && albumActions != null
     // The theme's colours, for things drawn outside the bubble (reactions, buttons beside it).
     val themeColors = LocalWaColors.current
@@ -7048,7 +7051,7 @@ internal fun MessageBubbleRow(
                     Modifier.clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = onToggleSelect
+                        onClick = tickedToggleSelect
                     )
                 } else Modifier
             )
@@ -7160,7 +7163,7 @@ internal fun MessageBubbleRow(
                                 Modifier.clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
-                                    onClick = onClickSenderAvatar
+                                    onClick = tickedSenderAvatar
                                 )
                             } else {
                                 Modifier
@@ -7693,7 +7696,7 @@ internal fun MessageBubbleRow(
                                         .combinedClickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
-                                            onClick = onToggleSelect,
+                                            onClick = tickedToggleSelect,
                                             onLongClick = onLongPress
                                         )
                                 )
@@ -8197,7 +8200,7 @@ internal fun MessageBubbleRow(
                                         .combinedClickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
-                                            onClick = onToggleSelect,
+                                            onClick = tickedToggleSelect,
                                             onLongClick = onLongPress
                                         )
                                 )
@@ -8279,7 +8282,7 @@ internal fun MessageBubbleRow(
                                         .combinedClickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
-                                            onClick = onToggleSelect,
+                                            onClick = tickedToggleSelect,
                                             onLongClick = onLongPress
                                         )
                                 )

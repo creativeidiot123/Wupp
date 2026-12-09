@@ -1,6 +1,6 @@
 package com.wa.beastclient.ui.components
 
-import androidx.compose.material3.ripple
+import com.wa.beastclient.ui.haptics.ripple
 import androidx.annotation.OptIn
 import com.wa.beastclient.core.i18n.appString
 
@@ -51,9 +51,9 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.wa.beastclient.ui.haptics.DropdownMenuItem
 import com.wa.beastclient.ui.icons.Icon
-import androidx.compose.material3.IconButton
+import com.wa.beastclient.ui.haptics.IconButton
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
