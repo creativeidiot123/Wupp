@@ -5158,7 +5158,7 @@ internal fun ChatListRow(
 private const val CHAT_PREVIEW_ICON_ID = "chat_preview_icon"
 
 /** The "online now" dot: green on every theme, as people expect it. */
-private val ONLINE_DOT_GREEN = Color(0xFF2BC46D)
+internal val ONLINE_DOT_GREEN = Color(0xFF2BC46D)
 
 /**
  * Colour of the small icon before a chat's last message. A voice note is green until it's

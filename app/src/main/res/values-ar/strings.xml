@@ -1200,7 +1200,6 @@
     <string name="chat_unmute_channel">إلغاء كتم القناة</string>
     <string name="chat_last_seen">آخر ظهور %1$s</string>
     <string name="chat_public_channel">قناة عامة</string>
-    <string name="chat_participants">%1$s مشارك</string>
     <string name="chat_profile_pictures_hidden_in_privacy_mode">صور الملفات الشخصية مخفية في وضع الخصوصية</string>
     <string name="chat_clear_selection">إلغاء التحديد</string>
     <string name="chat_forward">إعادة توجيه</string>
@@ -1883,6 +1882,14 @@
         <item quantity="few">%1$s أعضاء</item>
         <item quantity="many">%1$s عضوًا</item>
         <item quantity="other">%1$s عضو</item>
+    </plurals>
+    <plurals name="chat_group_online_count">
+        <item quantity="zero">%1$s متصل</item>
+        <item quantity="one">متصل واحد</item>
+        <item quantity="two">متصلان</item>
+        <item quantity="few">%1$s متصلين</item>
+        <item quantity="many">%1$s متصلًا</item>
+        <item quantity="other">%1$s متصل</item>
     </plurals>
     <string name="links_settings_off">متوقف. ما زال واتساب يفتح هذه الروابط. اضغط، ثم إضافة رابط وحدد الكل</string>
     <string name="links_settings_partial">مفعّل لـ %1$d من %2$d أنواع روابط. اضغط لإضافة البقية</string>

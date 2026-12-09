@@ -1276,7 +1276,6 @@
     <string name="chat_unmute_channel">Unmute channel</string>
     <string name="chat_last_seen">last seen %1$s</string>
     <string name="chat_public_channel">Public channel</string>
-    <string name="chat_participants">%1$s participants</string>
     <string name="chat_profile_pictures_hidden_in_privacy_mode">Profile pictures hidden in Privacy Mode</string>
     <string name="chat_clear_selection">Clear selection</string>
     <string name="chat_forward">Forward</string>
@@ -2012,6 +2011,10 @@
     <plurals name="invite_link_members">
         <item quantity="one">%1$s member</item>
         <item quantity="other">%1$s members</item>
+    </plurals>
+    <plurals name="chat_group_online_count">
+        <item quantity="one">%1$s online</item>
+        <item quantity="other">%1$s online</item>
     </plurals>
     <string name="links_settings_off">Off. WhatsApp still gets these links. Tap, open Add link and tick them all</string>
     <string name="links_settings_partial">On for %1$d of %2$d link types. Tap to add the rest</string>
