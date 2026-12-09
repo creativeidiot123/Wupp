@@ -273,6 +273,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import com.wa.beastclient.domain.drafts.ChatDraftManager
 import com.wa.beastclient.domain.mentions.UnreadMentionManager
+import com.wa.beastclient.domain.mentions.UnreadReactionManager
+import com.wa.beastclient.domain.mentions.hasUnseenInList
 import com.wa.beastclient.domain.appearance.HomeAppearanceConfig
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
 import com.wa.beastclient.domain.appearance.DEFAULT_NAV_TAB_ORDER
@@ -1046,7 +1048,10 @@ fun HomeScreen(
     // Not read here (no `by`): only the rows that use a value redraw when it changes.
     val homeDrafts = ChatDraftManager.drafts.collectAsStateWithLifecycle()
     val homeMentions = UnreadMentionManager.unreadMentionsByChat.collectAsStateWithLifecycle()
-    val chatRowSources = remember(homeDrafts, homeMentions) { ChatRowSources(homeDrafts, homeMentions) }
+    val homeReactions = UnreadReactionManager.unreadReactionsByChat.collectAsStateWithLifecycle()
+    val chatRowSources = remember(homeDrafts, homeMentions, homeReactions) {
+        ChatRowSources(homeDrafts, homeMentions, homeReactions)
+    }
     CompositionLocalProvider(
         LocalHomeWallpaperOn provides homeWallpaperOn,
         LocalUnsavedGroupSenders provides unsavedGroupSenders,
@@ -4509,12 +4514,13 @@ internal data class ChatRowPreview(
 internal val LocalUnsavedGroupSenders = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
 
 /**
- * Drafts and unread @mentions for chat rows, collected once by Home. Each row used to start
+ * Drafts, unread @mentions and new reactions for chat rows, collected once by Home. Each row used to start
  * two collectors of its own as it scrolled into view, which slowed down every new row.
  */
 internal class ChatRowSources(
     val drafts: androidx.compose.runtime.State<Map<String, String>>,
-    val mentions: androidx.compose.runtime.State<Map<String, List<com.wa.beastclient.domain.mentions.UnreadMentionEntry>>>
+    val mentions: androidx.compose.runtime.State<Map<String, List<com.wa.beastclient.domain.mentions.UnreadMentionEntry>>>,
+    val reactions: androidx.compose.runtime.State<Map<String, List<com.wa.beastclient.domain.mentions.UnreadReactionEntry>>>
 )
 
 internal val LocalChatRowSources = androidx.compose.runtime.staticCompositionLocalOf<ChatRowSources?> { null }
@@ -4706,7 +4712,10 @@ internal fun ChatListRow(
     val draftText = chatDrafts[chat.jid].orEmpty()
     val unreadMentionsByChat = rowSources?.mentions?.value
         ?: UnreadMentionManager.unreadMentionsByChat.collectAsStateWithLifecycle().value
-    val hasUnreadMention = chat.isGroup && !unreadMentionsByChat[chat.jid].isNullOrEmpty()
+    val hasUnreadMention = chat.isGroup && unreadMentionsByChat[chat.jid].hasUnseenInList()
+    val unreadReactionsByChat = rowSources?.reactions?.value
+        ?: UnreadReactionManager.unreadReactionsByChat.collectAsStateWithLifecycle().value
+    val hasUnreadReaction = !unreadReactionsByChat[chat.jid].isNullOrEmpty()
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
     val homeAccent = homeAppearance.accentStyle.resolveWithTheme(colors.isDark)
@@ -5091,11 +5100,20 @@ internal fun ChatListRow(
                         )
                     }
                     if (hasUnreadMention) {
-                        Icon(
-                            imageVector = Icons.Rounded.AlternateEmail,
+                        ChatRowIconBadge(
+                            icon = Icons.Rounded.AlternateEmail,
                             contentDescription = appString(R.string.home_unread_mention),
-                            tint = homeAccent,
-                            modifier = Modifier.size(18.dp)
+                            accent = homeAccent,
+                            style = homeAppearance.unreadBadgeStyle
+                        )
+                    }
+                    if (hasUnreadReaction) {
+                        ChatRowIconBadge(
+                            icon = Icons.Rounded.Favorite,
+                            contentDescription = appString(R.string.home_unread_reaction),
+                            accent = homeAccent,
+                            style = homeAppearance.unreadBadgeStyle,
+                            wide = true
                         )
                     }
                     if (chat.unreadCount > 0) {
@@ -5152,6 +5170,57 @@ internal fun ChatListRow(
                 }
             }
         }
+    }
+}
+
+/**
+ * A small icon badge beside the unread count: @ for an unread mention, a heart for a new
+ * reaction on one of your messages. It follows the user's unread badge style so the two match.
+ */
+@Composable
+private fun ChatRowIconBadge(
+    icon: ImageVector,
+    contentDescription: String,
+    accent: Color,
+    style: HomeBadgeStyle,
+    wide: Boolean = false
+) {
+    when (style) {
+        HomeBadgeStyle.SOLID_PILL -> Box(
+            modifier = Modifier
+                .height(20.dp)
+                .defaultMinSize(minWidth = if (wide) 28.dp else 20.dp)
+                .clip(CircleShape)
+                .background(accent),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = accent.contrastingContentColor(),
+                modifier = Modifier.size(13.dp)
+            )
+        }
+        HomeBadgeStyle.SOFT_TINT -> Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(WuppRadius.Medium))
+                .background(accent.copy(alpha = 0.18f))
+                .padding(horizontal = if (wide) 7.dp else 4.dp, vertical = 3.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = accent,
+                modifier = Modifier.size(13.dp)
+            )
+        }
+        HomeBadgeStyle.MINIMAL_DOT -> Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = accent,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
@@ -6858,7 +6927,9 @@ private fun CommunityGroupRow(
     val homeAppearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
     val homeAccent = homeAppearance.accentStyle.resolveWithTheme(colors.isDark)
     val unreadMentionsByChat by UnreadMentionManager.unreadMentionsByChat.collectAsStateWithLifecycle()
-    val hasUnreadMention = chat.isGroup && !unreadMentionsByChat[chat.jid].isNullOrEmpty()
+    val hasUnreadMention = chat.isGroup && unreadMentionsByChat[chat.jid].hasUnseenInList()
+    val unreadReactionsByChat by UnreadReactionManager.unreadReactionsByChat.collectAsStateWithLifecycle()
+    val hasUnreadReaction = !unreadReactionsByChat[chat.jid].isNullOrEmpty()
     val title = if (chat.isDefaultSubgroup && (chat.name.isBlank() || chat.name == chat.jid.substringBefore("@"))) {
         appString(R.string.home_announcements)
     } else {
@@ -6942,7 +7013,7 @@ private fun CommunityGroupRow(
                     )
                 }
             }
-            if (subtitle.isNotBlank() || chat.unreadCount > 0 || hasUnreadMention) {
+            if (subtitle.isNotBlank() || chat.unreadCount > 0 || hasUnreadMention || hasUnreadReaction) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -6958,11 +7029,21 @@ private fun CommunityGroupRow(
                     )
                     if (hasUnreadMention) {
                         Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.AlternateEmail,
+                        ChatRowIconBadge(
+                            icon = Icons.Rounded.AlternateEmail,
                             contentDescription = appString(R.string.home_unread_mention),
-                            tint = homeAccent,
-                            modifier = Modifier.size(18.dp)
+                            accent = homeAccent,
+                            style = homeAppearance.unreadBadgeStyle
+                        )
+                    }
+                    if (hasUnreadReaction) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        ChatRowIconBadge(
+                            icon = Icons.Rounded.Favorite,
+                            contentDescription = appString(R.string.home_unread_reaction),
+                            accent = homeAccent,
+                            style = homeAppearance.unreadBadgeStyle,
+                            wide = true
                         )
                     }
                     if (chat.unreadCount > 0) {

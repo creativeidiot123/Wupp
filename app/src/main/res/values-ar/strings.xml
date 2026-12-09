@@ -1356,6 +1356,7 @@
     <string name="home_back_to_all_settings">العودة إلى كل الإعدادات</string>
     <string name="home_contacts_permission_not_granted_showing_server">لم يُمنح إذن جهات الاتصال — تُعرض أسماء الخادم والأرقام فقط</string>
     <string name="home_unread_mention">إشارة غير مقروءة</string>
+    <string name="home_unread_reaction">تفاعل جديد</string>
     <string name="home_announcements">الإعلانات</string>
     <string name="home_view_all">عرض الكل (%1$s)</string>
     <string name="home_show_less">عرض أقل</string>

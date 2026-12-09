@@ -67,6 +67,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import com.wa.beastclient.domain.contacts.DeviceContactFallbackResolver
 import com.wa.beastclient.domain.contacts.ParticipantDisplayResolver
 import com.wa.beastclient.domain.mentions.UnreadMentionManager
+import com.wa.beastclient.domain.mentions.UnreadReactionManager
 import com.wa.beastclient.domain.security.AppLockManager
 import com.wa.beastclient.domain.security.AppLockMode
 import com.wa.beastclient.domain.contacts.MemberLabelStore
@@ -634,7 +635,7 @@ open class WaRealtimeService : Service() {
     private suspend fun drainPendingReactions(messageId: String) {
         val queued = pendingReactions.remove(messageId) ?: return
         for (rx in queued) {
-            handleReaction(rx)
+            handleReaction(rx, live = rx.optBoolean(LIVE_REACTION_KEY, false))
         }
     }
 
@@ -683,6 +684,7 @@ open class WaRealtimeService : Service() {
         StealthMatrixManager.init(applicationContext)
         AppLockManager.init(applicationContext)
         UnreadMentionManager.init(applicationContext)
+        UnreadReactionManager.init(applicationContext)
         CallStateManager.init(applicationContext)
         SoundPoolManager.init(applicationContext)
 
@@ -1854,7 +1856,7 @@ open class WaRealtimeService : Service() {
             "STATUS_UPSERT" -> handleStatusUpsert(json)
             "MESSAGE_REVOKE" -> handleMessageRevoke(json)
             "MESSAGE_EDIT" -> handleMessageEdit(json)
-            "MESSAGE_REACTION" -> handleReaction(json)
+            "MESSAGE_REACTION" -> handleReaction(json, live = true)
             "POLL_VOTE" -> handlePollVote(json)
             "POLL_OPTIONS" -> handlePollOptions(json)
             "USERNAMES_UPDATE" -> handleUsernamesUpdate(json)
@@ -2644,13 +2646,19 @@ open class WaRealtimeService : Service() {
                     lidToPn = persistedLidToPn
                 )
             ) {
-                UnreadMentionManager.recordUnreadMention(msg.chatJid, msg.id, msg.timestamp)
+                UnreadMentionManager.recordUnreadMention(
+                    msg.chatJid,
+                    msg.id,
+                    msg.timestamp,
+                    listSeen = isActiveChat
+                )
             }
         }
         if (isActiveChat || (msg.isFromMe && (!isSync || msg.timestamp >= preExistingChatTs - 1000L))) {
             dao.clearLocalUnread(msg.chatJid)
             if (msg.isFromMe) {
                 UnreadMentionManager.markMentionsSeenUpTo(msg.chatJid, msg.timestamp)
+                UnreadReactionManager.clearUpTo(msg.chatJid, msg.timestamp)
                 val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 runCatching { mgr?.cancel(notificationIdForChat(msg.chatJid)) }; refreshMessageGroupSummary(mgr)
             }
@@ -2921,6 +2929,7 @@ open class WaRealtimeService : Service() {
             dao.markMessageRevoked(targetId, revokedAt)
         } else {
             UnreadMentionManager.removeMention(existing.chatJid, targetId)
+            UnreadReactionManager.removeReactionsForMessage(existing.chatJid, targetId)
             deleteMessagePermanentlyInternal(applicationContext, dao, targetId)
         }
     }
@@ -3047,7 +3056,8 @@ open class WaRealtimeService : Service() {
         if (upserts.isNotEmpty()) dao.upsertContactUsernames(upserts)
     }
 
-    private suspend fun handleReaction(json: JSONObject) {
+    /** [live] is true for a reaction that just arrived, false for one replayed from history. */
+    private suspend fun handleReaction(json: JSONObject, live: Boolean = false) {
         val targetId = json.optString("targetMessageId")
         if (targetId.isBlank()) return
         val summary = json.optString("reactionSummary").trim()
@@ -3084,6 +3094,7 @@ open class WaRealtimeService : Service() {
             if (pendingReactions.size > 500) {
                 pendingReactions.clear()
             }
+            if (live) json.put(LIVE_REACTION_KEY, true)
             pendingReactions.compute(targetId) { _, list ->
                 (list ?: mutableListOf()).apply {
                     if (size < 16) add(json)
@@ -3108,6 +3119,12 @@ open class WaRealtimeService : Service() {
                 senderJid.ifBlank { "unknown" }
             }
             dao.applyReaction(targetId, actor, emoji, ts)
+            // Someone reacted to your message: show a badge in the chat list until you open it.
+            if (live && UnreadReactionManager.shouldTrack(existing.chatJid, isFromMe, existing.isFromMe)) {
+                if (emoji.isBlank() || !isChatActivelyVisible(existing.chatJid)) {
+                    UnreadReactionManager.recordReaction(existing.chatJid, targetId, actor, emoji, ts)
+                }
+            }
         }
     }
 
@@ -3499,6 +3516,7 @@ open class WaRealtimeService : Service() {
                 dao.clearLocalUnread(target)
                 dao.markIncomingReadUpTo(target, readCutoffTs, timestamp)
                 UnreadMentionManager.markMentionsSeenUpTo(target, readCutoffTs)
+                UnreadReactionManager.clearUpTo(target, timestamp)
                 runCatching { mgr?.cancel(notificationIdForChat(target)) }; refreshMessageGroupSummary(mgr)
             }
         }
@@ -4029,6 +4047,7 @@ open class WaRealtimeService : Service() {
                         dao.clearLocalUnread(t)
                         dao.markIncomingReadUpTo(t, readCutoffTs, readTs)
                         UnreadMentionManager.clearChatMentions(t)
+                        UnreadReactionManager.clearChat(t)
                         runCatching { mgr?.cancel(notificationIdForChat(t)) }; refreshMessageGroupSummary(mgr)
                     }
                 } else {
@@ -4054,6 +4073,7 @@ open class WaRealtimeService : Service() {
                     } else {
                         UnreadMentionManager.clearChatMentions(t)
                     }
+                    UnreadReactionManager.clearChat(t)
                     runCatching { mgr?.cancel(notificationIdForChat(t)) }; refreshMessageGroupSummary(mgr)
                 }
 
@@ -4592,6 +4612,7 @@ open class WaRealtimeService : Service() {
             EagerMediaVault.ensureDirectories(appCtx)
             StealthMatrixManager.reloadForActiveAccount(appCtx)
             UnreadMentionManager.reloadForActiveAccount()
+            UnreadReactionManager.reloadForActiveAccount()
             CustomStickerStore.getInstance(appCtx).reloadForActiveAccount()
             StickerFavoritesStore.getInstance(appCtx).reloadForActiveAccount()
             com.wa.beastclient.domain.scheduling.ScheduledMessageManager.reloadForActiveAccount(appCtx)
@@ -5466,6 +5487,9 @@ open class WaRealtimeService : Service() {
         /** Shortest gap between two reactions to network changes, so a flapping network can't loop. */
         internal const val NETWORK_REACTION_GAP_MS = 10_000L
 
+        /** Marks a queued reaction (its message hadn't arrived yet) as one that came in live. */
+        private const val LIVE_REACTION_KEY = "_wuppLiveReaction"
+
         /**
          * What the link needs when the default network becomes available. [switched] is true when
          * it's a different network from the last one (Wi-Fi to mobile data, or back), false when the
@@ -6144,6 +6168,9 @@ open class WaRealtimeService : Service() {
 
         fun onChatOpened(context: Context, chatJid: String) {
             val appCtx = context.applicationContext
+            // Opening the chat counts as seeing its new reactions and @mentions in the chat list.
+            UnreadReactionManager.clearChat(chatJid)
+            UnreadMentionManager.markListSeen(chatJid)
             clearNotificationHistory(chatJid)
             runCatching {
                 val mgr = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -7843,6 +7870,7 @@ open class WaRealtimeService : Service() {
                     if (clearUnreadMentions) {
                         UnreadMentionManager.clearChatMentions(chatJid)
                     }
+                    UnreadReactionManager.clearChat(chatJid)
                     if (combinedTuples.isNotEmpty() && runCatching { Whatsbridge.isLoggedIn() }.getOrDefault(false)) {
                         val isGroup = chatJid.endsWith("@g.us")
                         combinedTuples.groupBy { if (isGroup) it.senderJid else "" }.forEach { (sender, list) ->
@@ -8038,6 +8066,7 @@ open class WaRealtimeService : Service() {
 
                     runCatching { mgr?.cancel(notificationIdForChat(jid)) }; refreshMessageGroupSummary(mgr)
                     UnreadMentionManager.clearChatMentions(jid)
+                    UnreadReactionManager.clearChat(jid)
                     dao.deleteMessagesForChat(jid)
                     dao.deleteChatRow(jid)
 

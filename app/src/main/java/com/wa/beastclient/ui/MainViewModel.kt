@@ -63,6 +63,7 @@ import com.wa.beastclient.domain.lists.ChatList
 import com.wa.beastclient.domain.lists.ChatListStore
 import com.wa.beastclient.domain.mentions.UnreadMentionEntry
 import com.wa.beastclient.domain.mentions.UnreadMentionManager
+import com.wa.beastclient.domain.mentions.UnreadReactionManager
 import com.wa.beastclient.domain.scheduling.ScheduledMessage
 import com.wa.beastclient.domain.scheduling.ScheduledMessageManager
 import com.wa.beastclient.domain.accounts.WuppAccount
@@ -621,6 +622,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         AccountManager.init(appContext)
         ChatDraftManager.init(appContext)
         UnreadMentionManager.init(appContext)
+        UnreadReactionManager.init(appContext)
         HomeAppearanceManager.init(appContext)
         StealthMatrixManager.init(appContext)
         AppLockManager.init(appContext)
@@ -659,6 +661,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 AppLockManager.setLockedChatsRevealed(false)
                 ChatDraftManager.reloadForActiveAccount()
                 UnreadMentionManager.reloadForActiveAccount()
+                UnreadReactionManager.reloadForActiveAccount()
                 _selectedGroupsFilter.value = HomeFilterChip.ALL
                 _selectedGroupsListId.value = null
                 applyDefaultHomeFilter()
@@ -1780,6 +1783,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearChatMessages(chatJid: String) {
         viewModelScope.launch(Dispatchers.IO) {
             UnreadMentionManager.clearChatMentions(chatJid)
+            UnreadReactionManager.clearChat(chatJid)
             dao.deleteMessagesForChat(chatJid)
             dao.updateChatPreviewAfterClear(chatJid, "", "TEXT", System.currentTimeMillis(), 0)
         }
@@ -2113,6 +2117,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 dao.updateUnreadCount(jid, count)
                 if (!unread) {
                     UnreadMentionManager.clearChatMentions(jid)
+                    UnreadReactionManager.clearChat(jid)
                 }
             }
         }

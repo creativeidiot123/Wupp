@@ -10,8 +10,16 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class UnreadMentionEntry(
     val messageId: String,
-    val timestamp: Long
+    val timestamp: Long,
+    /**
+     * True once you've opened the group after this mention came in. The chat list badge is
+     * gone then, but the in-chat jump button still leads to it until you scroll past it.
+     */
+    val listSeen: Boolean = false
 )
+
+/** Whether the chat list should still show the @ badge for these mentions. */
+fun List<UnreadMentionEntry>?.hasUnseenInList(): Boolean = this?.any { !it.listSeen } == true
 
 /**
  * Tracks unseen `@` mentions (direct or `@everyone` / group mentions) per group chat,
@@ -21,6 +29,7 @@ data class UnreadMentionEntry(
 object UnreadMentionManager {
     private const val PREFS_NAME = "wupp_unread_mentions"
     private const val MAX_MENTIONS_PER_CHAT = 50
+    private const val LIST_SEEN_FLAG = "s"
 
     @Volatile
     private var prefs: SharedPreferences? = null
@@ -97,7 +106,7 @@ object UnreadMentionManager {
     }
 
     @Synchronized
-    fun recordUnreadMention(chatJid: String, messageId: String, timestamp: Long) {
+    fun recordUnreadMention(chatJid: String, messageId: String, timestamp: Long, listSeen: Boolean = false) {
         val cleanChat = chatJid.trim()
         val cleanId = messageId.trim()
         if (!cleanChat.endsWith("@g.us", ignoreCase = true) || cleanId.isEmpty()) return
@@ -105,7 +114,7 @@ object UnreadMentionManager {
         val existing = _unreadMentionsByChat.value[cleanChat].orEmpty()
         if (existing.any { it.messageId == cleanId }) return
 
-        val updated = (existing + UnreadMentionEntry(cleanId, timestamp))
+        val updated = (existing + UnreadMentionEntry(cleanId, timestamp, listSeen))
             .sortedWith(compareBy<UnreadMentionEntry> { it.timestamp }.thenBy { it.messageId })
             .let { list ->
                 if (list.size > MAX_MENTIONS_PER_CHAT) list.takeLast(MAX_MENTIONS_PER_CHAT) else list
@@ -144,6 +153,15 @@ object UnreadMentionManager {
         val filtered = existing.filter { it.timestamp > upToTimestamp }
         if (filtered.size == existing.size) return
         commitChatEntries(cleanChat, filtered)
+    }
+
+    /** Opening the group clears its @ badge in the chat list. */
+    @Synchronized
+    fun markListSeen(chatJid: String) {
+        val cleanChat = chatJid.trim()
+        val existing = _unreadMentionsByChat.value[cleanChat] ?: return
+        if (existing.all { it.listSeen }) return
+        commitChatEntries(cleanChat, existing.map { it.copy(listSeen = true) })
     }
 
     @Synchronized
@@ -190,7 +208,7 @@ object UnreadMentionManager {
     internal fun encodeEntries(entries: List<UnreadMentionEntry>): String {
         return entries.joinToString("\n") { entry ->
             val safeId = entry.messageId.replace("\n", "").replace("\r", "").trim()
-            "${entry.timestamp}|$safeId"
+            if (entry.listSeen) "${entry.timestamp}|$safeId|$LIST_SEEN_FLAG" else "${entry.timestamp}|$safeId"
         }
     }
 
@@ -201,8 +219,11 @@ object UnreadMentionManager {
                 val sep = line.indexOf('|')
                 if (sep <= 0) return@mapNotNull null
                 val ts = line.substring(0, sep).trim().toLongOrNull() ?: 0L
-                val id = line.substring(sep + 1).trim()
-                if (id.isEmpty()) null else UnreadMentionEntry(id, ts)
+                val rest = line.substring(sep + 1)
+                val flagSep = rest.indexOf('|')
+                val id = (if (flagSep >= 0) rest.substring(0, flagSep) else rest).trim()
+                val listSeen = flagSep >= 0 && rest.substring(flagSep + 1).trim() == LIST_SEEN_FLAG
+                if (id.isEmpty()) null else UnreadMentionEntry(id, ts, listSeen)
             }
             .distinctBy { it.messageId }
             .sortedWith(compareBy<UnreadMentionEntry> { it.timestamp }.thenBy { it.messageId })

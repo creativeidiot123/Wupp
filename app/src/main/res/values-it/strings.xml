@@ -1378,6 +1378,7 @@
     <string name="home_back_to_all_settings">Torna a tutte le impostazioni</string>
     <string name="home_contacts_permission_not_granted_showing_server">Permesso dei contatti non concesso: vengono mostrati solo nomi e numeri del server</string>
     <string name="home_unread_mention">Menzione da leggere</string>
+    <string name="home_unread_reaction">Nuova reazione</string>
     <string name="home_announcements">Annunci</string>
     <string name="home_view_all">Vedi tutti (%1$s)</string>
     <string name="home_show_less">Mostra meno</string>

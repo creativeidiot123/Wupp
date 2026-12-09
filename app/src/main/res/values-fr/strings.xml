@@ -1378,6 +1378,7 @@
     <string name="home_back_to_all_settings">Retour à tous les paramètres</string>
     <string name="home_contacts_permission_not_granted_showing_server">Accès aux contacts non accordé : seuls les noms et numéros du serveur s’affichent</string>
     <string name="home_unread_mention">Mention non lue</string>
+    <string name="home_unread_reaction">Nouvelle réaction</string>
     <string name="home_announcements">Annonces</string>
     <string name="home_view_all">Tout voir (%1$s)</string>
     <string name="home_show_less">Voir moins</string>

@@ -1433,6 +1433,7 @@
     <string name="home_back_to_all_settings">Back to all settings</string>
     <string name="home_contacts_permission_not_granted_showing_server">Contacts permission not granted — showing server names and numbers only</string>
     <string name="home_unread_mention">Unread mention</string>
+    <string name="home_unread_reaction">New reaction</string>
     <string name="home_announcements">Announcements</string>
     <string name="home_view_all">View all (%1$s)</string>
     <string name="home_show_less">Show less</string>
