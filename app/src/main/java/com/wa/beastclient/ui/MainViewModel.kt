@@ -1785,19 +1785,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    suspend fun fetchGroupParticipants(groupJid: String): List<String> = withContext(Dispatchers.IO) {
-        if (!groupJid.endsWith("@g.us")) return@withContext emptyList()
+    suspend fun fetchGroupParticipants(groupJid: String): List<String> = loadGroupParticipants(groupJid).jids
+
+    /**
+     * The group's members. When the engine can't give the real list (not logged in yet, offline),
+     * falls back to people seen sending here and marks it incomplete, so nobody shows its size
+     * as the member count.
+     */
+    suspend fun loadGroupParticipants(groupJid: String): GroupParticipants = withContext(Dispatchers.IO) {
+        if (!groupJid.endsWith("@g.us")) return@withContext GroupParticipants(emptyList(), isComplete = false)
         val fromBridge = WaRealtimeService.getGroupParticipants(groupJid)
         if (fromBridge.isNotEmpty()) {
             resolveParticipantsLocally(fromBridge)
-            return@withContext fromBridge
+            return@withContext GroupParticipants(fromBridge, isComplete = true)
         }
         val senders = dao.getDistinctSenders(groupJid)
-        if (senders.isNotEmpty()) {
-            resolveParticipantsLocally(senders)
-            return@withContext senders
-        }
-        emptyList()
+        if (senders.isNotEmpty()) resolveParticipantsLocally(senders)
+        GroupParticipants(senders, isComplete = false)
     }
 
     suspend fun fetchGroupAdmins(groupJid: String): Set<String> = withContext(Dispatchers.IO) {
@@ -3918,6 +3922,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 }
+
+/** A group's member jids; [isComplete] is false when it's only people seen sending in the group. */
+data class GroupParticipants(val jids: List<String>, val isComplete: Boolean)
 
 data class ResolvedParticipantUi(
     val jid: String,

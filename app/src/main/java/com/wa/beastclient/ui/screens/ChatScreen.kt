@@ -1214,17 +1214,22 @@ fun ChatScreen(
     val isGroupThread = chat?.isGroup == true || chatJid.endsWith("@g.us")
     val pendingMentions = remember(chatJid) { mutableMapOf<String, String>() }
     var groupMembers by remember(chatJid) { mutableStateOf<List<String>>(emptyList()) }
+    // False while groupMembers is only people seen sending here (engine not ready yet). The header
+    // shows no member count from that stand-in, and the list is loaded again once connected.
+    var groupMembersComplete by remember(chatJid) { mutableStateOf(false) }
+    suspend fun loadGroupMembersIfNeeded() {
+        if (!isGroupThread || groupMembersComplete) return
+        val loaded = viewModel.loadGroupParticipants(chatJid)
+        if (loaded.jids.isNotEmpty()) {
+            groupMembers = loaded.jids
+            groupMembersComplete = loaded.isComplete
+        }
+    }
     val activeMentionQuery = remember(draftValue, isGroupThread) {
         if (isGroupThread) extractActiveMentionQuery(draftValue.text, draftValue.selection.end) else null
     }
-    LaunchedEffect(chatJid, isGroupThread, activeMentionQuery != null) {
-        if (isGroupThread && groupMembers.isEmpty()) {
-            val fetched = viewModel.fetchGroupParticipants(chatJid)
-            if (fetched.isNotEmpty()) {
-                groupMembers = fetched
-                viewModel.resolveParticipantsLocally(fetched)
-            }
-        }
+    LaunchedEffect(chatJid, isGroupThread, activeMentionQuery != null, bridgeStatus.connectionState) {
+        loadGroupMembersIfNeeded()
     }
     var qualityMode by remember { mutableStateOf(OutboundQualityMode.HD) }
     var showAttachTray by remember { mutableStateOf(false) }
@@ -1815,6 +1820,11 @@ fun ChatScreen(
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
         topBar = {
             val topMotion = MaterialTheme.motionScheme
+            // Groups get a taller, centred header (member faces above the name). Decided from the
+            // jid so the bar doesn't change shape while the chat row loads. The selection bars use
+            // the same height so selecting a message doesn't make the chat jump.
+            val useGroupHeader = !isChannel && chatJid.endsWith("@g.us")
+            val chatTopBarHeight = if (useGroupHeader) 88.dp else 64.dp
             Column {
                 // Determine which top-bar state we're in:
                 // 0 = normal, 1 = single-message action, 2 = multi-select
@@ -1840,7 +1850,7 @@ fun ChatScreen(
                             backdropState = wallpaperBackdropState,
                             classicMode = stealthConfig.classicFlatLook,
                             showBottomDivider = false,
-                            height = 64.dp,
+                            height = chatTopBarHeight,
                             solidColor = MaterialTheme.colorScheme.surfaceContainer,
                             leading = {
                                 ChatHeaderBackButton(
@@ -1917,7 +1927,7 @@ fun ChatScreen(
                         classicMode = stealthConfig.classicFlatLook,
                         showBottomDivider = false,
                         // Material 3 small app bar height (all three bar modes match).
-                        height = 64.dp,
+                        height = chatTopBarHeight,
                         solidColor = MaterialTheme.colorScheme.surfaceContainer,
                         leading = {
                             ChatHeaderBackButton(
@@ -1940,13 +1950,75 @@ fun ChatScreen(
                     )
                     }
                     0 -> {
+                    val isSelfChat = remember(chatJid, bridgeStatus.ownJid) {
+                        StealthMatrixManager.isSelfChatJid(chatJid, bridgeStatus.ownJid)
+                    }
+                    val displayChatTitle = remember(
+                        chat?.name,
+                        chatJid,
+                        isSelfChat,
+                        isChannel,
+                        stealthConfig.hidesNamesIn(chatJid)
+                    ) {
+                        val base = chat?.name?.ifBlank { chatJid.substringBefore("@") }
+                            ?: chatJid.substringBefore("@")
+                        val rawTitle = if (isSelfChat && !base.contains("(You)", ignoreCase = true)) "$base (You)" else base
+                        StealthMatrixManager.maskChatTitleIfHidden(
+                            rawTitle = rawTitle,
+                            isGroup = chat?.isGroup == true,
+                            isChannel = isChannel,
+                            hideNames = stealthConfig.hidesNamesIn(chatJid)
+                        )
+                    }
+                    val groupTypingJid = typingSenderJids[chatJid].orEmpty()
+                    // Built off the UI thread: big groups have hundreds of members, and this re-runs
+                    // whenever any chat, name or presence changes. The old summary stays shown meanwhile.
+                    val groupHeaderSummary by produceState(
+                        initialValue = remember(chatJid) { GroupHeaderCache.get(chatJid) ?: GroupHeaderSummary() },
+                        useGroupHeader,
+                        groupMembers,
+                        groupMembersComplete,
+                        participantMeta,
+                        chatsByJid,
+                        groupTypingJid,
+                        bridgeStatus.ownJid,
+                        bridgeStatus.ownLid
+                    ) {
+                        // A stand-in list of past senders would give a wrong count, so wait for the real one.
+                        if (!useGroupHeader || !groupMembersComplete) return@produceState
+                        val built = withContext(Dispatchers.Default) {
+                            buildGroupHeaderSummary(
+                                members = groupMembers,
+                                participantMeta = participantMeta,
+                                chatsByJid = chatsByJid,
+                                typingJid = groupTypingJid,
+                                ownJid = bridgeStatus.ownJid,
+                                ownLid = bridgeStatus.ownLid,
+                                lidToPn = WaRealtimeService.persistedLidToPn
+                            )
+                        }
+                        value = built
+                        GroupHeaderCache.put(chatJid, built)
+                    }
+                    val headerBarColor = MaterialTheme.colorScheme.surfaceContainer
+                    val openHeaderPhoto: () -> Unit = {
+                        if (stealthConfig.hidesDpsIn(chatJid)) {
+                            Toast.makeText(
+                                context,
+                                appString(R.string.chat_profile_pictures_hidden_in_privacy_mode),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            showProfilePhotoLightbox = true
+                        }
+                    }
                     WuppGlassTopBar(
                         backdropState = wallpaperBackdropState,
                         classicMode = stealthConfig.classicFlatLook,
                         showBottomDivider = false,
                         // Material 3 small app bar height (all three bar modes match).
-                        height = 64.dp,
-                        solidColor = MaterialTheme.colorScheme.surfaceContainer,
+                        height = chatTopBarHeight,
+                        solidColor = headerBarColor,
                         leading = {
                             if (showBackButton) {
                                 ChatHeaderBackButton(
@@ -1955,7 +2027,7 @@ fun ChatScreen(
                                     badgeCount = unreadChatsCount
                                 )
                             }
-                            Row(
+                            if (!useGroupHeader) Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(
                                     start = if (showBackButton) 8.dp else 0.dp,
@@ -1963,17 +2035,7 @@ fun ChatScreen(
                                 )
                             ) {
                                 Box(
-                                    modifier = Modifier.clickable {
-                                        if (stealthConfig.hidesDpsIn(chatJid)) {
-                                            Toast.makeText(
-                                                context,
-                                                appString(R.string.chat_profile_pictures_hidden_in_privacy_mode),
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        } else {
-                                            showProfilePhotoLightbox = true
-                                        }
-                                    }
+                                    modifier = Modifier.clickable(onClick = openHeaderPhoto)
                                 ) {
                                     ContactAvatar(
                                         jid = chatJid,
@@ -1989,26 +2051,6 @@ fun ChatScreen(
                                         .weight(1f, fill = false)
                                         .clickable { onOpenContactInfo(chatJid) }
                                 ) {
-                                    val isSelfChat = remember(chatJid, bridgeStatus.ownJid) {
-                                        StealthMatrixManager.isSelfChatJid(chatJid, bridgeStatus.ownJid)
-                                    }
-                                    val displayChatTitle = remember(
-                                        chat?.name,
-                                        chatJid,
-                                        isSelfChat,
-                                        isChannel,
-                                        stealthConfig.hidesNamesIn(chatJid)
-                                    ) {
-                                        val base = chat?.name?.ifBlank { chatJid.substringBefore("@") }
-                                            ?: chatJid.substringBefore("@")
-                                        val rawTitle = if (isSelfChat && !base.contains("(You)", ignoreCase = true)) "$base (You)" else base
-                                        StealthMatrixManager.maskChatTitleIfHidden(
-                                            rawTitle = rawTitle,
-                                            isGroup = chat?.isGroup == true,
-                                            isChannel = isChannel,
-                                            hideNames = stealthConfig.hidesNamesIn(chatJid)
-                                        )
-                                    }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = displayChatTitle,
@@ -2033,100 +2075,9 @@ fun ChatScreen(
                                     val effectiveAbout = remember(chat?.aboutText, contact?.aboutText) {
                                         chat?.aboutText?.takeIf { it.isNotBlank() } ?: contact?.aboutText.orEmpty()
                                     }
-                                    // Only this group's own members. participantMeta is a cache shared by every chat
-                                    // you open, so listing all of it showed people from other groups and from
-                                    // private chats you had visited.
-                                    // Built off the UI thread: big groups have hundreds of members, and this
-                                    // re-runs whenever any chat or name changes. The old text stays shown meanwhile.
-                                    val headerIsGroup = chat?.isGroup == true
-                                    val headerHidesNames = stealthConfig.hidesNamesIn(chatJid)
-                                    val buildGroupMembersSubtitle: () -> String = {
-                                        val members = groupMembers
-                                            .map { ParticipantDisplayResolver.stripDevice(it) }
-                                            .filter { it.isNotBlank() }
-                                            .distinct()
-                                        // Index members' alternate ids once instead of scanning participantMeta per member.
-                                        val metaByAlt = HashMap<String, ResolvedParticipantUi>()
-                                        participantMeta.values.forEach { m ->
-                                            if (m.altJid.isNotEmpty()) metaByAlt.putIfAbsent(m.altJid, m)
-                                        }
-                                        fun metaFor(jid: String): ResolvedParticipantUi? =
-                                            participantMeta[jid] ?: metaByAlt[jid]
-                                        fun isSelfMember(jid: String): Boolean {
-                                            val meta = metaFor(jid)
-                                            return meta?.isSelf == true ||
-                                                ParticipantDisplayResolver.isSelfParticipant(
-                                                    rawJid = jid,
-                                                    altJid = meta?.altJid.orEmpty(),
-                                                    ownJid = bridgeStatus.ownJid,
-                                                    ownLid = bridgeStatus.ownLid,
-                                                    lidToPn = WaRealtimeService.persistedLidToPn
-                                                )
-                                        }
-                                        if (!headerIsGroup || isChannel || members.isEmpty()) {
-                                            ""
-                                        } else if (headerHidesNames) {
-                                            appString(R.string.chat_participants, members.size)
-                                        } else {
-                                            val others = members
-                                                .asSequence()
-                                                .filter { !isSelfMember(it) }
-                                                .map { jid ->
-                                                    val p = metaFor(jid)
-                                                    resolveSenderDisplayInfo(
-                                                        rawJidOrText = jid,
-                                                        explicitName = p?.let { it.savedName.ifBlank { it.pushName } }.orEmpty(),
-                                                        isSelf = false,
-                                                        participantMeta = participantMeta,
-                                                        chatsByJid = chatsByJid,
-                                                        senderPushByJid = senderPushByJid
-                                                    ).primary.trim()
-                                                }
-                                                // Full names, one per member: two people can share a first
-                                                // name or even a whole name, so names are never merged. The
-                                                // header scrolls, so every member is listed.
-                                                // Like WhatsApp: saved contacts first, then unsaved people
-                                                // by their WhatsApp name ("~ Name"), then bare numbers.
-                                                .filter { it.isNotBlank() && !it.startsWith("~ User") }
-                                                .sortedWith(
-                                                    compareBy<String>(
-                                                        { name ->
-                                                            when {
-                                                                name.startsWith("~") -> 1
-                                                                name.startsWith("+") -> 2
-                                                                else -> 0
-                                                            }
-                                                        },
-                                                        { it.lowercase(Locale.getDefault()) }
-                                                    )
-                                                )
-                                                .toList()
-                                            val hasSelf = members.any { isSelfMember(it) }
-                                            val allNames = if (hasSelf) others + appString(R.string.ui_call_you) else others
-                                            allNames.joinToString(", ")
-                                        }
-                                    }
-                                    // Last built line for this group, so reopening it shows the names at once.
-                                    val groupMembersSubtitle by produceState(
-                                        initialValue = remember(chatJid) { GroupSubtitleCache.get(chatJid).orEmpty() },
-                                        headerIsGroup,
-                                        headerHidesNames,
-                                        isChannel,
-                                        groupMembers,
-                                        participantMeta,
-                                        chatsByJid,
-                                        senderPushByJid,
-                                        bridgeStatus.ownJid,
-                                        bridgeStatus.ownLid
-                                    ) {
-                                        val built = withContext(Dispatchers.Default) { buildGroupMembersSubtitle() }
-                                        // Don't swap a known line for a blank one while members are still loading.
-                                        if (built.isNotBlank() || value.isBlank()) value = built
-                                        if (built.isNotBlank()) GroupSubtitleCache.put(chatJid, built)
-                                    }
-                                    // Groups and channels always have a second line. Keep its space from the
+                                    // Channels always have a second line. Keep its space from the
                                     // first frame so the name doesn't sit centred and then jump up.
-                                    val reserveSubtitleLine = isChannel || chatJid.endsWith("@g.us")
+                                    val reserveSubtitleLine = isChannel
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         val presence = chat?.chatPresence.orEmpty()
                                         if (presence.isNotBlank()) {
@@ -2145,7 +2096,6 @@ fun ChatScreen(
                                         } else {
                                             val sub = when {
                                                 isChannel -> appString(R.string.chat_public_channel)
-                                                chat?.isGroup == true && groupMembersSubtitle.isNotBlank() -> groupMembersSubtitle
                                                 chat?.isOnline == true -> stringResource(R.string.chat_status_online)
                                                 (chat?.lastSeen ?: 0L) > 0L -> appString(
                                                     R.string.chat_last_seen,
@@ -2209,6 +2159,47 @@ fun ChatScreen(
                                 }
                             }
                         },
+                        center = {
+                            if (useGroupHeader) {
+                                val hideDps = stealthConfig.hidesDpsIn(chatJid)
+                                GroupChatHeaderContent(
+                                    chatJid = chatJid,
+                                    title = displayChatTitle,
+                                    groupAvatarPath = chat?.avatarPath,
+                                    hideAvatars = hideDps,
+                                    summary = groupHeaderSummary,
+                                    ringColor = headerBarColor,
+                                    onAvatarClick = openHeaderPhoto,
+                                    onOpenInfo = { onOpenContactInfo(chatJid) },
+                                    // Clears the back button on one side and the two round
+                                    // buttons on the other, so the name stays truly centred.
+                                    modifier = Modifier.padding(horizontal = 92.dp)
+                                ) {
+                                    val presence = chat?.chatPresence.orEmpty()
+                                    if (presence.isNotBlank()) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            TypingDots(
+                                                color = colors.brightGreen,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = typingStatusLabel(presence, typingSenderNameState.value),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    } else if (groupHeaderSummary.memberCount > 0) {
+                                        GroupHeaderCountLine(groupHeaderSummary)
+                                    } else {
+                                        // Members still loading: keep the line's space so nothing jumps.
+                                        Text(text = " ", style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                    }
+                                }
+                            }
+                        },
                         trailing = {
                             if (isChannel) {
                                 val muteInteraction = remember { MutableInteractionSource() }
@@ -2232,27 +2223,34 @@ fun ChatScreen(
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
-                            } else if (!isBotChat) {
-                                // Bots like Meta AI can't take WhatsApp calls, so no call buttons. One call
-                                // button in the bar, as Material 3 Expressive headers have; video calls
-                                // are the first item in "More options".
-                                val voiceInteraction = remember { MutableInteractionSource() }
+                            } else if (useGroupHeader || !isBotChat) {
+                                // One accent button in the bar, as Material 3 Expressive headers have.
+                                // Chats get voice call (bots like Meta AI can't take calls, so none).
+                                // Groups get search; both calls are in "More options" there.
+                                val barActionInteraction = remember { MutableInteractionSource() }
                                 Box(
                                     modifier = Modifier
                                         .size(40.dp)
-                                        .expressivePressScale(voiceInteraction, pressedScale = 0.88f)
+                                        .expressivePressScale(barActionInteraction, pressedScale = 0.88f)
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.tertiaryContainer)
                                         .clickable(
-                                            interactionSource = voiceInteraction,
+                                            interactionSource = barActionInteraction,
                                             indication = ripple(),
-                                            onClick = { initiateCall(false) }
+                                            onClick = {
+                                                if (useGroupHeader) showSearchInChat = !showSearchInChat
+                                                else initiateCall(false)
+                                            }
                                         ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Call,
-                                        contentDescription = appString(R.string.chat_voice_call),
+                                        imageVector = if (useGroupHeader) Icons.Rounded.Search else Icons.Rounded.Call,
+                                        contentDescription = if (useGroupHeader) {
+                                            appString(R.string.ui_home_appearance_search)
+                                        } else {
+                                            appString(R.string.chat_voice_call)
+                                        },
                                         tint = MaterialTheme.colorScheme.onTertiaryContainer,
                                         modifier = Modifier.size(24.dp)
                                     )
@@ -2282,6 +2280,16 @@ fun ChatScreen(
                                 }
                                 DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
                                     if (!isChannel && !isBotChat) {
+                                        if (useGroupHeader) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.chat_voice_call)) },
+                                                leadingIcon = { Icon(Icons.Rounded.Call, null) },
+                                                onClick = {
+                                                    showOverflow = false
+                                                    initiateCall(false)
+                                                }
+                                            )
+                                        }
                                         DropdownMenuItem(
                                             text = { Text(stringResource(R.string.chat_video_call)) },
                                             leadingIcon = { Icon(Icons.Rounded.Videocam, null) },
@@ -2307,14 +2315,17 @@ fun ChatScreen(
                                             onOpenContactInfo(chatJid)
                                         }
                                     )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.ui_home_appearance_search)) },
-                                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                                        onClick = {
-                                            showOverflow = false
-                                            showSearchInChat = !showSearchInChat
-                                        }
-                                    )
+                                    // Groups have search in the bar.
+                                    if (!useGroupHeader) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.ui_home_appearance_search)) },
+                                            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                                            onClick = {
+                                                showOverflow = false
+                                                showSearchInChat = !showSearchInChat
+                                            }
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.chat_peek_mark_read)) },
                                         leadingIcon = { Icon(Icons.Rounded.Visibility, null) },
@@ -5689,12 +5700,7 @@ fun ChatScreen(
                     if (r.participantJid.contains("@")) add(r.participantJid)
                 }
             }
-            if (isGroupThread && groupMembers.isEmpty()) {
-                val fetched = viewModel.fetchGroupParticipants(chatJid)
-                if (fetched.isNotEmpty()) {
-                    groupMembers = fetched
-                }
-            }
+            loadGroupMembersIfNeeded()
             if (jidsToResolve.isNotEmpty()) {
                 viewModel.resolveParticipantsLocally(jidsToResolve, forceRefreshUnresolved = true)
             }
@@ -9207,14 +9213,6 @@ private fun Modifier.marqueeEdgeFade(enabled: Boolean): Modifier = if (!enabled)
     }
 
 /** A group's member line ("Ali, Sara, You"), kept while the app runs so reopening the group shows it at once. */
-internal object GroupSubtitleCache {
-    private val cache = android.util.LruCache<String, String>(64)
-    fun get(chatJid: String): String? = cache.get(chatJid)
-    fun put(chatJid: String, line: String) {
-        cache.put(chatJid, line)
-    }
-}
-
 /**
  * The chat's already-decoded preview of a photo or video, or null if it isn't in memory.
  * Never decodes, so it's safe on the main thread. The media viewer uses it to show the

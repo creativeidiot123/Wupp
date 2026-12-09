@@ -866,7 +866,6 @@
     <string name="chat_unmute_channel">Kanalın sesini aç</string>
     <string name="chat_last_seen">son görülme %1$s</string>
     <string name="chat_public_channel">Herkese açık kanal</string>
-    <string name="chat_participants">%1$s katılımcı</string>
     <string name="chat_profile_pictures_hidden_in_privacy_mode">Gizlilik modunda profil fotoğrafları gizli</string>
     <string name="chat_clear_selection">Seçimi temizle</string>
     <string name="chat_forward">İlet</string>
@@ -1914,6 +1913,10 @@
     <plurals name="invite_link_members">
         <item quantity="one">%1$s üye</item>
         <item quantity="other">%1$s üye</item>
+    </plurals>
+    <plurals name="chat_group_online_count">
+        <item quantity="one">%1$s çevrimiçi</item>
+        <item quantity="other">%1$s çevrimiçi</item>
     </plurals>
     <string name="links_settings_off">Kapalı. Bu bağlantılar hâlâ WhatsApp\'ta açılıyor. Dokun, Bağlantı ekle\'yi aç ve hepsini seç</string>
     <string name="links_settings_partial">%2$d bağlantı türünün %1$d tanesi için açık. Kalanları eklemek için dokun</string>

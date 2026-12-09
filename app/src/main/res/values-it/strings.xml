@@ -1222,7 +1222,6 @@
     <string name="chat_unmute_channel">Riattiva audio del canale</string>
     <string name="chat_last_seen">ultimo accesso %1$s</string>
     <string name="chat_public_channel">Canale pubblico</string>
-    <string name="chat_participants">%1$s partecipanti</string>
     <string name="chat_profile_pictures_hidden_in_privacy_mode">Foto profilo nascoste in modalità Privacy</string>
     <string name="chat_clear_selection">Annulla selezione</string>
     <string name="chat_forward">Inoltra</string>
@@ -1915,6 +1914,10 @@
         <item quantity="one">%1$s membro</item>
         <item quantity="many">%1$s membri</item>
         <item quantity="other">%1$s membri</item>
+    </plurals>
+    <plurals name="chat_group_online_count">
+        <item quantity="one">%1$s online</item>
+        <item quantity="other">%1$s online</item>
     </plurals>
     <string name="links_settings_off">Disattivato. WhatsApp apre ancora questi link. Tocca, apri Aggiungi link e selezionali tutti</string>
     <string name="links_settings_partial">Attivo per %1$d tipi di link su %2$d. Tocca per aggiungere gli altri</string>
