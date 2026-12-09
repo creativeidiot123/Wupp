@@ -865,7 +865,7 @@ private fun SectionOrderControls(cfg: HomeAppearanceConfig) {
     // order left to change here: only whether the filters show.
     ToggleRow(
         title = appString(R.string.home_appearance_show_filter_chips),
-        subtitle = appString(R.string.home_appearance_all_unread_favorites_and_groups),
+        subtitle = appString(R.string.home_appearance_filter_chips_subtitle),
         checked = cfg.showFilterChips,
         accent = accent,
         onCheckedChange = { checked -> HomeAppearanceManager.update { it.copy(showFilterChips = checked) } }
@@ -884,7 +884,7 @@ private fun DefaultHomeFilterPicker(accent: Color) {
     val lists by remember(context) { com.wa.beastclient.domain.lists.ChatListStore.observe(context) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val options = com.wa.beastclient.ui.DEFAULT_FILTER_CHIPS.map { it.name to stringResource(it.labelRes) } +
-        lists.map { com.wa.beastclient.ui.DEFAULT_FILTER_LIST_PREFIX + it.id to it.name }
+        lists.map { com.wa.beastclient.domain.appearance.FILTER_LIST_KEY_PREFIX + it.id to it.name }
     // A list that was deleted shows as All, which is what Wupp opens on then.
     val selected = stealth.defaultHomeFilter.takeIf { key -> options.any { it.first == key } }
         ?: com.wa.beastclient.ui.HomeFilterChip.ALL.name

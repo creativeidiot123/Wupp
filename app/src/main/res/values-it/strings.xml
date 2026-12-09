@@ -730,7 +730,6 @@
     <string name="home_appearance_reduced_motion">Movimento ridotto</string>
     <string name="home_appearance_display_text_under_navigation_icons">Mostra il testo sotto le icone di navigazione</string>
     <string name="home_appearance_show_tab_labels">Mostra i nomi delle schede</string>
-    <string name="home_appearance_all_unread_favorites_and_groups">Tutte, Da leggere, Preferiti e Gruppi</string>
     <string name="home_appearance_show_filter_chips">Mostra i filtri</string>
     <string name="home_appearance_keep_inline_search_visible_at_the">Tiene la ricerca visibile in alto</string>
     <string name="home_appearance_show_search_bar">Mostra la barra di ricerca</string>
@@ -1399,7 +1398,6 @@
     <string name="home_your_chats_will_appear_here">Le tue chat compariranno qui</string>
     <string name="home_syncing_your_conversations">Sincronizzazione delle conversazioni…</string>
     <string name="home_message_matches">Messaggi corrispondenti (%1$s)</string>
-    <string name="home_more_filters">Altri filtri</string>
     <string name="home_d_elapsed_d_h_before_meta">%1$s g trascorsi · %2$s g (%3$s h) prima che Meta scolleghi i dispositivi complementari. Apri l’app ufficiale di WhatsApp sul dispositivo principale.</string>
     <string name="home_no_recent_calls_yet_tap_any">Ancora nessuna chiamata recente. Tocca un contatto qui sotto per chiamare.</string>
     <string name="home_no_matching_call_history">Nessuna chiamata corrispondente</string>
@@ -2280,4 +2278,10 @@
         <item quantity="many">%1$d giorni</item>
         <item quantity="other">%1$d giorni</item>
     </plurals>
+    <string name="home_filter_people">Persone</string>
+    <string name="home_filters_edit_title">Modifica filtri</string>
+    <string name="home_filters_edit_hint">Trascina la maniglia per riordinare. Disattiva un filtro per nasconderlo. Tocca di nuovo un filtro selezionato per vedere tutte le chat.</string>
+    <string name="home_filters_edit_list">Modifica %1$s</string>
+    <string name="home_filters_delete_list">Elimina %1$s</string>
+    <string name="home_appearance_filter_chips_subtitle">Gruppi, persone e i tuoi elenchi</string>
 </resources>

@@ -338,6 +338,13 @@ import com.wa.beastclient.domain.stealth.CallPipTapAction
 import com.wa.beastclient.domain.stealth.GlobalStealthConfig
 import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.HomeFilterChip
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import com.wa.beastclient.ui.components.FilterBarEditorDialog
+import com.wa.beastclient.ui.components.builtInFilterFor
+import com.wa.beastclient.ui.components.filterBarKeys
+import com.wa.beastclient.ui.components.homeFilterLabel
+import com.wa.beastclient.domain.appearance.FILTER_LIST_KEY_PREFIX
 import com.wa.beastclient.ui.calling.ActiveCallFloatingBar
 import com.wa.beastclient.ui.calling.CallingSetupCard
 import com.wa.beastclient.ui.calling.CallingSetupDialog
@@ -2117,6 +2124,7 @@ fun HomeScreen(
                                     selectedListId = if (isGroupsTab) selectedGroupsListId else selectedListId,
                                     onSelectList = { id -> viewModel.selectChatList(id, groupsTab = isGroupsTab) },
                                     onEditList = { list -> chatListEditor = list to isGroupsTab },
+                                    onDeleteList = { list -> viewModel.deleteChatList(list.id) },
                                     onSearchChange = { viewModel.updateHomeSearch(it) },
                                     heartbeat = heartbeat,
                                     bridgeStatus = bridgeStatus,
@@ -3887,6 +3895,7 @@ private fun ChatsTabContent(
     selectedListId: String? = null,
     onSelectList: (String) -> Unit = {},
     onEditList: (com.wa.beastclient.domain.lists.ChatList?) -> Unit = {},
+    onDeleteList: (com.wa.beastclient.domain.lists.ChatList) -> Unit = {},
     onSearchChange: (String) -> Unit,
     heartbeat: com.wa.beastclient.domain.stealth.PrimaryHeartbeatStatus,
     bridgeStatus: com.wa.beastclient.core.service.BridgeStatus,
@@ -3902,7 +3911,7 @@ private fun ChatsTabContent(
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
     val scope = rememberCoroutineScope()
-    var showExtraFilters by remember { mutableStateOf(false) }
+    var showFilterEditor by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullToRefreshState()
 
@@ -3925,139 +3934,92 @@ private fun ChatsTabContent(
         else nonCommunityChats.count { it.isLocked }
     }
 
+    val hasLockedChats = remember(nonCommunityChats, hideLockedCurrently) {
+        !hideLockedCurrently && nonCommunityChats.any { it.isLocked }
+    }
+
     // Material 3 Expressive: the filters are one connected button group, drawn as the first
     // item of the list on its rounded sheet so they scroll away with the chats.
     val filterChipsBar: @Composable () -> Unit = {
-        val hasLockedChats = remember(nonCommunityChats, hideLockedCurrently) {
-            !hideLockedCurrently && nonCommunityChats.any { it.isLocked }
+        // Your order and the filters you switched off (Edit filters). Nothing picked means every
+        // chat shows, so there is no "All" button: tap a picked filter again to go back to all.
+        val barKeys = remember(homeAppearance.filterBarOrder, homeAppearance.hiddenFilters, chatLists, hasLockedChats, groupFilterMode, selectedChip) {
+            filterBarKeys(
+                homeAppearance.filterBarOrder, homeAppearance.hiddenFilters, chatLists.map { it.id },
+                groupFilterMode, hasLockedChats, selected = selectedChip
+            )
         }
-        val visibleChips = remember(showExtraFilters, hasLockedChats, groupFilterMode) {
-            buildList {
-                add(HomeFilterChip.ALL)
-                add(HomeFilterChip.UNREAD)
-                add(HomeFilterChip.FAVORITES)
-                if (groupFilterMode == null) add(HomeFilterChip.GROUPS)
-                if (hasLockedChats) add(HomeFilterChip.LOCKED)
-                if (showExtraFilters) {
-                    add(HomeFilterChip.DELETED)
-                    add(HomeFilterChip.EDITED)
-                }
-            }
-        }
+        val listsById = remember(chatLists) { chatLists.associateBy { it.id } }
         val chipScheme = MaterialTheme.colorScheme
         val segments = buildList {
-            visibleChips.forEach { chip ->
-                // No counts in the pill: a dot only says a filter holds chats with new messages.
-                // Locked chats never get one, so the pill doesn't hint at them.
-                val hasNew = when (chip) {
-                    HomeFilterChip.UNREAD -> unreadChipCount > 0
-                    HomeFilterChip.FAVORITES -> visibleChatsForCounts.any { it.isFavorite && it.unreadCount > 0 }
-                    HomeFilterChip.GROUPS -> visibleChatsForCounts.any { it.isGroup && it.unreadCount > 0 }
-                    else -> false
-                }
-                val label = when (chip) {
-                    HomeFilterChip.ALL -> stringResource(R.string.home_filter_all)
-                    HomeFilterChip.UNREAD -> stringResource(R.string.home_filter_unread)
-                    HomeFilterChip.FAVORITES -> stringResource(R.string.home_filter_favorites)
-                    HomeFilterChip.GROUPS -> stringResource(R.string.home_filter_groups)
-                    HomeFilterChip.LOCKED -> stringResource(R.string.home_filter_locked)
-                    HomeFilterChip.DELETED -> chip.label
-                    HomeFilterChip.EDITED -> chip.label
-                }
-                // Each filter keeps its own strong color when selected (and for its new-message dot).
-                val tone = when (chip) {
-                    HomeFilterChip.FAVORITES, HomeFilterChip.GROUPS -> chipScheme.tertiary to chipScheme.onTertiary
-                    HomeFilterChip.LOCKED -> chipScheme.error to chipScheme.onError
-                    else -> chipScheme.primary to chipScheme.onPrimary
-                }
-                add(
-                    HomeFilterSegment(
-                        key = "filter_${chip.name}",
-                        label = label,
-                        hasNew = hasNew,
-                        checked = chip == selectedChip && selectedListId == null,
-                        tone = tone,
-                        onClick = { onSelectChip(chip) }
-                    )
-                )
-            }
-            // Your own lists (#279). Tap to show one; tap it again to edit it.
-            chatLists.forEach { list ->
-                val active = list.id == selectedListId
-                add(
-                    HomeFilterSegment(
-                        key = "chat_list_${list.id}",
-                        label = list.name,
-                        checked = active,
-                        onClick = { if (active) onEditList(list) else onSelectList(list.id) }
-                    )
-                )
-            }
-            if (showExtraFilters) {
-                add(
-                    HomeFilterSegment(
-                        key = "new_chat_list",
-                        label = stringResource(R.string.chat_lists_new_chip),
-                        checked = false,
-                        leadingIcon = Icons.Rounded.Add,
-                        onClick = { onEditList(null) }
-                    )
-                )
-            }
-        }
-        // The filters open the chat rows as a bare connected button group (no pill behind it).
-        // The row scrolls sideways edge to edge when the buttons don't fit.
-        val filterScroll = rememberScrollState()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp, bottom = 6.dp)
-                .horizontalScrollEdgeFade(filterScroll)
-                .horizontalScroll(filterScroll)
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            HomeFilterButtonGroup(segments = segments, reducedMotion = reducedMotion)
-            val unifiedUi = com.wa.beastclient.ui.components.LocalUnifiedInbox.current
-            if (unifiedUi.active) {
-                unifiedUi.badges.values.forEach { badge ->
-                    key(badge.accountId) {
-                        com.wa.beastclient.ui.components.AccountFilterChip(
-                            badge = badge,
-                            selected = unifiedUi.filter == badge.accountId,
-                            accent = chipScheme.primary,
-                            reducedMotion = reducedMotion,
-                            onClick = { unifiedUi.onToggleFilter(badge.accountId) }
-                        )
+            barKeys.forEach { key ->
+                val chip = builtInFilterFor(key)
+                if (chip != null) {
+                    // No counts in the pill: a dot only says a filter holds chats with new messages.
+                    // Locked chats never get one, so the pill doesn't hint at them.
+                    val hasNew = when (chip) {
+                        HomeFilterChip.UNREAD -> unreadChipCount > 0
+                        HomeFilterChip.FAVORITES -> visibleChatsForCounts.any { it.isFavorite && it.unreadCount > 0 }
+                        HomeFilterChip.GROUPS -> visibleChatsForCounts.any { it.isGroup && it.unreadCount > 0 }
+                        HomeFilterChip.PEOPLE -> visibleChatsForCounts.any { !it.isGroup && it.unreadCount > 0 }
+                        else -> false
                     }
+                    // Each filter keeps its own strong color when selected (and for its new-message dot).
+                    val tone = when (chip) {
+                        HomeFilterChip.FAVORITES, HomeFilterChip.GROUPS, HomeFilterChip.PEOPLE ->
+                            chipScheme.tertiary to chipScheme.onTertiary
+                        HomeFilterChip.LOCKED -> chipScheme.error to chipScheme.onError
+                        else -> chipScheme.primary to chipScheme.onPrimary
+                    }
+                    val checked = chip == selectedChip && selectedListId == null
+                    add(
+                        HomeFilterSegment(
+                            key = "filter_${chip.name}",
+                            label = homeFilterLabel(chip),
+                            hasNew = hasNew,
+                            checked = checked,
+                            tone = tone,
+                            onClick = { onSelectChip(if (checked) HomeFilterChip.ALL else chip) }
+                        )
+                    )
+                } else {
+                    // One of your own lists (#279). Tap to show it, tap again to show all chats.
+                    val list = listsById[key.removePrefix(FILTER_LIST_KEY_PREFIX)] ?: return@forEach
+                    val active = list.id == selectedListId
+                    add(
+                        HomeFilterSegment(
+                            key = "chat_list_${list.id}",
+                            label = list.name,
+                            checked = active,
+                            onClick = { if (active) onSelectChip(HomeFilterChip.ALL) else onSelectList(list.id) }
+                        )
+                    )
                 }
             }
-            val plusBg by animateColorAsState(
-                targetValue = if (showExtraFilters) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-                animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
-                label = "filter_plus_bg"
-            )
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(plusBg)
-                    .clickable(role = Role.Button) { showExtraFilters = !showExtraFilters },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (showExtraFilters) Icons.Rounded.Close else Icons.Rounded.Tune,
-                    contentDescription = appString(R.string.home_more_filters),
-                    tint = if (showExtraFilters) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    },
-                    modifier = Modifier.size(20.dp)
-                )
-            }
         }
+        HomeFilterBar(
+            segments = segments,
+            reducedMotion = reducedMotion,
+            onEditFilters = { showFilterEditor = true }
+        )
+    }
+    // Outside the list, so the dialog never goes away with the filter row it was opened from.
+    if (showFilterEditor) {
+        FilterBarEditorDialog(
+            chatLists = chatLists,
+            groupFilterMode = groupFilterMode,
+            hasLockedChats = hasLockedChats,
+            onNewList = {
+                showFilterEditor = false
+                onEditList(null)
+            },
+            onEditList = { list ->
+                showFilterEditor = false
+                onEditList(list)
+            },
+            onDeleteList = onDeleteList,
+            onDismiss = { showFilterEditor = false }
+        )
     }
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -10306,15 +10268,78 @@ private fun HomeHeaderButton(
 }
 
 
+/**
+ * The filter row above the chat list: your filters as one connected button group, any other
+ * accounts' chips (unified inbox), then the Edit filters button. Every tap gives a light tick
+ * that follows the phone's touch feedback setting, like the nav bar.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun HomeFilterBar(
+    segments: List<HomeFilterSegment>,
+    reducedMotion: Boolean,
+    onEditFilters: () -> Unit
+) {
+    val haptics = LocalHapticFeedback.current
+    // The filters open the chat rows as a bare connected button group (no pill behind it).
+    // The row scrolls sideways edge to edge when the buttons don't fit.
+    val filterScroll = rememberScrollState()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp, bottom = 6.dp)
+            .horizontalScrollEdgeFade(filterScroll)
+            .horizontalScroll(filterScroll)
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (segments.isNotEmpty()) {
+            HomeFilterButtonGroup(segments = segments, reducedMotion = reducedMotion)
+        }
+        val unifiedUi = com.wa.beastclient.ui.components.LocalUnifiedInbox.current
+        if (unifiedUi.active) {
+            unifiedUi.badges.values.forEach { badge ->
+                key(badge.accountId) {
+                    com.wa.beastclient.ui.components.AccountFilterChip(
+                        badge = badge,
+                        selected = unifiedUi.filter == badge.accountId,
+                        accent = MaterialTheme.colorScheme.primary,
+                        reducedMotion = reducedMotion,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                            unifiedUi.onToggleFilter(badge.accountId)
+                        }
+                    )
+                }
+            }
+        }
+        // Same height, tonal color and press shape-morph as the filter buttons beside it.
+        FilledTonalIconButton(
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                onEditFilters()
+            },
+            shapes = IconButtonDefaults.shapes(),
+            modifier = Modifier.size(40.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Tune,
+                contentDescription = stringResource(R.string.home_filters_edit_title),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
 /** One button in the filter group above the chat list. */
-private data class HomeFilterSegment(
+internal data class HomeFilterSegment(
     val key: String,
     val label: String,
     val checked: Boolean,
     val onClick: () -> Unit,
     /** Some chats in this filter have new messages: shows a small dot. */
     val hasNew: Boolean = false,
-    val leadingIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     /**
      * This filter's own container and content colors when selected; the container color also
      * tints its new-message dot (Material 3 Expressive variety). Defaults to primary.
@@ -10330,9 +10355,8 @@ private data class HomeFilterSegment(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HomeFilterButtonGroup(segments: List<HomeFilterSegment>, reducedMotion: Boolean = false) {
-    // Chip-like filters: a segment tick, like stepping through a selector.
-    val filterTick = com.wa.beastclient.ui.haptics.rememberTapHaptic(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+internal fun HomeFilterButtonGroup(segments: List<HomeFilterSegment>, reducedMotion: Boolean = false) {
+    val filterTick = com.wa.beastclient.ui.haptics.rememberToggleHaptic()
     val scheme = MaterialTheme.colorScheme
     Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
         segments.forEachIndexed { index, segment ->
@@ -10347,7 +10371,10 @@ private fun HomeFilterButtonGroup(segments: List<HomeFilterSegment>, reducedMoti
                 val checkedFg = segment.tone?.second ?: scheme.onPrimary
                 ToggleButton(
                     checked = segment.checked,
-                    onCheckedChange = { filterTick(); segment.onClick() },
+                    onCheckedChange = { checked ->
+                        filterTick(checked)
+                        segment.onClick()
+                    },
                     shapes = shapes,
                     colors = ToggleButtonDefaults.colors(
                         // Unselected filters are filled tonal buttons; the selected one is strong.
@@ -10357,29 +10384,23 @@ private fun HomeFilterButtonGroup(segments: List<HomeFilterSegment>, reducedMoti
                         checkedContentColor = checkedFg
                     ),
                     contentPadding = PaddingValues(horizontal = 16.dp),
-                    modifier = Modifier
-                        .heightIn(min = 40.dp)
-                        // A filter picks one of a set, so it reads as a radio button, not a switch.
-                        .semantics { role = Role.RadioButton }
+                    // A picked filter can be tapped off again (back to all chats), so it keeps the
+                    // toggle button's own on/off semantics rather than reading as a radio button.
+                    modifier = Modifier.heightIn(min = 40.dp)
                 ) {
-                    if (segment.leadingIcon != null) {
-                        Icon(segment.leadingIcon, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                    } else {
-                        // The selected filter shows a check that slides in as the button widens.
-                        AnimatedVisibility(
-                            visible = segment.checked,
-                            enter = if (reducedMotion) EnterTransition.None else
-                                fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                                    androidx.compose.animation.expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()),
-                            exit = if (reducedMotion) ExitTransition.None else
-                                fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                                    androidx.compose.animation.shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec())
-                        ) {
-                            Row {
-                                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
+                    // The selected filter shows a check that slides in as the button widens.
+                    AnimatedVisibility(
+                        visible = segment.checked,
+                        enter = if (reducedMotion) EnterTransition.None else
+                            fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                                androidx.compose.animation.expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()),
+                        exit = if (reducedMotion) ExitTransition.None else
+                            fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+                                androidx.compose.animation.shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec())
+                    ) {
+                        Row {
+                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                         }
                     }
                     Text(

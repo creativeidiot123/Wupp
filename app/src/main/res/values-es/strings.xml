@@ -729,7 +729,6 @@
     <string name="home_appearance_reduced_motion">Movimiento reducido</string>
     <string name="home_appearance_display_text_under_navigation_icons">Muestra texto bajo los iconos de navegación</string>
     <string name="home_appearance_show_tab_labels">Mostrar nombres de pestañas</string>
-    <string name="home_appearance_all_unread_favorites_and_groups">Todos, No leídos, Favoritos y Grupos</string>
     <string name="home_appearance_show_filter_chips">Mostrar filtros</string>
     <string name="home_appearance_keep_inline_search_visible_at_the">Mantiene la búsqueda visible arriba</string>
     <string name="home_appearance_show_search_bar">Mostrar barra de búsqueda</string>
@@ -1398,7 +1397,6 @@
     <string name="home_your_chats_will_appear_here">Tus chats aparecerán aquí</string>
     <string name="home_syncing_your_conversations">Sincronizando tus conversaciones…</string>
     <string name="home_message_matches">Coincidencias en mensajes (%1$s)</string>
-    <string name="home_more_filters">Más filtros</string>
     <string name="home_d_elapsed_d_h_before_meta">%1$s d transcurridos · %2$s d (%3$s h) antes de que Meta desvincule los dispositivos. Abre la app oficial de WhatsApp en el teléfono principal.</string>
     <string name="home_no_recent_calls_yet_tap_any">Aún no hay llamadas recientes. Toca un contacto de abajo para llamar.</string>
     <string name="home_no_matching_call_history">No hay llamadas que coincidan</string>
@@ -2276,4 +2274,10 @@
         <item quantity="one">%1$d día</item>
         <item quantity="other">%1$d días</item>
     </plurals>
+    <string name="home_filter_people">Personas</string>
+    <string name="home_filters_edit_title">Editar filtros</string>
+    <string name="home_filters_edit_hint">Arrastra el asa para cambiar el orden. Desactiva un filtro para ocultarlo. Toca otra vez un filtro seleccionado para ver todos los chats.</string>
+    <string name="home_filters_edit_list">Editar %1$s</string>
+    <string name="home_filters_delete_list">Eliminar %1$s</string>
+    <string name="home_appearance_filter_chips_subtitle">Grupos, personas y tus propias listas</string>
 </resources>

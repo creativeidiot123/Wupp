@@ -730,7 +730,6 @@
     <string name="home_appearance_reduced_motion">Animations réduites</string>
     <string name="home_appearance_display_text_under_navigation_icons">Affiche le texte sous les icônes de navigation</string>
     <string name="home_appearance_show_tab_labels">Afficher le nom des onglets</string>
-    <string name="home_appearance_all_unread_favorites_and_groups">Toutes, Non lues, Favoris et Groupes</string>
     <string name="home_appearance_show_filter_chips">Afficher les filtres</string>
     <string name="home_appearance_keep_inline_search_visible_at_the">Garde la recherche visible en haut</string>
     <string name="home_appearance_show_search_bar">Afficher la barre de recherche</string>
@@ -1399,7 +1398,6 @@
     <string name="home_your_chats_will_appear_here">Vos discussions apparaîtront ici</string>
     <string name="home_syncing_your_conversations">Synchronisation de vos conversations…</string>
     <string name="home_message_matches">Messages correspondants (%1$s)</string>
-    <string name="home_more_filters">Plus de filtres</string>
     <string name="home_d_elapsed_d_h_before_meta">%1$s j écoulés · %2$s j (%3$s h) avant que Meta ne dissocie les appareils compagnons. Ouvrez l’application WhatsApp officielle sur l’appareil principal.</string>
     <string name="home_no_recent_calls_yet_tap_any">Aucun appel récent. Touchez un contact ci-dessous pour appeler.</string>
     <string name="home_no_matching_call_history">Aucun appel correspondant</string>
@@ -2280,4 +2278,10 @@
         <item quantity="many">%1$d jours</item>
         <item quantity="other">%1$d jours</item>
     </plurals>
+    <string name="home_filter_people">Personnes</string>
+    <string name="home_filters_edit_title">Modifier les filtres</string>
+    <string name="home_filters_edit_hint">Faites glisser la poignée pour réorganiser. Désactivez un filtre pour le masquer. Touchez à nouveau un filtre sélectionné pour voir toutes les discussions.</string>
+    <string name="home_filters_edit_list">Modifier %1$s</string>
+    <string name="home_filters_delete_list">Supprimer %1$s</string>
+    <string name="home_appearance_filter_chips_subtitle">Groupes, personnes et vos propres listes</string>
 </resources>

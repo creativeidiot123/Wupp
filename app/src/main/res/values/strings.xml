@@ -748,7 +748,6 @@
     <string name="home_appearance_reduced_motion">Reduced motion</string>
     <string name="home_appearance_display_text_under_navigation_icons">Display text under navigation icons</string>
     <string name="home_appearance_show_tab_labels">Show tab labels</string>
-    <string name="home_appearance_all_unread_favorites_and_groups">All, Unread, Favorites, and Groups</string>
     <string name="home_appearance_show_filter_chips">Show filter chips</string>
     <string name="home_appearance_keep_inline_search_visible_at_the">Keep inline search visible at the top</string>
     <string name="home_appearance_show_search_bar">Show search bar</string>
@@ -1454,7 +1453,6 @@
     <string name="home_your_chats_will_appear_here">Your chats will appear here</string>
     <string name="home_syncing_your_conversations">Syncing your conversations...</string>
     <string name="home_message_matches">Message matches (%1$s)</string>
-    <string name="home_more_filters">More filters</string>
     <string name="home_d_elapsed_d_h_before_meta">%1$sd elapsed · %2$sd (%3$sh) before Meta unlinks companions. Open official WhatsApp on primary device.</string>
     <string name="home_no_recent_calls_yet_tap_any">No recent calls yet — tap any contact below to start a call.</string>
     <string name="home_no_matching_call_history">No matching call history</string>
@@ -2372,4 +2370,10 @@
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>
     </plurals>
+    <string name="home_filter_people">People</string>
+    <string name="home_filters_edit_title">Edit filters</string>
+    <string name="home_filters_edit_hint">Drag the handle to reorder. Switch a filter off to hide it. Tap a selected filter again to see all chats.</string>
+    <string name="home_filters_edit_list">Edit %1$s</string>
+    <string name="home_filters_delete_list">Delete %1$s</string>
+    <string name="home_appearance_filter_chips_subtitle">Groups, people and your own lists</string>
 </resources>

@@ -375,7 +375,6 @@
     <string name="home_appearance_reduced_motion">Azaltılmış hareket</string>
     <string name="home_appearance_display_text_under_navigation_icons">Gezinme simgelerinin altında metin gösterir</string>
     <string name="home_appearance_show_tab_labels">Sekme adlarını göster</string>
-    <string name="home_appearance_all_unread_favorites_and_groups">Tümü, Okunmamış, Favoriler ve Gruplar</string>
     <string name="home_appearance_show_filter_chips">Filtreleri göster</string>
     <string name="home_appearance_keep_inline_search_visible_at_the">Aramayı üstte görünür tutar</string>
     <string name="home_appearance_show_search_bar">Arama çubuğunu göster</string>
@@ -1044,7 +1043,6 @@
     <string name="home_your_chats_will_appear_here">Sohbetleriniz burada görünecek</string>
     <string name="home_syncing_your_conversations">Sohbetleriniz senkronize ediliyor…</string>
     <string name="home_message_matches">Mesaj eşleşmeleri (%1$s)</string>
-    <string name="home_more_filters">Daha fazla filtre</string>
     <string name="home_d_elapsed_d_h_before_meta">%1$s gün geçti · Meta bağlı cihazların bağlantısını kesmeden önce %2$s gün (%3$s sa) kaldı. Ana cihazda resmi WhatsApp\'ı açın.</string>
     <string name="home_no_recent_calls_yet_tap_any">Henüz son arama yok. Arama başlatmak için aşağıdan bir kişiye dokunun.</string>
     <string name="home_no_matching_call_history">Eşleşen arama geçmişi yok</string>
@@ -2267,4 +2265,10 @@
         <item quantity="one">%1$d gün</item>
         <item quantity="other">%1$d gün</item>
     </plurals>
+    <string name="home_filter_people">Kişiler</string>
+    <string name="home_filters_edit_title">Filtreleri düzenle</string>
+    <string name="home_filters_edit_hint">Sıralamak için tutamacı sürükleyin. Gizlemek için bir filtreyi kapatın. Tüm sohbetleri görmek için seçili filtreye yeniden dokunun.</string>
+    <string name="home_filters_edit_list">%1$s düzenle</string>
+    <string name="home_filters_delete_list">%1$s sil</string>
+    <string name="home_appearance_filter_chips_subtitle">Gruplar, kişiler ve kendi listeleriniz</string>
 </resources>

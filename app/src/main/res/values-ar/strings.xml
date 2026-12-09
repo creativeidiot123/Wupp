@@ -708,7 +708,6 @@
     <string name="home_appearance_reduced_motion">تقليل الحركة</string>
     <string name="home_appearance_display_text_under_navigation_icons">عرض النص تحت أيقونات التنقل</string>
     <string name="home_appearance_show_tab_labels">إظهار أسماء التبويبات</string>
-    <string name="home_appearance_all_unread_favorites_and_groups">الكل، غير المقروءة، المفضلة، والمجموعات</string>
     <string name="home_appearance_show_filter_chips">إظهار أزرار التصفية</string>
     <string name="home_appearance_keep_inline_search_visible_at_the">إبقاء البحث ظاهرًا في الأعلى</string>
     <string name="home_appearance_show_search_bar">إظهار شريط البحث</string>
@@ -1377,7 +1376,6 @@
     <string name="home_your_chats_will_appear_here">ستظهر دردشاتك هنا</string>
     <string name="home_syncing_your_conversations">جارٍ مزامنة محادثاتك...</string>
     <string name="home_message_matches">رسائل مطابقة (%1$s)</string>
-    <string name="home_more_filters">المزيد من الفلاتر</string>
     <string name="home_d_elapsed_d_h_before_meta">مضى %1$s يوم · %2$s يوم (%3$s ساعة) قبل أن تفصل Meta الأجهزة المرتبطة. افتح واتساب الرسمي على الجهاز الأساسي.</string>
     <string name="home_no_recent_calls_yet_tap_any">لا توجد مكالمات حديثة بعد — انقر على أي جهة اتصال بالأسفل لبدء مكالمة.</string>
     <string name="home_no_matching_call_history">لا يوجد سجل مكالمات مطابق</string>
@@ -2298,4 +2296,10 @@
         <item quantity="many">%1$d يومًا</item>
         <item quantity="other">%1$d يوم</item>
     </plurals>
+    <string name="home_filter_people">الأشخاص</string>
+    <string name="home_filters_edit_title">تعديل الفلاتر</string>
+    <string name="home_filters_edit_hint">اسحب المقبض لإعادة الترتيب. أوقف أي فلتر لإخفائه. انقر على الفلتر المحدد مرة أخرى لعرض كل الدردشات.</string>
+    <string name="home_filters_edit_list">تعديل %1$s</string>
+    <string name="home_filters_delete_list">حذف %1$s</string>
+    <string name="home_appearance_filter_chips_subtitle">المجموعات والأشخاص وقوائمك الخاصة</string>
 </resources>
