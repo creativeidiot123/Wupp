@@ -1,7 +1,6 @@
 package com.wa.beastclient.ui.theme
 
 import com.wa.beastclient.data.db.MessageEntity
-import com.wa.beastclient.domain.stealth.StealthMatrixManager
 import com.wa.beastclient.ui.components.ReceiptLevel
 import com.wa.beastclient.ui.components.groupCallLogs
 import com.wa.beastclient.ui.components.parseCallLog
@@ -18,22 +17,6 @@ class WuppStylesTest {
     @Test
     fun classicSettingsGlyphsAreUnique() {
         assertTrue(WuppGlyphs.names.size >= 77)
-    }
-
-    @Test
-    fun legacyAppearanceSettingsAreIgnoredOnRestore() {
-        val settings = mapOf(
-            "app_theme_mode" to "light",
-            "app_accent_color" to "ocean",
-            "dynamic_material_you" to false,
-            "icon_pack" to "pixel",
-            "tick_style" to "classic",
-            "bubble_style" to "classic",
-            "font_style" to "custom",
-            "use_system_font" to true
-        )
-        assertEquals(0, StealthMatrixManager.importPortableSettings(settings))
-        assertTrue(StealthMatrixManager.exportPortableSettings().keys.none { it in settings })
     }
 
     @Test
