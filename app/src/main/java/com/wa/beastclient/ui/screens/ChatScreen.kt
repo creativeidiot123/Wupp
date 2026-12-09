@@ -133,7 +133,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
@@ -3686,88 +3685,98 @@ fun ChatScreen(
 
                 val showMentionJumpOrb = unreadMentionsForChat.isNotEmpty() && actionMenuTarget == null
                 val showScrollOrb = showScrollToBottom && actionMenuTarget == null
-                if (showMentionJumpOrb || showScrollOrb) {
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 12.dp, bottom = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (showMentionJumpOrb) {
-                            val mentionOrbInteraction = remember { MutableInteractionSource() }
-                            Box(
-                                modifier = Modifier.size(44.dp),
-                                contentAlignment = Alignment.BottomCenter
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .expressivePressScale(mentionOrbInteraction, pressedScale = 0.88f)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (colors.isDark) Color(0xD9202529) else Color(0xEBFFFFFF)
-                                        )
-                                        .clickable(
-                                            interactionSource = mentionOrbInteraction,
-                                            indication = ripple()
-                                        ) {
-                                            val nextTarget = unreadMentionsForChat.firstOrNull()
-                                            if (nextTarget != null) {
-                                                jumpToMentionMessage(nextTarget.messageId)
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AlternateEmail,
-                                        contentDescription = appString(R.string.chat_jump_to_unread_mention),
-                                        tint = colors.brightGreen,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                if (unreadMentionsForChat.size > 1) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .clip(RoundedCornerShape(WuppRadius.Small))
-                                            .background(colors.brightGreen)
-                                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = if (unreadMentionsForChat.size > 99) "99+" else unreadMentionsForChat.size.toString(),
-                                            color = colors.brightGreen.contrastingContentColor(),
-                                            fontSize = WuppTextSize.Micro,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        if (showScrollOrb) {
-                            val scrollOrbInteraction = remember { MutableInteractionSource() }
+                // Always composed so the scroll button can animate out, not just vanish.
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 12.dp, bottom = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (showMentionJumpOrb) {
+                        val mentionOrbInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier.size(44.dp),
+                            contentAlignment = Alignment.BottomCenter
+                        ) {
                             Box(
                                 modifier = Modifier
                                     .size(38.dp)
-                                    .expressivePressScale(scrollOrbInteraction, pressedScale = 0.88f)
+                                    .expressivePressScale(mentionOrbInteraction, pressedScale = 0.88f)
                                     .clip(CircleShape)
                                     .background(
                                         if (colors.isDark) Color(0xD9202529) else Color(0xEBFFFFFF)
                                     )
                                     .clickable(
-                                        interactionSource = scrollOrbInteraction,
+                                        interactionSource = mentionOrbInteraction,
                                         indication = ripple()
-                                    ) { scope.launch { listState.animateScrollToItem(0) } },
+                                    ) {
+                                        val nextTarget = unreadMentionsForChat.firstOrNull()
+                                        if (nextTarget != null) {
+                                            jumpToMentionMessage(nextTarget.messageId)
+                                        }
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.KeyboardDoubleArrowDown,
-                                    contentDescription = appString(R.string.chat_scroll_to_latest_message),
-                                    tint = colors.textPrimary.copy(alpha = 0.90f),
-                                    modifier = Modifier.size(21.dp)
+                                    imageVector = Icons.Rounded.AlternateEmail,
+                                    contentDescription = appString(R.string.chat_jump_to_unread_mention),
+                                    tint = colors.brightGreen,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
+                            if (unreadMentionsForChat.size > 1) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .clip(RoundedCornerShape(WuppRadius.Small))
+                                        .background(colors.brightGreen)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (unreadMentionsForChat.size > 99) "99+" else unreadMentionsForChat.size.toString(),
+                                        color = colors.brightGreen.contrastingContentColor(),
+                                        fontSize = WuppTextSize.Micro,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    // M3 Expressive small FAB: tonal secondary container, springs in and out
+                    // with the theme's motion scheme, and its corners round off while pressed
+                    // like the send button.
+                    val scrollFabMotion = MaterialTheme.motionScheme
+                    AnimatedVisibility(
+                        visible = showScrollOrb,
+                        enter = scaleIn(
+                            animationSpec = scrollFabMotion.fastSpatialSpec(),
+                            initialScale = 0.6f
+                        ) + fadeIn(scrollFabMotion.fastEffectsSpec()),
+                        exit = scaleOut(
+                            animationSpec = scrollFabMotion.fastEffectsSpec(),
+                            targetScale = 0.6f
+                        ) + fadeOut(scrollFabMotion.fastEffectsSpec())
+                    ) {
+                        val scrollFabInteraction = remember { MutableInteractionSource() }
+                        val scrollFabPressed by scrollFabInteraction.collectIsPressedAsState()
+                        val scrollFabCorner by animateDpAsState(
+                            targetValue = if (scrollFabPressed) 20.dp else 12.dp,
+                            animationSpec = scrollFabMotion.fastSpatialSpec(),
+                            label = "scroll_fab_corner"
+                        )
+                        androidx.compose.material3.SmallFloatingActionButton(
+                            onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                            interactionSource = scrollFabInteraction,
+                            shape = RoundedCornerShape(scrollFabCorner),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = appString(R.string.chat_scroll_to_latest_message)
+                            )
                         }
                     }
                 }
