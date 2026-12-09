@@ -80,6 +80,7 @@
     <string name="chat_peek_delete">Sil</string>
     <string name="chat_peek_group_badge">Grup</string>
     <string name="chat_input_placeholder">Mesaj</string>
+    <string name="chat_input_placeholder_from_account">Mesaj · %1$s</string>
     <string name="chat_announce_only_hint">Yalnızca yöneticiler mesaj gönderebilir</string>
     <string name="chat_no_messages">Bu sohbette henüz senkronize mesaj yok</string>
     <string name="chat_replying_to">%1$s yanıtlanıyor</string>
@@ -1537,7 +1538,6 @@
     <string name="ui_account_switcher_label_optional">Etiket (isteğe bağlı)</string>
     <string name="ui_account_switcher_work_personal_alt">İş, Kişisel, Diğer…</string>
     <string name="ui_account_switcher_create_switch">Oluştur ve geç</string>
-    <string name="ui_account_switcher_rename_account">Hesabı yeniden adlandır</string>
     <string name="ui_account_switcher_account_label">Hesap etiketi</string>
     <string name="ui_account_switcher_this_deletes_this_account_s">Bu işlem, bu hesabın bu telefondaki yerel Wupp veritabanını, bağlı oturum anahtarlarını ve kasa medyasını siler. Ana WhatsApp uygulamanızı etkilemez.</string>
     <string name="ui_chat_emoji_picker_dock_tap_search_to_find_animated">İnternetten hareketli GIF bulmak için aramaya dokunun</string>
@@ -2230,6 +2230,10 @@
     <string name="unified_switcher_all_connected">Bağlı tüm hesapların bağlı kalır. Sohbetler, medya ve ayarlar ayrı tutulur.</string>
     <string name="unified_switcher_connected">Bağlı</string>
     <string name="unified_account_badge_description">Hesap: %1$s</string>
+    <string name="account_edit_title">Hesabı düzenle</string>
+    <string name="account_inbox_color_title">Gelen kutusu rengi</string>
+    <string name="account_inbox_color_hint">Birleşik gelen kutusunda bu hesabın sohbetlerinin kenarında bu renkte ince bir çizgi olur. Şu an kullandığın hesapta çizgi olmaz.</string>
+    <string name="account_inbox_color_option">Renk %1$d</string>
     <string name="unified_account_not_connected">Bu hesap şu anda bağlı değil. Birazdan tekrar dene.</string>
     <string name="unified_manage_accounts_in_main">Hesapları ana Wupp ekranından ekle, yeniden adlandır veya kaldır.</string>
     <string name="home_appearance_default_filter_title">Sohbetler şununla açılır</string>

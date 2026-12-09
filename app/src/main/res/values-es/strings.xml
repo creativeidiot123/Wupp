@@ -79,6 +79,7 @@
     <string name="chat_peek_delete">Eliminar</string>
     <string name="chat_peek_group_badge">Grupo</string>
     <string name="chat_input_placeholder">Mensaje</string>
+    <string name="chat_input_placeholder_from_account">Mensaje desde %1$s</string>
     <string name="chat_announce_only_hint">Solo los administradores pueden enviar mensajes</string>
     <string name="chat_no_messages">Aún no se ha sincronizado ningún mensaje en este chat</string>
     <string name="chat_replying_to">Respondiendo a %1$s</string>
@@ -328,7 +329,6 @@
     <string name="ui_account_switcher_label_optional">Nombre (opcional)</string>
     <string name="ui_account_switcher_work_personal_alt">Trabajo, Personal, Otra…</string>
     <string name="ui_account_switcher_create_switch">Crear y cambiar</string>
-    <string name="ui_account_switcher_rename_account">Cambiar nombre de la cuenta</string>
     <string name="ui_account_switcher_account_label">Nombre de la cuenta</string>
     <string name="ui_account_switcher_this_deletes_this_account_s">Esto borra de este teléfono la base de datos local de Wupp de esta cuenta, las claves de la sesión vinculada y los archivos de la bóveda. No afecta a tu app principal de WhatsApp.</string>
     <string name="ui_chat_emoji_picker_dock_tap_search_to_find_animated">Toca buscar para encontrar GIF animados en internet</string>
@@ -2239,6 +2239,10 @@
     <string name="unified_switcher_all_connected">Todas tus cuentas vinculadas siguen conectadas. Los chats, archivos y ajustes se guardan por separado.</string>
     <string name="unified_switcher_connected">Conectada</string>
     <string name="unified_account_badge_description">Cuenta: %1$s</string>
+    <string name="account_edit_title">Editar cuenta</string>
+    <string name="account_inbox_color_title">Color en la bandeja</string>
+    <string name="account_inbox_color_hint">En la bandeja unificada, los chats de esta cuenta llevan una línea fina de este color en el borde. La cuenta que usas ahora no lleva línea.</string>
+    <string name="account_inbox_color_option">Color %1$d</string>
     <string name="unified_account_not_connected">Esa cuenta no está conectada ahora. Inténtalo de nuevo en un momento.</string>
     <string name="unified_manage_accounts_in_main">Añade, renombra o quita cuentas desde la pantalla principal de Wupp.</string>
     <string name="home_appearance_default_filter_title">Chats se abre en</string>

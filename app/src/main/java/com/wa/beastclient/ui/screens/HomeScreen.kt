@@ -1,5 +1,7 @@
 package com.wa.beastclient.ui.screens
 
+import androidx.compose.ui.semantics.stateDescription
+import com.wa.beastclient.ui.components.accountEdgeStripe
 import com.wa.beastclient.domain.accounts.UnifiedJid
 import com.wa.beastclient.domain.appearance.resolveWithTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -4721,8 +4723,14 @@ internal fun ChatListRow(
     val homeAccent = homeAppearance.accentStyle.resolveWithTheme(colors.isDark)
     val selfChat = LocalSelfChatIdentity.current
     val isSelfChat = !chat.isGroup && selfChat.isSelfChat(chat.jid)
-    // Unified inbox: which account this chat belongs to (null while only one is connected).
-    val accountBadge = com.wa.beastclient.ui.components.LocalUnifiedInbox.current.badgeFor(chat.jid)
+    // Unified inbox: chats from another account get a thin line in that account's color on the
+    // row's edge. The account in use gets nothing, so the usual case stays clean (null while only
+    // one account is connected).
+    val otherAccount = com.wa.beastclient.ui.components.LocalUnifiedInbox.current.badgeFor(chat.jid)
+        ?.takeUnless { it.isThisAccount }
+    val otherAccountDescription = otherAccount?.let {
+        stringResource(R.string.unified_account_badge_description, it.label)
+    }
     val rowInteraction = remember { MutableInteractionSource() }
     // Finger down on the row: start loading this chat so it opens with messages ready.
     val prewarmChat = com.wa.beastclient.ui.navigation.LocalChatPrewarm.current
@@ -4790,6 +4798,16 @@ internal fun ChatListRow(
             .clip(rowShape)
             .height(rowHeight)
             .background(rowBg)
+            .then(
+                if (otherAccount != null && otherAccountDescription != null) {
+                    Modifier
+                        .accountEdgeStripe(otherAccount.color)
+                        // Read after the chat name, so TalkBack users still hear whose chat it is.
+                        .semantics { stateDescription = otherAccountDescription }
+                } else {
+                    Modifier
+                }
+            )
             .combinedClickable(
                 interactionSource = rowInteraction,
                 indication = androidx.compose.foundation.LocalIndication.current,
@@ -4831,13 +4849,6 @@ internal fun ChatListRow(
                     // The row's own shape clips it; no circle inside.
                     shape = androidx.compose.ui.graphics.RectangleShape,
                     unknownNumber = avatarKind == com.wa.beastclient.ui.components.ChatAvatarKind.UNKNOWN_NUMBER
-                )
-            }
-            if (accountBadge != null) {
-                com.wa.beastclient.ui.components.AccountBadgeDot(
-                    badge = accountBadge,
-                    size = if (compactRows) 16.dp else 18.dp,
-                    modifier = Modifier.align(Alignment.BottomStart)
                 )
             }
             if (selected) {
@@ -4889,14 +4900,6 @@ internal fun ChatListRow(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Editorial rows have no avatar, so the account badge goes before the name.
-                    if (editorialRows && accountBadge != null) {
-                        com.wa.beastclient.ui.components.AccountBadgeDot(
-                            badge = accountBadge,
-                            size = 16.dp,
-                            modifier = Modifier.padding(end = 6.dp)
-                        )
-                    }
                     Text(
                         text = if (isSelfChat) selfChatTitle(chat, selfChat) else chatListTitle(chat),
                         color = scheme.onSurface,

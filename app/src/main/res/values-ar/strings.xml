@@ -74,6 +74,7 @@
     <string name="chat_peek_delete">حذف</string>
     <string name="chat_peek_group_badge">مجموعة</string>
     <string name="chat_input_placeholder">رسالة</string>
+    <string name="chat_input_placeholder_from_account">رسالة من %1$s</string>
     <string name="chat_announce_only_hint">المشرفون فقط يمكنهم إرسال الرسائل</string>
     <string name="chat_no_messages">لم تتم مزامنة أي رسائل في هذه الدردشة بعد</string>
     <string name="chat_replying_to">الرد على %1$s</string>
@@ -303,7 +304,6 @@
     <string name="ui_account_switcher_label_optional">التسمية (اختياري)</string>
     <string name="ui_account_switcher_work_personal_alt">العمل، شخصي، بديل…</string>
     <string name="ui_account_switcher_create_switch">إنشاء وتبديل</string>
-    <string name="ui_account_switcher_rename_account">إعادة تسمية الحساب</string>
     <string name="ui_account_switcher_account_label">تسمية الحساب</string>
     <string name="ui_account_switcher_this_deletes_this_account_s">يحذف هذا قاعدة بيانات Wupp المحلية لهذا الحساب ومفاتيح الجلسة المرتبطة ووسائط الخزنة على هذا الهاتف. لا يؤثر على تطبيق واتساب في هاتفك الأساسي.</string>
     <string name="ui_chat_emoji_picker_dock_tap_search_to_find_animated">انقر على البحث للعثور على صور GIF متحركة من الويب</string>
@@ -2249,6 +2249,10 @@
     <string name="unified_switcher_all_connected">تبقى كل حساباتك المرتبطة متصلة. تبقى الدردشات والوسائط والإعدادات منفصلة.</string>
     <string name="unified_switcher_connected">متصل</string>
     <string name="unified_account_badge_description">الحساب: %1$s</string>
+    <string name="account_edit_title">تعديل الحساب</string>
+    <string name="account_inbox_color_title">لون صندوق الوارد</string>
+    <string name="account_inbox_color_hint">في صندوق الوارد الموحّد، تظهر دردشات هذا الحساب بخط رفيع بهذا اللون على حافتها. الحساب الذي تستخدمه الآن بلا خط.</string>
+    <string name="account_inbox_color_option">اللون %1$d</string>
     <string name="unified_account_not_connected">هذا الحساب غير متصل الآن. حاول مرة أخرى بعد قليل.</string>
     <string name="unified_manage_accounts_in_main">أضف الحسابات أو أعد تسميتها أو احذفها من شاشة Wupp الرئيسية.</string>
     <string name="home_appearance_default_filter_title">تفتح الدردشات على</string>

@@ -467,7 +467,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             id to UnifiedAccountBadge(
                 accountId = id,
                 label = acc.displayTitle,
-                colorIndex = all.indexOfFirst { it.id == id }.coerceAtLeast(0),
+                color = com.wa.beastclient.ui.components.accountInboxColor(
+                    acc,
+                    all.indexOfFirst { it.id == id }.coerceAtLeast(0)
+                ),
                 isThisAccount = id == active
             )
         }.toMap()

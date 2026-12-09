@@ -4404,10 +4404,26 @@ fun ChatScreen(
                                                 }
                                                 Spacer(modifier = Modifier.width(6.dp))
                                             }
+                                            // With more than one linked account, the empty box says which one
+                                            // sends ("Message from Work"), using the account's own name.
+                                            // Collected here, not inside the empty-text branch, so typing
+                                            // doesn't start and stop the collectors.
+                                            val wuppAccounts by com.wa.beastclient.domain.accounts.AccountManager.accounts.collectAsStateWithLifecycle()
+                                            val sendingAccountId by com.wa.beastclient.domain.accounts.AccountManager.activeAccountId.collectAsStateWithLifecycle()
+                                            val sendingAccountName = wuppAccounts
+                                                .takeIf { list -> list.count { it.ownJid.isNotBlank() } > 1 }
+                                                ?.firstOrNull { it.id == sendingAccountId }
+                                                ?.displayTitle
                                             Box(modifier = Modifier.weight(1f).padding(vertical = 5.dp)) {
                                                 if (draftValue.text.isEmpty()) {
                                                     Text(
-                                                        text = stringResource(R.string.chat_input_placeholder),
+                                                        text = if (sendingAccountName != null) {
+                                                            stringResource(R.string.chat_input_placeholder_from_account, sendingAccountName)
+                                                        } else {
+                                                            stringResource(R.string.chat_input_placeholder)
+                                                        },
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
                                                         color = colors.textSecondary,
                                                         fontSize = WuppTextSize.Title,
                                                         // Follow the chat's text direction (right edge for RTL).

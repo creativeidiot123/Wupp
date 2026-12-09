@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -47,6 +50,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,7 +74,7 @@ import com.wa.beastclient.ui.theme.WuppRadius
 import androidx.compose.ui.res.stringResource
 import com.wa.beastclient.R
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AccountSwitcherSheet(
     accounts: List<WuppAccount>,
@@ -332,7 +340,7 @@ fun AccountSwitcherSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Edit,
-                                contentDescription = appString(R.string.ui_account_switcher_rename_account),
+                                contentDescription = stringResource(R.string.account_edit_title),
                                 tint = colors.textSecondary,
                                 modifier = Modifier.size(19.dp)
                             )
@@ -426,23 +434,80 @@ fun AccountSwitcherSheet(
 
     renameTarget?.let { target ->
         var labelInput by remember(target.id) { mutableStateOf(target.label) }
+        // Unified inbox color: null keeps the automatic one until a swatch is tapped.
+        var colorInput by remember(target.id) { mutableStateOf(target.color) }
+        val autoColor = accountBadgeColor(accounts.indexOfFirst { it.id == target.id }.coerceAtLeast(0))
+        val shownColor = colorInput?.let { Color(it) } ?: autoColor
         AlertDialog(
             onDismissRequest = { renameTarget = null },
-            title = { Text(stringResource(R.string.ui_account_switcher_rename_account)) },
+            title = { Text(stringResource(R.string.account_edit_title)) },
             text = {
-                OutlinedTextField(
-                    value = labelInput,
-                    onValueChange = { labelInput = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.ui_account_switcher_account_label)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = labelInput,
+                        onValueChange = { labelInput = it },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.ui_account_switcher_account_label)) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (accounts.size > 1) {
+                        Text(
+                            text = stringResource(R.string.account_inbox_color_title),
+                            color = colors.textPrimary,
+                            fontSize = WuppTextSize.BodyLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = stringResource(R.string.account_inbox_color_hint),
+                            color = colors.textSecondary,
+                            fontSize = WuppTextSize.BodySmall,
+                            lineHeight = 16.sp
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AccountPalette.forEachIndexed { index, swatch ->
+                                val isPicked = swatch == shownColor
+                                val swatchLabel = stringResource(R.string.account_inbox_color_option, index + 1)
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(swatch)
+                                        .then(
+                                            if (isPicked) Modifier.border(3.dp, colors.textPrimary, CircleShape)
+                                            else Modifier
+                                        )
+                                        .clickable(role = Role.RadioButton) { colorInput = swatch.toArgb() }
+                                        .semantics {
+                                            contentDescription = swatchLabel
+                                            selected = isPicked
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isPicked) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = swatch.contrastingContentColor(),
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
                     enabled = labelInput.trim().isNotBlank(),
                     onClick = {
                         onRenameAccount(target.id, labelInput)
+                        if (colorInput != target.color) {
+                            AccountManager.setAccountColor(context, target.id, colorInput)
+                        }
                         renameTarget = null
                     }
                 ) {

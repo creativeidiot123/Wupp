@@ -80,6 +80,7 @@
     <string name="chat_peek_delete">Delete</string>
     <string name="chat_peek_group_badge">Group</string>
     <string name="chat_input_placeholder">Message</string>
+    <string name="chat_input_placeholder_from_account">Message from %1$s</string>
     <string name="chat_announce_only_hint">Only admins can send messages</string>
     <string name="chat_no_messages">No messages synced in this chat yet</string>
     <string name="chat_replying_to">Replying to %1$s</string>
@@ -329,7 +330,6 @@
     <string name="ui_account_switcher_label_optional">Label (optional)</string>
     <string name="ui_account_switcher_work_personal_alt">Work, Personal, Alt…</string>
     <string name="ui_account_switcher_create_switch">Create &amp; Switch</string>
-    <string name="ui_account_switcher_rename_account">Rename account</string>
     <string name="ui_account_switcher_account_label">Account label</string>
     <string name="ui_account_switcher_this_deletes_this_account_s">This deletes this account\'s local Wupp database, linked session keys, and vault media on this phone. It does not affect your main WhatsApp phone app.</string>
     <string name="ui_chat_emoji_picker_dock_tap_search_to_find_animated">Tap search to find animated GIFs from the web</string>
@@ -2334,6 +2334,10 @@
     <string name="unified_switcher_all_connected">All your linked accounts stay connected. Chats, media, and settings stay separated.</string>
     <string name="unified_switcher_connected">Connected</string>
     <string name="unified_account_badge_description">Account: %1$s</string>
+    <string name="account_edit_title">Edit account</string>
+    <string name="account_inbox_color_title">Inbox color</string>
+    <string name="account_inbox_color_hint">In the unified inbox, chats from this account get a thin line in this color on their edge. The account you\'re using has no line.</string>
+    <string name="account_inbox_color_option">Color %1$d</string>
     <string name="unified_account_not_connected">That account isn\'t connected right now. Try again in a moment.</string>
     <string name="unified_manage_accounts_in_main">Add, rename, or remove accounts from your main Wupp screen.</string>
     <string name="home_appearance_default_filter_title">Chats opens on</string>
