@@ -32,7 +32,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
@@ -77,11 +76,10 @@ import androidx.compose.ui.unit.sp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import com.wa.beastclient.R
 import com.wa.beastclient.core.service.BridgeStatus
-import com.wa.beastclient.domain.accounts.AccountManager
-import com.wa.beastclient.domain.accounts.WuppAccount
-import com.wa.beastclient.ui.components.AccountSwitcherSheet
 import com.wa.beastclient.ui.theme.LocalWaColors
 import com.wa.beastclient.ui.theme.contrastingContentColor
 import com.wa.beastclient.ui.theme.LocalWaMonoFamily
@@ -95,19 +93,17 @@ fun LinkDeviceScreen(
     onPairPhone: (String, (String) -> Unit) -> Unit,
     onRefreshConnection: () -> Unit,
     onSelectAndroidCompanion: (Boolean) -> Unit = {},
-    accounts: List<WuppAccount> = emptyList(),
-    activeAccountId: String = AccountManager.DEFAULT_ACCOUNT_ID,
-    isSwitchingAccount: Boolean = false,
-    onSwitchAccount: (String) -> Unit = {},
-    onAddAccount: (String) -> Unit = {},
-    onRenameAccount: (String, String) -> Unit = { _, _ -> },
-    onRemoveAccount: (String) -> Unit = {}
+    linkingAccountTitle: String? = null,
+    onCancelLink: (() -> Unit)? = null
 ) {
     val colors = LocalWaColors.current
     val mono = LocalWaMonoFamily.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    var showAccountSwitcherSheet by remember { mutableStateOf(false) }
+
+    if (onCancelLink != null) {
+        BackHandler(onBack = onCancelLink)
+    }
 
     // 0 = QR code, 1 = Phone number (Web mode only)
     var selectedMode by rememberSaveable { mutableIntStateOf(0) }
@@ -145,31 +141,38 @@ fun LinkDeviceScreen(
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (accounts.size > 1) {
-                val activeAcc = accounts.firstOrNull { it.id == activeAccountId }
+            if (onCancelLink != null) {
                 Row(
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .clip(RoundedCornerShape(100))
-                        .background(colors.elevatedBar)
-                        .border(1.dp, colors.divider, RoundedCornerShape(100))
-                        .clickable(enabled = !isSwitchingAccount) { showAccountSwitcherSheet = true }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ManageAccounts,
-                        contentDescription = null,
-                        tint = colors.brightGreen,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = appString(R.string.link_device_account_switch, activeAcc?.displayTitle ?: appString(R.string.settings_category_account_label), accounts.size),
-                        color = colors.textPrimary,
-                        fontSize = WuppTextSize.BodySmall,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100))
+                            .background(colors.elevatedBar)
+                            .border(1.dp, colors.divider, RoundedCornerShape(100))
+                            .clickable(onClick = onCancelLink)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.common_cancel),
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (!linkingAccountTitle.isNullOrBlank()) {
+                                stringResource(R.string.link_device_linking_account, linkingAccountTitle)
+                            } else {
+                                stringResource(R.string.common_cancel)
+                            },
+                            color = colors.textPrimary,
+                            fontSize = WuppTextSize.BodySmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
             }
@@ -281,7 +284,6 @@ fun LinkDeviceScreen(
                 }
                 if (bridgeStatus.hasPendingModeMigration) {
                     TextButton(
-                        enabled = !isSwitchingAccount,
                         onClick = { onSelectAndroidCompanion(true) }
                     ) {
                         Text(
@@ -323,7 +325,6 @@ fun LinkDeviceScreen(
                         )
                     }
                     TextButton(
-                        enabled = !isSwitchingAccount,
                         onClick = { onSelectAndroidCompanion(false) }
                     ) {
                         Text(
@@ -677,19 +678,6 @@ fun LinkDeviceScreen(
                 )
             }
         }
-    }
-
-    if (showAccountSwitcherSheet) {
-        AccountSwitcherSheet(
-            accounts = accounts,
-            activeAccountId = activeAccountId,
-            isSwitching = isSwitchingAccount,
-            onSelectAccount = onSwitchAccount,
-            onAddAccount = onAddAccount,
-            onRenameAccount = onRenameAccount,
-            onRemoveAccount = onRemoveAccount,
-            onDismiss = { showAccountSwitcherSheet = false }
-        )
     }
 }
 

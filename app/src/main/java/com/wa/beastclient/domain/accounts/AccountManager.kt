@@ -13,6 +13,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
+/** Sentinel for [WuppAccount.color] meaning no edge color stripe in the unified inbox. */
+const val ACCOUNT_COLOR_NONE: Int = 0
+
 data class WuppAccount(
     val id: String,
     val label: String,
@@ -21,8 +24,9 @@ data class WuppAccount(
     val createdAtMs: Long = System.currentTimeMillis(),
     val lastActiveAtMs: Long = System.currentTimeMillis(),
     /**
-     * Color (ARGB) that marks this account's chats in the unified inbox, picked in the account
-     * sheet. Null means the automatic color from the account's place in the list.
+     * Color (ARGB) that marks this account's chats in the unified inbox, picked in the accounts
+     * sheet. Null means the automatic color from the account's place in the list;
+     * [ACCOUNT_COLOR_NONE] (0) means no edge color.
      */
     val color: Int? = null
 ) {
@@ -48,6 +52,10 @@ object AccountManager {
     private const val REGISTRY_PREFS = "wupp_accounts_registry"
     private const val KEY_ACCOUNTS_JSON = "accounts_json"
     private const val KEY_ACTIVE_ACCOUNT_ID = "active_account_id"
+    /** Plain-file mirror of [KEY_ACCOUNTS_JSON] so extra-account processes always see fresh labels. */
+    private const val ACCOUNTS_SNAPSHOT_FILE = "accounts_snapshot.json"
+    /** Per-account file written by a slot process when its WhatsApp identity or login state changes. */
+    private const val SLOT_IDENTITY_FILE = "slot_identity.json"
 
     private val ACCOUNT_PREF_BASES = listOf(
         "wupp_stealth_matrix",
@@ -98,14 +106,16 @@ object AccountManager {
         if (initialized) return
         synchronized(this) {
             if (initialized) return
-            val prefs = registryPrefs(context)
-            val loaded = decodeAccountsJson(prefs.getString(KEY_ACCOUNTS_JSON, null))
+            val appCtx = context.applicationContext
+            val prefs = registryPrefs(appCtx)
+            val snapshotRaw = if (ProcessSlot.isSlot) readAccountsSnapshot(appCtx) else null
+            val loaded = decodeAccountsJson(snapshotRaw ?: prefs.getString(KEY_ACCOUNTS_JSON, null))
             val ensured = if (loaded.isEmpty()) listOf(defaultAccount()) else loaded
             if (ProcessSlot.isSlot) {
                 // An extra-account process serves exactly the account the main process gave its
                 // slot. It never writes the shared account registry.
-                val assigned = AccountSlots.accountForSlot(context, ProcessSlot.index)
-                    ?.takeIf { id -> ensured.any { it.id == id } && AccountSlots.canHost(context, id) }
+                val assigned = AccountSlots.accountForSlot(appCtx, ProcessSlot.index)
+                    ?.takeIf { id -> ensured.any { it.id == id } && AccountSlots.canHost(appCtx, id) }
                 slotOrphaned = assigned == null
                 _accounts.value = ensured
                 _activeAccountId.value = assigned ?: ensured.first().id
@@ -114,10 +124,83 @@ object AccountManager {
             }
             val storedActive = sanitizeAccountId(prefs.getString(KEY_ACTIVE_ACCOUNT_ID, null).orEmpty())
             val resolvedActive = if (ensured.any { it.id == storedActive }) storedActive else ensured.first().id
-            _accounts.value = ensured
+            val merged = mergeSlotIdentitiesLocked(appCtx, ensured, resolvedActive)
+            _accounts.value = merged
             _activeAccountId.value = resolvedActive
-            persistLocked(prefs, ensured, resolvedActive)
+            persistLocked(appCtx, prefs, merged, resolvedActive)
             initialized = true
+        }
+    }
+
+    /** Re-reads the main process's account list snapshot so slot UI reflects renames or new accounts. */
+    fun refreshAccountsForSlot(context: Context) {
+        if (!ProcessSlot.isSlot) return
+        init(context)
+        val raw = readAccountsSnapshot(context.applicationContext) ?: return
+        val loaded = decodeAccountsJson(raw)
+        if (loaded.isNotEmpty()) {
+            synchronized(this) {
+                _accounts.value = loaded
+            }
+        }
+    }
+
+    /** Merges any identity or logout updates written by extra-account slot processes. */
+    fun refreshSlotIdentities(context: Context) {
+        if (ProcessSlot.isSlot) return
+        init(context)
+        val appCtx = context.applicationContext
+        synchronized(this) {
+            val current = _accounts.value
+            val merged = mergeSlotIdentitiesLocked(appCtx, current, _activeAccountId.value)
+            if (merged != current) {
+                _accounts.value = merged
+                persistLocked(appCtx, registryPrefs(appCtx), merged, _activeAccountId.value)
+            }
+        }
+    }
+
+    /** Applies a live identity/logout notification sent by an extra-account slot process. */
+    fun applySlotIdentity(
+        context: Context,
+        accountId: String,
+        ownJid: String,
+        pushName: String,
+        loggedOut: Boolean
+    ) {
+        if (ProcessSlot.isSlot) return
+        init(context)
+        val cleanId = sanitizeAccountId(accountId)
+        val cleanJid = ownJid.trim()
+        val cleanPush = pushName.trim()
+        val appCtx = context.applicationContext
+        synchronized(this) {
+            var changed = false
+            val updated = _accounts.value.map { acc ->
+                if (acc.id != cleanId) {
+                    acc
+                } else if (loggedOut) {
+                    if (acc.ownJid.isNotBlank() || acc.pushName.isNotBlank()) {
+                        changed = true
+                        acc.copy(ownJid = "", pushName = "")
+                    } else {
+                        acc
+                    }
+                } else {
+                    val nextJid = cleanJid.ifBlank { acc.ownJid }
+                    val nextPush = cleanPush.ifBlank { acc.pushName }
+                    if (nextJid != acc.ownJid || nextPush != acc.pushName) {
+                        changed = true
+                        acc.copy(ownJid = nextJid, pushName = nextPush)
+                    } else {
+                        acc
+                    }
+                }
+            }
+            if (changed) {
+                _accounts.value = updated
+                persistLocked(appCtx, registryPrefs(appCtx), updated, _activeAccountId.value)
+            }
         }
     }
 
@@ -196,7 +279,7 @@ object AccountManager {
             dataDir(context, created.id)
             existing += created
             _accounts.value = existing
-            persistLocked(registryPrefs(context), existing, _activeAccountId.value)
+            persistLocked(context.applicationContext, registryPrefs(context), existing, _activeAccountId.value)
             return created
         }
     }
@@ -210,7 +293,7 @@ object AccountManager {
                 if (acc.id == accountId) acc.copy(label = cleanLabel) else acc
             }
             _accounts.value = updated
-            persistLocked(registryPrefs(context), updated, _activeAccountId.value)
+            persistLocked(context.applicationContext, registryPrefs(context), updated, _activeAccountId.value)
         }
     }
 
@@ -224,7 +307,7 @@ object AccountManager {
             }
             if (updated == _accounts.value) return
             _accounts.value = updated
-            persistLocked(registryPrefs(context), updated, _activeAccountId.value)
+            persistLocked(context.applicationContext, registryPrefs(context), updated, _activeAccountId.value)
         }
     }
 
@@ -233,12 +316,15 @@ object AccountManager {
         val cleanJid = ownJid.trim()
         val cleanPush = pushName?.trim().orEmpty()
         if (cleanJid.isBlank() && cleanPush.isBlank()) return
-        if (cleanJid.isNotBlank() && ProcessSlot.isMain) {
-            // Linked again in the main process: the slot may host it again.
-            AccountSlots.clearLoggedOut(context, _activeAccountId.value)
+        val appCtx = context.applicationContext
+        val targetId = _activeAccountId.value
+        if (cleanJid.isNotBlank()) {
+            AccountSlots.clearLoggedOut(appCtx, targetId)
+            AccountSlots.clearLinking(appCtx, targetId)
         }
+        var latestJid = cleanJid
+        var latestPush = cleanPush
         synchronized(this) {
-            val targetId = _activeAccountId.value
             var changed = false
             val updated = _accounts.value.map { acc ->
                 if (acc.id != targetId) {
@@ -246,6 +332,8 @@ object AccountManager {
                 } else {
                     val nextJid = cleanJid.ifBlank { acc.ownJid }
                     val nextPush = cleanPush.ifBlank { acc.pushName }
+                    latestJid = nextJid
+                    latestPush = nextPush
                     if (nextJid != acc.ownJid || nextPush != acc.pushName) {
                         changed = true
                         acc.copy(ownJid = nextJid, pushName = nextPush)
@@ -256,24 +344,36 @@ object AccountManager {
             }
             if (changed) {
                 _accounts.value = updated
-                persistLocked(registryPrefs(context), updated, targetId)
+                persistLocked(appCtx, registryPrefs(appCtx), updated, targetId)
             }
+        }
+        if (ProcessSlot.isSlot) {
+            writeSlotIdentityFile(appCtx, targetId, latestJid, latestPush, loggedOut = false)
+            com.wa.beastclient.core.slots.MainAccountSyncReceiver.notifyIdentityUpdated(
+                context = appCtx,
+                accountId = targetId,
+                ownJid = latestJid,
+                pushName = latestPush,
+                loggedOut = false
+            )
         }
     }
 
     fun clearActiveIdentity(context: Context) {
         init(context)
+        val appCtx = context.applicationContext
+        val targetId = _activeAccountId.value
         // Chat settings waiting from a restored backup belong to the account that just logged out.
         runCatching {
-            com.wa.beastclient.domain.settings.SettingsBackupPending.clear(context, _activeAccountId.value)
+            com.wa.beastclient.domain.settings.SettingsBackupPending.clear(appCtx, targetId)
         }
         if (ProcessSlot.isSlot) {
             // Tell the main process this account needs linking again, so it stops keeping a
             // process running for it.
-            AccountSlots.markLoggedOut(context, _activeAccountId.value)
+            AccountSlots.markLoggedOut(appCtx, targetId)
+            AccountSlots.clearLinking(appCtx, targetId)
         }
         synchronized(this) {
-            val targetId = _activeAccountId.value
             var changed = false
             val updated = _accounts.value.map { acc ->
                 if (acc.id == targetId && (acc.ownJid.isNotBlank() || acc.pushName.isNotBlank())) {
@@ -285,8 +385,18 @@ object AccountManager {
             }
             if (changed) {
                 _accounts.value = updated
-                persistLocked(registryPrefs(context), updated, targetId)
+                persistLocked(appCtx, registryPrefs(appCtx), updated, targetId)
             }
+        }
+        if (ProcessSlot.isSlot) {
+            writeSlotIdentityFile(appCtx, targetId, ownJid = "", pushName = "", loggedOut = true)
+            com.wa.beastclient.core.slots.MainAccountSyncReceiver.notifyIdentityUpdated(
+                context = appCtx,
+                accountId = targetId,
+                ownJid = "",
+                pushName = "",
+                loggedOut = true
+            )
         }
     }
 
@@ -295,6 +405,7 @@ object AccountManager {
         // An extra-account process is tied to its one account for its whole life.
         if (ProcessSlot.isSlot) return false
         val cleanTarget = sanitizeAccountId(targetAccountId)
+        val appCtx = context.applicationContext
         synchronized(this) {
             val current = _accounts.value
             if (current.none { it.id == cleanTarget }) return false
@@ -304,7 +415,7 @@ object AccountManager {
             }
             _accounts.value = updated
             _activeAccountId.value = cleanTarget
-            persistLocked(registryPrefs(context), updated, cleanTarget)
+            persistLocked(appCtx, registryPrefs(appCtx), updated, cleanTarget)
             _accountGeneration.value = _accountGeneration.value + 1L
             return true
         }
@@ -314,23 +425,24 @@ object AccountManager {
         _accountGeneration.value = _accountGeneration.value + 1L
     }
 
-    fun removeInactiveAccount(context: Context, accountId: String): Boolean {
+    fun removeAccount(context: Context, accountId: String): Boolean {
         init(context)
         val cleanId = sanitizeAccountId(accountId)
         if (ProcessSlot.isSlot || cleanId == _activeAccountId.value || cleanId == DEFAULT_ACCOUNT_ID) return false
+        val appCtx = context.applicationContext
         synchronized(this) {
             val filtered = _accounts.value.filterNot { it.id == cleanId }
             if (filtered.size == _accounts.value.size || filtered.isEmpty()) return false
             _accounts.value = filtered
-            persistLocked(registryPrefs(context), filtered, _activeAccountId.value)
+            persistLocked(appCtx, registryPrefs(appCtx), filtered, _activeAccountId.value)
         }
         runCatching {
-            val dir = File(context.applicationContext.filesDir, "accounts/$cleanId")
+            val dir = File(appCtx.filesDir, "accounts/$cleanId")
             if (dir.exists()) dir.deleteRecursively()
         }
         ACCOUNT_PREF_BASES.forEach { base ->
             runCatching {
-                getScopedPreferences(context, base, cleanId).edit().clear().commit()
+                getScopedPreferences(appCtx, base, cleanId).edit().clear().commit()
             }
         }
         return true
@@ -370,7 +482,7 @@ object AccountManager {
                 val updatedAcc = found.copy(label = nextLabel, ownJid = nextJid, pushName = nextPush)
                 val replaced = existing.map { if (it.id == cleanId) updatedAcc else it }
                 _accounts.value = replaced
-                persistLocked(registryPrefs(context), replaced, _activeAccountId.value)
+                persistLocked(context.applicationContext, registryPrefs(context), replaced, _activeAccountId.value)
                 return updatedAcc
             }
             val now = System.currentTimeMillis()
@@ -391,7 +503,7 @@ object AccountManager {
             dataDir(context, created.id)
             existing += created
             _accounts.value = existing
-            persistLocked(registryPrefs(context), existing, _activeAccountId.value)
+            persistLocked(context.applicationContext, registryPrefs(context), existing, _activeAccountId.value)
             return created
         }
     }
@@ -417,6 +529,7 @@ object AccountManager {
         context.applicationContext.getSharedPreferences(REGISTRY_PREFS, Context.MODE_PRIVATE)
 
     private fun persistLocked(
+        context: Context,
         prefs: SharedPreferences,
         accounts: List<WuppAccount>,
         activeId: String
@@ -424,10 +537,78 @@ object AccountManager {
         // Only the main process owns the registry; an extra-account process keeps its changes
         // (a new push name, say) in memory so it never overwrites the main process's copy.
         if (ProcessSlot.isSlot) return
+        val json = encodeAccountsJson(accounts)
         prefs.edit()
-            .putString(KEY_ACCOUNTS_JSON, encodeAccountsJson(accounts))
+            .putString(KEY_ACCOUNTS_JSON, json)
             .putString(KEY_ACTIVE_ACCOUNT_ID, activeId)
             .apply()
+        writeAccountsSnapshot(context, json)
+    }
+
+    private fun accountsSnapshotFile(context: Context): File =
+        File(context.applicationContext.filesDir, ACCOUNTS_SNAPSHOT_FILE)
+
+    private fun writeAccountsSnapshot(context: Context, json: String) {
+        val file = accountsSnapshotFile(context)
+        val tmp = File(file.parentFile, "$ACCOUNTS_SNAPSHOT_FILE.tmp")
+        runCatching {
+            tmp.writeText(json)
+            if (!tmp.renameTo(file)) {
+                file.writeText(json)
+                tmp.delete()
+            }
+        }
+    }
+
+    private fun readAccountsSnapshot(context: Context): String? = runCatching {
+        val file = accountsSnapshotFile(context)
+        if (file.exists()) file.readText().takeIf { it.isNotBlank() } else null
+    }.getOrNull()
+
+    private fun slotIdentityFile(context: Context, accountId: String): File =
+        File(dataDir(context, accountId), SLOT_IDENTITY_FILE)
+
+    private fun writeSlotIdentityFile(
+        context: Context,
+        accountId: String,
+        ownJid: String,
+        pushName: String,
+        loggedOut: Boolean
+    ) {
+        val file = slotIdentityFile(context, accountId)
+        val tmp = File(file.parentFile, "$SLOT_IDENTITY_FILE.tmp")
+        val payload = JSONObject().apply {
+            put("ownJid", ownJid)
+            put("pushName", pushName)
+            put("loggedOut", loggedOut)
+            put("updatedAtMs", System.currentTimeMillis())
+        }.toString()
+        runCatching {
+            tmp.writeText(payload)
+            if (!tmp.renameTo(file)) {
+                file.writeText(payload)
+                tmp.delete()
+            }
+        }
+    }
+
+    private fun mergeSlotIdentitiesLocked(
+        context: Context,
+        accounts: List<WuppAccount>,
+        mainAccountId: String
+    ): List<WuppAccount> = accounts.map { acc ->
+        if (acc.id == mainAccountId) return@map acc
+        val file = slotIdentityFile(context, acc.id)
+        if (!file.exists()) return@map acc
+        val obj = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return@map acc
+        val loggedOut = obj.optBoolean("loggedOut", false)
+        if (loggedOut) {
+            acc.copy(ownJid = "", pushName = "")
+        } else {
+            val nextJid = obj.optString("ownJid").trim().ifBlank { acc.ownJid }
+            val nextPush = obj.optString("pushName").trim().ifBlank { acc.pushName }
+            acc.copy(ownJid = nextJid, pushName = nextPush)
+        }
     }
 
     private fun defaultAccount(): WuppAccount =

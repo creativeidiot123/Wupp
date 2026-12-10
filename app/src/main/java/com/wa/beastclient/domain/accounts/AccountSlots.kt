@@ -20,13 +20,15 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * Keeps every linked account connected at once (the unified inbox).
+ * Keeps every linked account connected at once in one unified inbox.
  *
- * The main process holds the active account. Each other linked account gets an extra process
- * slot (see [ProcessSlot]) running the same service as the main one. This object, which only
- * acts in the main process, decides which account goes in which slot, starts and stops slots, and
- * hands an account over safely when the main process wants it: the slot closes its session
- * first, so one WhatsApp account is never connected twice.
+ * The main process hosts the primary account and renders the unified inbox. Each additional
+ * linked account runs in its own background process slot (see [ProcessSlot]) running the same
+ * WhatsApp engine, syncing into its own Room database which the main process reads and merges.
+ *
+ * Slot processes never expose a separate home screen: they are only shown for a single chat
+ * opened from the unified inbox (or its notification), or transiently while linking an extra
+ * account.
  *
  * The slot table lives in a small file instead of SharedPreferences, because SharedPreferences
  * caches per process and a slot that starts up must always read the current table.
@@ -34,19 +36,20 @@ import java.io.File
 object AccountSlots {
     private const val TAG = "AccountSlots"
     private const val SLOTS_FILE = "account_slots.json"
-    private const val REGISTRY_PREFS = "wupp_accounts_registry"
-    private const val KEY_UNIFIED_ENABLED = "unified_inbox_enabled"
     /** Written in an account folder when that account was logged out while in a slot. */
     private const val LOGGED_OUT_MARKER = "slot_logged_out"
+    /** Written in an account folder while its slot is open to scan QR / pair by phone. */
+    private const val LINKING_MARKER = "slot_linking"
     /** Key in the slot table file naming the main process's account. */
     private const val MAIN_KEY = "main"
     private const val RELEASE_WAIT_MS = 6_000L
+    private const val LINKING_GRACE_MS = 20_000L
 
     private val mutex = Mutex()
 
     /**
-     * Accounts the main process is taking over right now. Kept out of the slots until the
-     * hand-over finishes, so a reconcile that runs meanwhile can't start them again.
+     * Accounts the main process is taking over right now (e.g. removing or migrating). Kept out
+     * of the slots until the hand-over finishes, so a reconcile can't restart them meanwhile.
      */
     private val claimedByMain = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -54,9 +57,6 @@ object AccountSlots {
     private val _hostedAccounts = MutableStateFlow<Map<Int, String>>(emptyMap())
     /** Slot number -> account id, as last written by the main process. */
     val hostedAccounts: StateFlow<Map<Int, String>> = _hostedAccounts.asStateFlow()
-
-    private val _unifiedEnabled = MutableStateFlow(true)
-    val unifiedEnabled: StateFlow<Boolean> = _unifiedEnabled.asStateFlow()
 
     @Volatile
     private var loaded = false
@@ -67,7 +67,6 @@ object AccountSlots {
             if (loaded) return
             val appCtx = context.applicationContext
             _hostedAccounts.value = readTable(appCtx)
-            _unifiedEnabled.value = registryPrefs(appCtx).getBoolean(KEY_UNIFIED_ENABLED, true)
             loaded = true
         }
     }
@@ -85,17 +84,7 @@ object AccountSlots {
     fun slotForAccount(accountId: String): Int? =
         _hostedAccounts.value.entries.firstOrNull { it.value == accountId }?.key
 
-    // ---- Unified inbox switch (main process only) ----
-
-    fun setUnifiedEnabled(context: Context, enabled: Boolean) {
-        if (!ProcessSlot.isMain) return
-        val appCtx = context.applicationContext
-        registryPrefs(appCtx).edit().putBoolean(KEY_UNIFIED_ENABLED, enabled).apply()
-        _unifiedEnabled.value = enabled
-        reconcileAsync(appCtx)
-    }
-
-    // ---- Logged-out marker ----
+    // ---- Logged-out and linking markers ----
 
     /** Called by a slot whose account got logged out, so the main process stops restarting it. */
     fun markLoggedOut(context: Context, accountId: String) {
@@ -106,15 +95,38 @@ object AccountSlots {
         runCatching { File(AccountManager.dataDir(context, accountId), LOGGED_OUT_MARKER).delete() }
     }
 
-    /**
-     * Whether [accountId] can run in a slot: it has a saved session and wasn't logged out there.
-     * A slot never shows a QR code, so an account without a session must not start one (it would
-     * keep asking WhatsApp for pairing codes in the background).
-     */
-    fun canHost(context: Context, accountId: String): Boolean {
+    fun markLinking(context: Context, accountId: String) {
+        runCatching {
+            File(AccountManager.dataDir(context, accountId), LINKING_MARKER)
+                .writeText(System.currentTimeMillis().toString())
+        }
+    }
+
+    fun clearLinking(context: Context, accountId: String) {
+        runCatching { File(AccountManager.dataDir(context, accountId), LINKING_MARKER).delete() }
+    }
+
+    fun isLinking(context: Context, accountId: String): Boolean =
+        File(AccountManager.dataDir(context, accountId), LINKING_MARKER).exists()
+
+    private fun isLinkingFresh(context: Context, accountId: String): Boolean {
+        val file = File(AccountManager.dataDir(context, accountId), LINKING_MARKER)
+        if (!file.exists()) return false
+        val startedAt = runCatching { file.readText().trim().toLong() }.getOrDefault(0L)
+        return startedAt > 0L && (System.currentTimeMillis() - startedAt) in 0L..LINKING_GRACE_MS
+    }
+
+    fun hasSavedSession(context: Context, accountId: String): Boolean {
         val dir = AccountManager.dataDir(context, accountId)
         return File(dir, "wa_rust.db").exists() && !File(dir, LOGGED_OUT_MARKER).exists()
     }
+
+    /**
+     * Whether [accountId] may run in a slot: it either has a saved session (and wasn't logged out)
+     * or is actively open in link-account mode so the user can pair it.
+     */
+    fun canHost(context: Context, accountId: String): Boolean =
+        hasSavedSession(context, accountId) || isLinking(context, accountId)
 
     // ---- Reconcile ----
 
@@ -189,13 +201,25 @@ object AccountSlots {
     }
 
     private fun desiredHostedAccounts(context: Context): List<String> {
-        if (!_unifiedEnabled.value) return emptyList()
         val activeId = AccountManager.activeAccountId.value
+        val table = readTable(context)
         return AccountManager.accounts.value
             .asSequence()
             .filter { it.id != activeId && it.id !in claimedByMain }
-            .filter { it.ownJid.isNotBlank() }
-            .filter { canHost(context, it.id) }
+            .filter { acc ->
+                if (hasSavedSession(context, acc.id)) {
+                    true
+                } else if (isLinking(context, acc.id)) {
+                    // Keep a linking slot alive while its process is running or just starting up.
+                    val assignedSlot = table.entries.firstOrNull { it.value == acc.id }?.key
+                    val alive = (assignedSlot != null && isSlotProcessAlive(context, assignedSlot)) ||
+                        isLinkingFresh(context, acc.id)
+                    if (!alive) clearLinking(context, acc.id)
+                    alive
+                } else {
+                    false
+                }
+            }
             .sortedByDescending { it.lastActiveAtMs }
             .take(ProcessSlot.MAX_SLOTS)
             .map { it.id }
@@ -258,10 +282,35 @@ object AccountSlots {
         return runCatching { context.startActivity(intent) }.isSuccess
     }
 
-    /** Opens the full app view of [accountId] (its settings, profile, calls...). */
-    fun openAccountHome(context: Context, accountId: String): Boolean {
-        val slot = slotForAccount(accountId) ?: return false
-        val intent = Intent(context, ProcessSlot.mainActivityClass(slot)).apply {
+    /**
+     * Opens the Link Device flow for [accountId] inside a dedicated slot process so the user can
+     * link an additional account without switching or disconnecting the unified inbox.
+     */
+    suspend fun openLinkAccount(context: Context, accountId: String, label: String): Boolean {
+        if (!ProcessSlot.isMain) return false
+        val appCtx = context.applicationContext
+        AccountManager.init(appCtx)
+        load(appCtx)
+        val assignedSlot = mutex.withLock {
+            val table = readTable(appCtx).toMutableMap()
+            clearLoggedOut(appCtx, accountId)
+            markLinking(appCtx, accountId)
+            val existingSlot = table.entries.firstOrNull { it.value == accountId }?.key
+            val targetSlot = existingSlot ?: (1..ProcessSlot.MAX_SLOTS).firstOrNull { it !in table.keys }
+            if (targetSlot == null) {
+                clearLinking(appCtx, accountId)
+                return false
+            }
+            if (existingSlot == null && isSlotProcessAlive(appCtx, targetSlot)) {
+                stopSlotLocked(appCtx, targetSlot)
+            }
+            table[targetSlot] = accountId
+            writeTable(appCtx, table)
+            targetSlot
+        }
+        val intent = Intent(context, ProcessSlot.mainActivityClass(assignedSlot)).apply {
+            putExtra(EXTRA_LINK_ACCOUNT_ONLY, true)
+            putExtra(EXTRA_LINK_ACCOUNT_LABEL, label)
             if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return runCatching { context.startActivity(intent) }.isSuccess
@@ -269,6 +318,10 @@ object AccountSlots {
 
     /** Set on a slot activity opened for one chat: closing that chat returns to the inbox. */
     const val EXTRA_FINISH_WITH_CHAT = "wupp_slot_finish_with_chat"
+
+    /** Set on a slot activity opened only to link/pair an extra account. */
+    const val EXTRA_LINK_ACCOUNT_ONLY = "wupp_slot_link_account_only"
+    const val EXTRA_LINK_ACCOUNT_LABEL = "wupp_slot_link_account_label"
 
     // ---- Slot table file ----
 
@@ -303,7 +356,4 @@ object AccountSlots {
         }
         _hostedAccounts.value = table.toMap()
     }
-
-    private fun registryPrefs(context: Context) =
-        context.applicationContext.getSharedPreferences(REGISTRY_PREFS, Context.MODE_PRIVATE)
 }

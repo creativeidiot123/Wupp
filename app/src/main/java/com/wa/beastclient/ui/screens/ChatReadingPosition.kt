@@ -61,6 +61,7 @@ internal class ReadingPositionKeeper(
     }
     private val pendingShift = mutableFloatStateOf(0f)
     private var keepTopKey: Any? = null
+    private var suppressionCount = 0
 
     /** Correction drawn but not yet scrolled; read while drawing. */
     val shiftPx: Float get() = pendingShift.floatValue
@@ -70,10 +71,22 @@ internal class ReadingPositionKeeper(
         keepTopKey = key
     }
 
+    /** Suppresses reading-position corrections while an intentional jump/scroll runs. */
+    suspend fun <T> withoutCorrection(block: suspend () -> T): T {
+        suppressionCount++
+        pendingShift.floatValue = 0f
+        return try {
+            block()
+        } finally {
+            suppressionCount = (suppressionCount - 1).coerceAtLeast(0)
+        }
+    }
+
     /** Called from a row's measure with its new height. */
     fun onRowMeasured(key: Any, index: Int, height: Int) {
         val previous = heights.put(key, height) ?: return
         if (previous == height) return
+        if (suppressionCount > 0) return
         // Read without subscribing: this runs inside every row's measure, and rows must not
         // re-measure on every scrolled pixel.
         Snapshot.withoutReadObservation { correct(key, index, height - previous) }

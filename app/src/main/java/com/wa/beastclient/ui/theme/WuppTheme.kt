@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
@@ -154,7 +155,7 @@ val WaAmoledColors = WaColors(
     divider = Color(0xFF1F2429),
     mediaScrim = Color(0x80000000),
     doodleColor = Color(0xFFCBD5E1),
-    doodleTintAlpha = 0.055f
+    doodleTintAlpha = 0.16f
 )
 
 
@@ -180,7 +181,7 @@ val WaNoirGoldColors = WaColors(
     divider = Color(0xFF2B2418),
     mediaScrim = Color(0x80000000),
     doodleColor = Color(0xFFFBBF24),
-    doodleTintAlpha = 0.06f
+    doodleTintAlpha = 0.18f
 )
 
 internal fun presetFor(mode: WuppThemeMode): WaColors = when (mode) {
@@ -244,8 +245,8 @@ internal fun colorsForTheme(mode: WuppThemeMode, scheme: ColorScheme = wuppColor
         // Material You, and kept faint so it never competes with the bubbles.
         doodleColor = scheme.primary,
         doodleTintAlpha = when {
-            amoled -> 0.07f
-            preset.isDark -> 0.08f
+            amoled -> 0.16f
+            preset.isDark -> 0.18f
             else -> 0.12f
         }
     )
@@ -281,8 +282,9 @@ fun WuppTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val isDark = presetFor(themeMode).isDark
-    val dynamicScheme = remember(themeMode, context) {
+    val dynamicScheme = remember(themeMode, context, configuration) {
         if (themeMode == WuppThemeMode.NOIR_GOLD) resolvePlatformDynamicColorScheme(context, isDark) else null
     }
     val m3Scheme = remember(themeMode, dynamicScheme) {

@@ -157,6 +157,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".core.slots.MainAccountSyncReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".core.service.BootReceiver"
             android:enabled="true"
             android:exported="true">

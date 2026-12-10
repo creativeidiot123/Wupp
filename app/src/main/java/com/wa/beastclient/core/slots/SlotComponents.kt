@@ -8,6 +8,8 @@ import com.wa.beastclient.MainActivity
 import com.wa.beastclient.core.calling.CallForegroundService
 import com.wa.beastclient.core.service.NotificationActionReceiver
 import com.wa.beastclient.core.service.WaRealtimeService
+import com.wa.beastclient.domain.accounts.AccountManager
+import com.wa.beastclient.domain.accounts.AccountSlots
 import com.wa.beastclient.domain.accounts.ProcessSlot
 import com.wa.beastclient.domain.scheduling.ScheduledMessageReceiver
 import com.wa.beastclient.ui.calling.CallActivity
@@ -76,3 +78,79 @@ open class SlotControlReceiver : BroadcastReceiver() {
 class SlotControlReceiver1 : SlotControlReceiver()
 class SlotControlReceiver2 : SlotControlReceiver()
 class SlotControlReceiver3 : SlotControlReceiver()
+
+/**
+ * Runs in the main process to receive account identity updates and cancelled link attempts from
+ * extra-account slot processes, keeping the unified inbox registry immediately in sync.
+ */
+class MainAccountSyncReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (!ProcessSlot.isMain) return
+        val appCtx = context.applicationContext
+        val accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID)?.trim().orEmpty()
+        if (accountId.isBlank()) return
+        when (intent.action) {
+            ACTION_SLOT_IDENTITY_UPDATED -> {
+                val ownJid = intent.getStringExtra(EXTRA_OWN_JID).orEmpty()
+                val pushName = intent.getStringExtra(EXTRA_PUSH_NAME).orEmpty()
+                val loggedOut = intent.getBooleanExtra(EXTRA_LOGGED_OUT, false)
+                AccountManager.applySlotIdentity(
+                    context = appCtx,
+                    accountId = accountId,
+                    ownJid = ownJid,
+                    pushName = pushName,
+                    loggedOut = loggedOut
+                )
+                if (!loggedOut && ownJid.isNotBlank()) {
+                    AccountSlots.clearLinking(appCtx, accountId)
+                    AccountSlots.clearLoggedOut(appCtx, accountId)
+                }
+                AccountSlots.reconcileAsync(appCtx)
+            }
+            ACTION_SLOT_LINK_CANCELLED -> {
+                AccountSlots.clearLinking(appCtx, accountId)
+                AccountSlots.reconcileAsync(appCtx)
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_SLOT_IDENTITY_UPDATED = "com.wupp.app.action.SLOT_IDENTITY_UPDATED"
+        const val ACTION_SLOT_LINK_CANCELLED = "com.wupp.app.action.SLOT_LINK_CANCELLED"
+        const val EXTRA_ACCOUNT_ID = "account_id"
+        const val EXTRA_OWN_JID = "own_jid"
+        const val EXTRA_PUSH_NAME = "push_name"
+        const val EXTRA_LOGGED_OUT = "logged_out"
+
+        fun notifyIdentityUpdated(
+            context: Context,
+            accountId: String,
+            ownJid: String,
+            pushName: String,
+            loggedOut: Boolean
+        ) {
+            runCatching {
+                context.applicationContext.sendBroadcast(
+                    Intent(context.applicationContext, MainAccountSyncReceiver::class.java).apply {
+                        action = ACTION_SLOT_IDENTITY_UPDATED
+                        putExtra(EXTRA_ACCOUNT_ID, accountId)
+                        putExtra(EXTRA_OWN_JID, ownJid)
+                        putExtra(EXTRA_PUSH_NAME, pushName)
+                        putExtra(EXTRA_LOGGED_OUT, loggedOut)
+                    }
+                )
+            }
+        }
+
+        fun notifyLinkCancelled(context: Context, accountId: String) {
+            runCatching {
+                context.applicationContext.sendBroadcast(
+                    Intent(context.applicationContext, MainAccountSyncReceiver::class.java).apply {
+                        action = ACTION_SLOT_LINK_CANCELLED
+                        putExtra(EXTRA_ACCOUNT_ID, accountId)
+                    }
+                )
+            }
+        }
+    }
+}

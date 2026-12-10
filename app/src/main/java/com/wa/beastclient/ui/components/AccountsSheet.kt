@@ -1,7 +1,5 @@
 package com.wa.beastclient.ui.components
 
-import com.wa.beastclient.core.i18n.appString
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,27 +17,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material3.AlertDialog
-import com.wa.beastclient.ui.haptics.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import com.wa.beastclient.ui.icons.Icon
-import com.wa.beastclient.ui.haptics.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import com.wa.beastclient.ui.haptics.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,6 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -59,29 +57,32 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wa.beastclient.R
+import com.wa.beastclient.core.i18n.appString
+import com.wa.beastclient.domain.accounts.ACCOUNT_COLOR_NONE
 import com.wa.beastclient.domain.accounts.AccountManager
 import com.wa.beastclient.domain.accounts.AccountSlots
 import com.wa.beastclient.domain.accounts.ProcessSlot
-import com.wa.beastclient.ui.haptics.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.domain.accounts.WuppAccount
+import com.wa.beastclient.ui.haptics.Button
+import com.wa.beastclient.ui.haptics.IconButton
+import com.wa.beastclient.ui.haptics.TextButton
+import com.wa.beastclient.ui.icons.Icon
 import com.wa.beastclient.ui.theme.LocalWaColors
-import com.wa.beastclient.ui.theme.contrastingContentColor
-import com.wa.beastclient.ui.theme.WuppTextSize
 import com.wa.beastclient.ui.theme.WuppRadius
-import androidx.compose.ui.res.stringResource
-import com.wa.beastclient.R
+import com.wa.beastclient.ui.theme.WuppTextSize
+import com.wa.beastclient.ui.theme.contrastingContentColor
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun AccountSwitcherSheet(
+fun AccountsSheet(
     accounts: List<WuppAccount>,
-    activeAccountId: String,
-    isSwitching: Boolean,
-    onSelectAccount: (String) -> Unit,
+    mainAccountId: String,
+    mainAccountConnected: Boolean,
+    isBusy: Boolean,
     onAddAccount: (String) -> Unit,
+    onLinkAccount: (String) -> Unit,
     onRenameAccount: (String, String) -> Unit,
     onRemoveAccount: (String) -> Unit,
     onDismiss: () -> Unit
@@ -89,18 +90,15 @@ fun AccountSwitcherSheet(
     val colors = LocalWaColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showAddDialog by remember { mutableStateOf(false) }
-    var renameTarget by remember { mutableStateOf<WuppAccount?>(null) }
+    var editTarget by remember { mutableStateOf<WuppAccount?>(null) }
     var deleteTarget by remember { mutableStateOf<WuppAccount?>(null) }
     val context = LocalContext.current
-    // Unified inbox: other linked accounts stay connected in their own processes. Accounts are
-    // added, renamed and removed from the main app only.
-    val unifiedEnabled by AccountSlots.unifiedEnabled.collectAsStateWithLifecycle()
     val hostedAccounts by AccountSlots.hostedAccounts.collectAsStateWithLifecycle()
-    val canManageAccounts = ProcessSlot.isMain
-    val linkedCount = accounts.count { it.ownJid.isNotBlank() }
+    val maxAccounts = 1 + ProcessSlot.MAX_SLOTS
+    val canAddMore = accounts.size < maxAccounts
 
     ModalBottomSheet(
-        onDismissRequest = { if (!isSwitching) onDismiss() },
+        onDismissRequest = { if (!isBusy) onDismiss() },
         sheetState = sheetState,
         containerColor = colors.elevatedBar,
         contentColor = colors.textPrimary
@@ -138,11 +136,7 @@ fun AccountSwitcherSheet(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = if (unifiedEnabled && linkedCount > 1) {
-                            stringResource(R.string.unified_switcher_all_connected)
-                        } else {
-                            stringResource(R.string.ui_account_switcher_one_active_session_runs_at)
-                        },
+                        text = stringResource(R.string.accounts_sheet_subtitle),
                         color = colors.textSecondary,
                         fontSize = WuppTextSize.BodySmall,
                         lineHeight = 16.sp
@@ -150,7 +144,7 @@ fun AccountSwitcherSheet(
                 }
             }
 
-            if (isSwitching) {
+            if (isBusy) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(
                     modifier = Modifier
@@ -167,47 +161,10 @@ fun AccountSwitcherSheet(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = stringResource(R.string.ui_account_switcher_switching_whatsapp_session),
+                        text = stringResource(R.string.accounts_sheet_updating),
                         color = colors.pillActiveText,
                         fontSize = WuppTextSize.BodySmall,
                         fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-
-            if (canManageAccounts && accounts.size > 1) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(WuppRadius.Large))
-                        .background(colors.appSurface.copy(alpha = 0.72f))
-                        .clickable(enabled = !isSwitching) {
-                            AccountSlots.setUnifiedEnabled(context, !unifiedEnabled)
-                        }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.unified_inbox_title),
-                            color = colors.textPrimary,
-                            fontSize = WuppTextSize.BodyLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = stringResource(R.string.unified_inbox_description),
-                            color = colors.textSecondary,
-                            fontSize = WuppTextSize.BodySmall,
-                            lineHeight = 16.sp
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Switch(
-                        checked = unifiedEnabled,
-                        onCheckedChange = { AccountSlots.setUnifiedEnabled(context, it) },
-                        enabled = !isSwitching,
-                        colors = SwitchDefaults.colors(checkedTrackColor = colors.accentGreen)
                     )
                 }
             }
@@ -220,8 +177,20 @@ fun AccountSwitcherSheet(
                     .weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(accounts, key = { it.id }) { account ->
-                    val isActive = account.id == activeAccountId
+                itemsIndexed(accounts, key = { _, acc -> acc.id }) { index, account ->
+                    val isLinked = account.ownJid.isNotBlank()
+                    val isConnected = if (account.id == mainAccountId) {
+                        mainAccountConnected
+                    } else {
+                        isLinked && account.id in hostedAccounts.values
+                    }
+                    val resolvedColor = if (accounts.size > 1) {
+                        accountInboxColorOrNull(account, index)
+                    } else {
+                        colors.accentGreen
+                    }
+                    val avatarBg = resolvedColor ?: colors.pillInactiveBg
+                    val avatarFg = resolvedColor?.contrastingContentColor() ?: colors.textPrimary
                     val phone = account.displayPhone
                     val subtitle = buildString {
                         if (phone.isNotBlank()) {
@@ -241,21 +210,18 @@ fun AccountSwitcherSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(WuppRadius.Large))
-                            .background(
-                                if (isActive) colors.pillActiveBg.copy(alpha = 0.55f)
-                                else colors.appSurface.copy(alpha = 0.72f)
-                            )
+                            .background(colors.appSurface.copy(alpha = 0.72f))
                             .border(
-                                width = if (isActive) 1.5.dp else 1.dp,
-                                color = if (isActive) colors.brightGreen else colors.divider,
+                                width = 1.dp,
+                                color = colors.divider,
                                 shape = RoundedCornerShape(WuppRadius.Large)
                             )
-                            .clickable(enabled = !isSwitching) {
-                                if (!isActive) {
-                                    onSelectAccount(account.id)
+                            .clickable(enabled = !isBusy) {
+                                if (!isLinked) {
+                                    onLinkAccount(account.id)
                                     onDismiss()
                                 } else {
-                                    onDismiss()
+                                    editTarget = account
                                 }
                             }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -265,15 +231,12 @@ fun AccountSwitcherSheet(
                             modifier = Modifier
                                 .size(42.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    if (isActive) colors.accentGreen
-                                    else colors.pillInactiveBg
-                                ),
+                                .background(avatarBg),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = account.displayTitle.take(1).uppercase(),
-                                color = if (isActive) colors.accentGreen.contrastingContentColor() else colors.textPrimary,
+                                color = avatarFg,
                                 fontSize = WuppTextSize.Title,
                                 fontWeight = FontWeight.Bold
                             )
@@ -295,8 +258,7 @@ fun AccountSwitcherSheet(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
-                                val connectedElsewhere = !isActive && account.id in hostedAccounts.values
-                                if (isActive || connectedElsewhere) {
+                                if (isConnected) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier
@@ -312,11 +274,7 @@ fun AccountSwitcherSheet(
                                         )
                                         Spacer(modifier = Modifier.width(3.dp))
                                         Text(
-                                            text = if (isActive) {
-                                                stringResource(R.string.ui_account_switcher_active)
-                                            } else {
-                                                stringResource(R.string.unified_switcher_connected)
-                                            },
+                                            text = stringResource(R.string.unified_switcher_connected),
                                             color = colors.pillActiveText,
                                             fontSize = WuppTextSize.Caption,
                                             fontWeight = FontWeight.SemiBold
@@ -334,9 +292,32 @@ fun AccountSwitcherSheet(
                             )
                         }
 
-                        if (canManageAccounts) IconButton(
-                            onClick = { renameTarget = account },
-                            enabled = !isSwitching
+                        if (!isLinked) {
+                            TextButton(
+                                onClick = {
+                                    onLinkAccount(account.id)
+                                    onDismiss()
+                                },
+                                enabled = !isBusy
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Link,
+                                    contentDescription = null,
+                                    tint = colors.brightGreen,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.accounts_action_link),
+                                    color = colors.brightGreen,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { editTarget = account },
+                            enabled = !isBusy
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Edit,
@@ -346,10 +327,10 @@ fun AccountSwitcherSheet(
                             )
                         }
 
-                        if (canManageAccounts && !isActive && account.id != AccountManager.DEFAULT_ACCOUNT_ID) {
+                        if (account.id != AccountManager.DEFAULT_ACCOUNT_ID) {
                             IconButton(
                                 onClick = { deleteTarget = account },
-                                enabled = !isSwitching
+                                enabled = !isBusy
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
@@ -363,11 +344,11 @@ fun AccountSwitcherSheet(
                 }
             }
 
-            if (canManageAccounts) Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            if (canManageAccounts) Button(
+            Button(
                 onClick = { showAddDialog = true },
-                enabled = !isSwitching,
+                enabled = !isBusy && canAddMore,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp),
@@ -384,7 +365,11 @@ fun AccountSwitcherSheet(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.ui_account_switcher_add_another_whatsapp_account),
+                    text = if (canAddMore) {
+                        stringResource(R.string.ui_account_switcher_add_another_whatsapp_account)
+                    } else {
+                        stringResource(R.string.accounts_limit_reached, maxAccounts)
+                    },
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -399,7 +384,7 @@ fun AccountSwitcherSheet(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = stringResource(R.string.ui_account_switcher_creates_an_isolated_session_and),
+                        text = stringResource(R.string.accounts_add_dialog_description),
                         color = colors.textSecondary,
                         fontSize = WuppTextSize.BodySmall
                     )
@@ -421,7 +406,7 @@ fun AccountSwitcherSheet(
                         onDismiss()
                     }
                 ) {
-                    Text(stringResource(R.string.ui_account_switcher_create_switch))
+                    Text(stringResource(R.string.accounts_add_and_link))
                 }
             },
             dismissButton = {
@@ -432,14 +417,18 @@ fun AccountSwitcherSheet(
         )
     }
 
-    renameTarget?.let { target ->
+    editTarget?.let { target ->
         var labelInput by remember(target.id) { mutableStateOf(target.label) }
-        // Unified inbox color: null keeps the automatic one until a swatch is tapped.
         var colorInput by remember(target.id) { mutableStateOf(target.color) }
         val autoColor = accountBadgeColor(accounts.indexOfFirst { it.id == target.id }.coerceAtLeast(0))
-        val shownColor = colorInput?.let { Color(it) } ?: autoColor
+        val isNonePicked = colorInput == ACCOUNT_COLOR_NONE
+        val shownColor = when (colorInput) {
+            ACCOUNT_COLOR_NONE -> null
+            null -> autoColor
+            else -> Color(colorInput!!)
+        }
         AlertDialog(
-            onDismissRequest = { renameTarget = null },
+            onDismissRequest = { editTarget = null },
             title = { Text(stringResource(R.string.account_edit_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -467,6 +456,31 @@ fun AccountSwitcherSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            val noneLabel = stringResource(R.string.account_inbox_color_none)
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.appSurface)
+                                    .border(
+                                        width = if (isNonePicked) 3.dp else 1.5.dp,
+                                        color = if (isNonePicked) colors.textPrimary else colors.divider,
+                                        shape = CircleShape
+                                    )
+                                    .clickable(role = Role.RadioButton) { colorInput = ACCOUNT_COLOR_NONE }
+                                    .semantics {
+                                        contentDescription = noneLabel
+                                        selected = isNonePicked
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Block,
+                                    contentDescription = null,
+                                    tint = if (isNonePicked) colors.textPrimary else colors.textSecondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                             AccountPalette.forEachIndexed { index, swatch ->
                                 val isPicked = swatch == shownColor
                                 val swatchLabel = stringResource(R.string.account_inbox_color_option, index + 1)
@@ -508,14 +522,14 @@ fun AccountSwitcherSheet(
                         if (colorInput != target.color) {
                             AccountManager.setAccountColor(context, target.id, colorInput)
                         }
-                        renameTarget = null
+                        editTarget = null
                     }
                 ) {
                     Text(stringResource(R.string.common_save))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { renameTarget = null }) {
+                TextButton(onClick = { editTarget = null }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             }

@@ -195,6 +195,9 @@ open class CallActivity : ComponentActivity() {
                             android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
                             android.content.Intent.FLAG_ACTIVITY_NEW_TASK
                         putExtra("open_chat_jid", chatJid)
+                        if (com.wa.beastclient.domain.accounts.ProcessSlot.isSlot) {
+                            putExtra(com.wa.beastclient.domain.accounts.AccountSlots.EXTRA_FINISH_WITH_CHAT, true)
+                        }
                     }
                 )
             }

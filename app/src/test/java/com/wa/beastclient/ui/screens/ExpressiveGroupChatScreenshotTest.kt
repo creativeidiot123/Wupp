@@ -150,12 +150,64 @@ class ExpressiveGroupChatScreenshotTest(private val theme: WuppThemeMode) {
         }
     }
 
+    @Test
+    fun groupChatShowsAdminPillBadgeForAdmins() {
+        RuntimeEnvironment.setQualifiers("en-w411dp-h360dp-xxhdpi")
+        val admin = SenderDisplayInfo("Linus Torvalds", keyForColor = "15550000105@s.whatsapp.net")
+        val member = SenderDisplayInfo("Grace Hopper", keyForColor = "15550000106@s.whatsapp.net")
+        val rows = listOf(
+            RowSample(member, "Can you add him to Phone reports?"),
+            RowSample(admin, "Here's the write-up on the new lazy layouts.", isAdmin = true)
+        )
+        composeRule.setContent {
+            WuppTheme(themeMode = theme) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .background(LocalWaColors.current.chatCanvas)
+                        .padding(horizontal = 10.dp, vertical = 16.dp)
+                ) {
+                    rows.forEachIndexed { index, row ->
+                        if (index > 0) Spacer(Modifier.height(12.dp))
+                        MessageBubbleRow(
+                            msg = MessageEntity(
+                                id = "admin-msg-$index",
+                                chatJid = "120363000000000000@g.us",
+                                senderJid = row.sender?.keyForColor.orEmpty(),
+                                isFromMe = false,
+                                timestamp = 1_765_000_000_000L,
+                                body = row.text,
+                                deliveryStatus = "READ"
+                            ),
+                            isGroup = true,
+                            showSenderHeader = true,
+                            isFirstInCluster = true,
+                            isLastInCluster = true,
+                            isSenderAdmin = row.isAdmin,
+                            senderDisplay = row.sender,
+                            ghostPlayedActive = false,
+                            onClickEditBadge = {},
+                            onManualSendPlayedReceipt = {},
+                            onOpenMedia = {},
+                            onLongPress = {}
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithText("Linus Torvalds").assertIsDisplayed()
+        composeRule.onNodeWithText("Admin").assertIsDisplayed()
+        composeRule.onNodeWithText("Grace Hopper").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/expressive_group_admin_${theme.name.lowercase()}.png")
+    }
+
     private data class RowSample(
         val sender: SenderDisplayInfo?,
         val text: String,
         val first: Boolean = true,
         val last: Boolean = true,
         val reaction: String = "",
-        val selected: Boolean = false
+        val selected: Boolean = false,
+        val isAdmin: Boolean = false
     )
 }

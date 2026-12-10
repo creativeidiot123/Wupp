@@ -106,6 +106,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.wa.beastclient.domain.appearance.FILTER_ACCOUNT_KEY_PREFIX
 import com.wa.beastclient.domain.appearance.FILTER_LIST_KEY_PREFIX
 import java.io.File
 
@@ -444,28 +445,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val activeAccountId: StateFlow<String> = AccountManager.activeAccountId
     val accountGeneration: StateFlow<Long> = AccountManager.accountGeneration
 
-    private val _isSwitchingAccount = MutableStateFlow(false)
-    val isSwitchingAccount: StateFlow<Boolean> = _isSwitchingAccount.asStateFlow()
+    private val _isManagingAccount = MutableStateFlow(false)
+    val isManagingAccount: StateFlow<Boolean> = _isManagingAccount.asStateFlow()
 
     private val activeDaoFlow: Flow<WaDao> = AccountManager.accountGeneration
         .map { WaUiDatabase.getInstance(appContext).waDao() }
 
     // ---- Unified inbox: every connected account's chats in one list ----
 
-    /** Accounts connected in their own process right now, besides this one. Empty in those processes. */
+    /** Linked accounts connected in their own background process right now, besides the main host. */
     val otherConnectedAccounts: StateFlow<List<String>> = combine(
         AccountSlots.hostedAccounts,
-        AccountSlots.unifiedEnabled,
+        AccountManager.accounts,
         AccountManager.activeAccountId
-    ) { hosted, enabled, active ->
-        if (!enabled || ProcessSlot.isSlot) emptyList()
-        else hosted.toSortedMap().values.filter { it != active }.distinct()
+    ) { hosted, all, active ->
+        if (ProcessSlot.isSlot) {
+            emptyList()
+        } else {
+            val linkedIds = all.filter { it.ownJid.isNotBlank() }.map { it.id }.toSet()
+            hosted.toSortedMap().values.filter { it != active && it in linkedIds }.distinct()
+        }
     }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /**
-     * Badge for each account in the unified inbox (this one first), so rows can show whose chat
-     * they are. Empty while only one account is connected: single-account users see no badges.
+     * Badge for each connected account in the unified inbox, in stable account-list order, so
+     * every chat row and filter chip treats all accounts equally. Empty while only one account is
+     * connected: single-account users see no extra badges or stripes.
      */
     val unifiedAccountBadges: StateFlow<Map<String, UnifiedAccountBadge>> = combine(
         otherConnectedAccounts,
@@ -473,19 +479,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         AccountManager.activeAccountId
     ) { others, all, active ->
         if (others.isEmpty()) return@combine emptyMap()
-        val ids = listOf(active) + others
-        ids.mapNotNull { id ->
-            val acc = all.firstOrNull { it.id == id } ?: return@mapNotNull null
-            id to UnifiedAccountBadge(
-                accountId = id,
-                label = acc.displayTitle,
-                color = com.wa.beastclient.ui.components.accountInboxColor(
-                    acc,
-                    all.indexOfFirst { it.id == id }.coerceAtLeast(0)
-                ),
-                isThisAccount = id == active
-            )
-        }.toMap()
+        val connectedSet = (others + active).toSet()
+        buildMap {
+            all.forEachIndexed { index, acc ->
+                if (acc.id in connectedSet) {
+                    put(
+                        acc.id,
+                        UnifiedAccountBadge(
+                            accountId = acc.id,
+                            label = acc.displayTitle,
+                            color = com.wa.beastclient.ui.components.accountInboxColorOrNull(acc, index)
+                        )
+                    )
+                }
+            }
+        }
     }.distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
@@ -962,6 +970,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }.distinctUntilChanged()
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Lazily, HomeUnreadCounts())
+
+    /** Connected accounts that currently have unread non-archived chats, for filter-button dots. */
+    val unifiedUnreadAccountIds: StateFlow<Set<String>> = combine(
+        allChats,
+        otherAccountChats,
+        otherConnectedAccounts,
+        AccountManager.activeAccountId,
+        combine(appLockConfig, lockedChatsRevealed) { cfg, rev ->
+            AppLockManager.shouldHideLockedChats(cfg, rev)
+        }
+    ) { own, others, connected, active, hideLocked ->
+        if (connected.isEmpty()) return@combine emptySet()
+        fun hasUnread(list: List<ChatEntity>): Boolean = list.any { chat ->
+            chat.unreadCount > 0 &&
+                !chat.isArchived &&
+                !chat.isCommunityParent &&
+                !chat.jid.endsWith("@newsletter") &&
+                chat.jid != "status@broadcast" &&
+                !chat.jid.endsWith("@broadcast") &&
+                !(hideLocked && chat.isLocked)
+        }
+        buildSet {
+            if (hasUnread(own)) add(active)
+            for (accId in connected) {
+                if (hasUnread(others.filter { UnifiedJid.accountOf(it.jid) == accId })) add(accId)
+            }
+        }
+    }.distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptySet())
 
     val filteredGroups: StateFlow<List<ChatEntity>> = combine(
         homeFilterCriteria,
@@ -2099,54 +2137,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun observePinnedMessages(chatJid: String): Flow<List<MessageEntity>> =
         activeDaoFlow.flatMapLatest { it.observePinnedMessages(chatJid) }
 
-    fun switchAccount(accountId: String) {
-        if (_isSwitchingAccount.value) return
-        // Unified inbox: an account already connected in its own process opens there, with no
-        // reconnect. An extra-account process never switches; it only opens the other account.
-        if (accountId != AccountManager.activeAccountId.value) {
-            if (AccountSlots.openAccountHome(appContext, accountId)) return
-            if (ProcessSlot.isSlot) {
-                if (accountId == AccountSlots.mainAccountId(appContext)) {
-                    runCatching {
-                        appContext.startActivity(
-                            Intent(appContext, com.wa.beastclient.MainActivity::class.java)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                        )
-                    }
-                } else {
-                    showToast(appString(R.string.unified_manage_accounts_in_main))
-                }
-                return
-            }
-        }
-        if (_isRecordingVoice.value) {
-            cancelVoiceRecording()
-        }
-        viewModelScope.launch {
-            _isSwitchingAccount.value = true
-            try {
-                WaRealtimeService.switchActiveAccount(appContext, accountId)
-                    .onSuccess {
-                        val acc = AccountManager.getActiveAccount()
-                        showToast(appString(R.string.main_view_model_switched_to, acc.displayTitle))
-                    }
-                    .onFailure { err ->
-                        showToast(err.message ?: appString(R.string.main_view_model_unable_to_switch_accounts))
-                    }
-            } finally {
-                _isSwitchingAccount.value = false
-            }
-        }
-    }
-
-    fun addAndSwitchAccount(label: String) {
-        if (_isSwitchingAccount.value) return
+    fun addAccountAndLink(label: String) {
+        if (_isManagingAccount.value) return
         if (ProcessSlot.isSlot) {
             showToast(appString(R.string.unified_manage_accounts_in_main))
             return
         }
-        val created = AccountManager.createAccount(appContext, label)
-        switchAccount(created.id)
+        val maxAccounts = 1 + ProcessSlot.MAX_SLOTS
+        if (AccountManager.accounts.value.size >= maxAccounts) {
+            showToast(appString(R.string.accounts_limit_reached, maxAccounts))
+            return
+        }
+        viewModelScope.launch {
+            _isManagingAccount.value = true
+            try {
+                val created = withContext(Dispatchers.IO) {
+                    AccountManager.createAccount(appContext, label)
+                }
+                val opened = AccountSlots.openLinkAccount(appContext, created.id, created.displayTitle)
+                if (!opened) {
+                    showToast(appString(R.string.accounts_limit_reached, maxAccounts))
+                }
+            } finally {
+                _isManagingAccount.value = false
+            }
+        }
+    }
+
+    fun linkAccount(accountId: String) {
+        if (_isManagingAccount.value) return
+        if (ProcessSlot.isSlot) {
+            showToast(appString(R.string.unified_manage_accounts_in_main))
+            return
+        }
+        val target = AccountManager.accounts.value.firstOrNull { it.id == accountId } ?: return
+        if (accountId == AccountManager.activeAccountId.value) {
+            reconnectSocket()
+            return
+        }
+        viewModelScope.launch {
+            _isManagingAccount.value = true
+            try {
+                val opened = AccountSlots.openLinkAccount(appContext, target.id, target.displayTitle)
+                if (!opened) {
+                    showToast(appString(R.string.accounts_limit_reached, 1 + ProcessSlot.MAX_SLOTS))
+                }
+            } finally {
+                _isManagingAccount.value = false
+            }
+        }
     }
 
     fun renameAccount(accountId: String, newLabel: String) {
@@ -2157,25 +2196,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         AccountManager.renameAccount(appContext, accountId, newLabel)
     }
 
-    fun removeInactiveAccount(accountId: String) {
+    fun removeAccount(accountId: String) {
+        if (_isManagingAccount.value) return
         if (ProcessSlot.isSlot) {
             showToast(appString(R.string.unified_manage_accounts_in_main))
             return
         }
+        if (accountId == AccountManager.DEFAULT_ACCOUNT_ID) return
         viewModelScope.launch {
-            // Close that account's own process first: its files are about to be deleted.
-            AccountSlots.releaseAccount(appContext, accountId)
-            val removed = withContext(Dispatchers.IO) {
-                WaUiDatabase.closeAccount(accountId)
-                AccountManager.removeInactiveAccount(appContext, accountId)
-            }
-            AccountSlots.finishClaim(accountId)
-            if (_accountFilter.value == accountId) _accountFilter.value = null
-            if (removed) {
-                showToast(appString(R.string.main_view_model_account_removed))
-            } else {
-                showToast(appString(R.string.main_view_model_switch_to_another_account_first))
+            _isManagingAccount.value = true
+            try {
+                // If an older build left this account hosted in the main process, move the primary
+                // account back to the main process internally before removing this account.
+                if (accountId == AccountManager.activeAccountId.value) {
+                    if (_isRecordingVoice.value) cancelVoiceRecording()
+                    val migrated = WaRealtimeService.migrateHostAccountInternal(
+                        appContext,
+                        AccountManager.DEFAULT_ACCOUNT_ID
+                    )
+                    if (migrated.isFailure) {
+                        showToast(
+                            migrated.exceptionOrNull()?.message
+                                ?: appString(R.string.accounts_unable_to_remove)
+                        )
+                        return@launch
+                    }
+                }
+                // Close that account's own process first: its files are about to be deleted.
+                AccountSlots.releaseAccount(appContext, accountId)
+                val removed = withContext(Dispatchers.IO) {
+                    WaUiDatabase.closeAccount(accountId)
+                    AccountManager.removeAccount(appContext, accountId)
+                }
+                AccountSlots.finishClaim(accountId)
+                if (_accountFilter.value == accountId) _accountFilter.value = null
+                if (removed) {
+                    val accountFilterKey = FILTER_ACCOUNT_KEY_PREFIX + accountId
+                    HomeAppearanceManager.update {
+                        it.copy(
+                            filterBarOrder = it.filterBarOrder - accountFilterKey,
+                            hiddenFilters = it.hiddenFilters - accountFilterKey
+                        )
+                    }
+                    showToast(appString(R.string.main_view_model_account_removed))
+                } else {
+                    showToast(appString(R.string.accounts_unable_to_remove))
+                }
                 AccountSlots.reconcileAsync(appContext)
+            } finally {
+                _isManagingAccount.value = false
             }
         }
     }

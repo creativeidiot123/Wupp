@@ -64,8 +64,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import com.wa.beastclient.ui.components.ExpressiveIconBadge
 import com.wa.beastclient.ui.components.WuppGlassCircleButton
 import com.wa.beastclient.ui.components.WuppGlassTopBar
-import com.wa.beastclient.ui.components.rememberWuppBackdropState
-import com.wa.beastclient.ui.components.wuppBackdropSource
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -501,13 +499,12 @@ fun ContactInfoScreen(
         viewModel.requestFullProfilePicture(chatJid)
     }
 
-    val infoBackdropState = rememberWuppBackdropState()
     val classicMode = stealthConfig.classicFlatLook
 
     Scaffold(
         topBar = {
             WuppGlassTopBar(
-                backdropState = infoBackdropState,
+                backdropState = null,
                 classicMode = classicMode,
                 leading = {
                     WuppGlassCircleButton(
@@ -516,7 +513,7 @@ fun ContactInfoScreen(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         size = 36.dp,
                         iconSize = 19.dp,
-                        backdropState = infoBackdropState,
+                        backdropState = null,
                         classicMode = classicMode
                     )
                 },
@@ -538,7 +535,7 @@ fun ContactInfoScreen(
                             imageVector = Icons.Rounded.MoreHoriz,
                             size = 36.dp,
                             iconSize = 19.dp,
-                            backdropState = infoBackdropState,
+                            backdropState = null,
                             classicMode = classicMode
                         )
                         DropdownMenu(
@@ -632,7 +629,6 @@ fun ContactInfoScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (!classicMode) Modifier.wuppBackdropSource(infoBackdropState) else Modifier)
                 .padding(innerPadding)
         ) {
             // Hero section: Centered large avatar, Name, Subtitle, MB/iOS-style vertical quick action tiles

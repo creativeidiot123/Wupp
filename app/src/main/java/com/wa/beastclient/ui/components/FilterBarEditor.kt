@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.MarkChatUnread
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Star
@@ -64,8 +65,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wa.beastclient.R
 import com.wa.beastclient.domain.appearance.DEFAULT_FILTER_BAR_ORDER
 import com.wa.beastclient.domain.appearance.DEFAULT_HIDDEN_FILTERS
+import com.wa.beastclient.domain.appearance.FILTER_ACCOUNT_KEY_PREFIX
 import com.wa.beastclient.domain.appearance.FILTER_LIST_KEY_PREFIX
 import com.wa.beastclient.domain.appearance.HomeAppearanceManager
+import com.wa.beastclient.domain.appearance.isFilterAccountKey
 import com.wa.beastclient.domain.appearance.mergeFilterBarSubset
 import com.wa.beastclient.domain.appearance.resolveFilterBarOrder
 import com.wa.beastclient.domain.lists.ChatList
@@ -77,6 +80,7 @@ import com.wa.beastclient.ui.haptics.TextButton
 import com.wa.beastclient.ui.haptics.rememberTapHaptic
 import com.wa.beastclient.ui.haptics.rememberToggleHaptic
 import com.wa.beastclient.ui.icons.Icon
+import com.wa.beastclient.ui.theme.contrastingContentColor
 import sh.calvin.reorderable.ReorderableColumn
 
 /** The name of a built-in filter, as its button and the editor show it. */
@@ -104,17 +108,17 @@ internal fun homeFilterIcon(chip: HomeFilterChip): ImageVector = when (chip) {
     HomeFilterChip.ALL -> Icons.AutoMirrored.Rounded.List
 }
 
-/** The built-in filter behind [key], or null for one of your lists. */
+/** The built-in filter behind [key], or null for one of your lists or account filters. */
 internal fun builtInFilterFor(key: String): HomeFilterChip? =
-    if (key.startsWith(FILTER_LIST_KEY_PREFIX)) null
+    if (key.startsWith(FILTER_LIST_KEY_PREFIX) || key.startsWith(FILTER_ACCOUNT_KEY_PREFIX)) null
     else HomeFilterChip.entries.firstOrNull { it.name == key && it != HomeFilterChip.ALL }
 
 /**
  * The filter keys one tab shows, in bar order. Groups and People mean nothing on a tab that
  * already holds only chats or only groups, and Locked only exists while locked chats can be seen.
  *
- * The bar leaves out switched-off filters, except the [selected] one so it can always be tapped
- * off (it can be picked by "Chats opens on" or a shortcut). The editor passes [includeHidden].
+ * The bar leaves out switched-off filters, except the [selected] one (or [selectedAccountId]) so
+ * it can always be tapped off. The editor passes [includeHidden].
  */
 internal fun filterBarKeys(
     order: List<String>,
@@ -123,8 +127,14 @@ internal fun filterBarKeys(
     groupFilterMode: Boolean?,
     hasLockedChats: Boolean,
     selected: HomeFilterChip = HomeFilterChip.ALL,
-    includeHidden: Boolean = false
-): List<String> = resolveFilterBarOrder(order, listIds).filter { key ->
+    includeHidden: Boolean = false,
+    accountIds: List<String> = emptyList(),
+    selectedAccountId: String? = null
+): List<String> = resolveFilterBarOrder(order, listIds, accountIds).filter { key ->
+    if (isFilterAccountKey(key)) {
+        val accId = key.removePrefix(FILTER_ACCOUNT_KEY_PREFIX)
+        return@filter includeHidden || key !in hiddenFilters || accId == selectedAccountId
+    }
     val chip = builtInFilterFor(key) ?: return@filter true
     val onThisTab = when (chip) {
         HomeFilterChip.ALL -> false
@@ -158,6 +168,7 @@ private fun connectedRowShape(index: Int, count: Int): Shape {
 @Composable
 fun FilterBarEditorDialog(
     chatLists: List<ChatList>,
+    accountBadges: Map<String, UnifiedAccountBadge> = emptyMap(),
     groupFilterMode: Boolean?,
     hasLockedChats: Boolean,
     onNewList: () -> Unit,
@@ -172,10 +183,11 @@ fun FilterBarEditorDialog(
     val dragEndTick = rememberTapHaptic(HapticFeedbackType.GestureEnd)
     val appearance by HomeAppearanceManager.config.collectAsStateWithLifecycle()
     val listsById = remember(chatLists) { chatLists.associateBy { it.id } }
+    val accountIds = remember(accountBadges) { accountBadges.keys.toList() }
 
     val savedRows = filterBarKeys(
         appearance.filterBarOrder, appearance.hiddenFilters, chatLists.map { it.id },
-        groupFilterMode, hasLockedChats, includeHidden = true
+        groupFilterMode, hasLockedChats, includeHidden = true, accountIds = accountIds
     )
     var rows by remember { mutableStateOf(savedRows) }
     var dragging by remember { mutableStateOf(false) }
@@ -187,7 +199,7 @@ fun FilterBarEditorDialog(
     fun commitRows() {
         val finalRows = rows
         HomeAppearanceManager.update { cfg ->
-            val full = resolveFilterBarOrder(cfg.filterBarOrder, chatLists.map { it.id })
+            val full = resolveFilterBarOrder(cfg.filterBarOrder, chatLists.map { it.id }, accountIds)
             cfg.copy(filterBarOrder = mergeFilterBarSubset(full, finalRows))
         }
     }
@@ -200,10 +212,10 @@ fun FilterBarEditorDialog(
         return true
     }
 
-    fun setShown(chip: HomeFilterChip, show: Boolean) {
+    fun setKeyShown(filterKey: String, show: Boolean) {
         toggleTick(show)
         HomeAppearanceManager.update { cfg ->
-            cfg.copy(hiddenFilters = if (show) cfg.hiddenFilters - chip.name else cfg.hiddenFilters + chip.name)
+            cfg.copy(hiddenFilters = if (show) cfg.hiddenFilters - filterKey else cfg.hiddenFilters + filterKey)
         }
     }
 
@@ -230,9 +242,23 @@ fun FilterBarEditorDialog(
                     key(rowKey) {
                         ReorderableItem {
                             val chip = builtInFilterFor(rowKey)
-                            val list = if (chip == null) listsById[rowKey.removePrefix(FILTER_LIST_KEY_PREFIX)] else null
-                            val label = if (chip != null) homeFilterLabel(chip) else list?.name.orEmpty()
-                            val shown = chip == null || chip.name !in appearance.hiddenFilters
+                            val accountBadge = if (isFilterAccountKey(rowKey)) {
+                                accountBadges[rowKey.removePrefix(FILTER_ACCOUNT_KEY_PREFIX)]
+                            } else {
+                                null
+                            }
+                            val list = if (chip == null && accountBadge == null) {
+                                listsById[rowKey.removePrefix(FILTER_LIST_KEY_PREFIX)]
+                            } else {
+                                null
+                            }
+                            val label = when {
+                                chip != null -> homeFilterLabel(chip)
+                                accountBadge != null -> accountBadge.label
+                                else -> list?.name.orEmpty()
+                            }
+                            val toggleKey = chip?.name ?: if (accountBadge != null) rowKey else null
+                            val shown = toggleKey == null || toggleKey !in appearance.hiddenFilters
                             val moveUpLabel = stringResource(R.string.nav_edit_move_up)
                             val moveDownLabel = stringResource(R.string.nav_edit_move_down)
                             val handleLabel = stringResource(R.string.nav_edit_reorder_handle, label)
@@ -290,11 +316,11 @@ fun FilterBarEditorDialog(
                                         .weight(1f)
                                         .heightIn(min = RowMinHeight)
                                         .then(
-                                            if (chip != null) {
+                                            if (toggleKey != null) {
                                                 Modifier.toggleable(
                                                     value = shown,
                                                     role = Role.Switch,
-                                                    onValueChange = { setShown(chip, it) }
+                                                    onValueChange = { setKeyShown(toggleKey, it) }
                                                 )
                                             } else {
                                                 Modifier
@@ -304,19 +330,42 @@ fun FilterBarEditorDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     // Filter icon on a tonal circle, dimmed while the filter is off.
+                                    val circleBg = when {
+                                        !shown -> scheme.surfaceContainer
+                                        accountBadge?.color != null -> accountBadge.color
+                                        else -> scheme.secondaryContainer
+                                    }
+                                    val circleFg = when {
+                                        !shown -> scheme.onSurfaceVariant
+                                        accountBadge?.color != null -> accountBadge.color.contrastingContentColor()
+                                        else -> scheme.onSecondaryContainer
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .size(36.dp)
                                             .clip(CircleShape)
-                                            .background(if (shown) scheme.secondaryContainer else scheme.surfaceContainer),
+                                            .background(circleBg),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = chip?.let { homeFilterIcon(it) } ?: Icons.AutoMirrored.Rounded.List,
-                                            contentDescription = null,
-                                            tint = if (shown) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp)
-                                        )
+                                        if (accountBadge != null && accountBadge.color != null) {
+                                            Text(
+                                                text = accountBadge.initial,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = circleFg,
+                                                maxLines = 1
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = when {
+                                                    chip != null -> homeFilterIcon(chip)
+                                                    accountBadge != null -> Icons.Rounded.ManageAccounts
+                                                    else -> Icons.AutoMirrored.Rounded.List
+                                                },
+                                                contentDescription = null,
+                                                tint = circleFg,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
                                     }
                                     Spacer(Modifier.width(14.dp))
                                     Text(
@@ -327,7 +376,7 @@ fun FilterBarEditorDialog(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    if (chip != null) {
+                                    if (toggleKey != null) {
                                         Spacer(Modifier.width(8.dp))
                                         Switch(
                                             checked = shown,

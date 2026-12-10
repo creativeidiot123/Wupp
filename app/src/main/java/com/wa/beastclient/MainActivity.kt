@@ -123,6 +123,13 @@ open class MainActivity : FragmentActivity() {
      */
     private val finishWithChat = MutableStateFlow(false)
 
+    /**
+     * Extra-account process opened strictly to link/pair that account: once linked (or cancelled),
+     * this screen closes and returns straight to the unified inbox.
+     */
+    private val linkAccountOnly = MutableStateFlow(false)
+    private val linkAccountLabel = MutableStateFlow<String?>(null)
+
     /** Settings files go through the app, which keeps extra-account processes from clobbering them. */
     override fun getSharedPreferences(name: String?, mode: Int): android.content.SharedPreferences =
         applicationContext.getSharedPreferences(name, mode)
@@ -210,10 +217,19 @@ open class MainActivity : FragmentActivity() {
 
     private fun handleShortcutAndChatIntent(targetIntent: Intent?) {
         if (targetIntent == null) return
+        if (ProcessSlot.isSlot && targetIntent.getBooleanExtra(AccountSlots.EXTRA_LINK_ACCOUNT_ONLY, false)) {
+            linkAccountOnly.value = true
+            linkAccountLabel.value = targetIntent
+                .getStringExtra(AccountSlots.EXTRA_LINK_ACCOUNT_LABEL)
+                ?.takeIf { it.isNotBlank() }
+            targetIntent.removeExtra(AccountSlots.EXTRA_LINK_ACCOUNT_ONLY)
+            targetIntent.removeExtra(AccountSlots.EXTRA_LINK_ACCOUNT_LABEL)
+            return
+        }
         if (handleWhatsAppLinkIntent(targetIntent)) return
         val openJid = targetIntent.getStringExtra("open_chat_jid")?.takeIf { it.isNotBlank() }
         if (openJid != null) {
-            if (ProcessSlot.isSlot && targetIntent.getBooleanExtra(AccountSlots.EXTRA_FINISH_WITH_CHAT, false)) {
+            if (ProcessSlot.isSlot) {
                 finishWithChat.value = true
             }
             targetIntent.removeExtra(AccountSlots.EXTRA_FINISH_WITH_CHAT)
@@ -284,6 +300,11 @@ open class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (ProcessSlot.isSlot) {
+            AccountManager.refreshAccountsForSlot(this)
+        } else {
+            AccountManager.refreshSlotIdentities(this)
+        }
         // The look is shared by all accounts; pick up a change made in another account's process.
         StealthMatrixManager.refreshAppearance(this)
         com.wa.beastclient.ui.theme.applyHighRefreshRate(
@@ -292,10 +313,20 @@ open class MainActivity : FragmentActivity() {
         )
     }
 
+    override fun onDestroy() {
+        if (ProcessSlot.isSlot && linkAccountOnly.value && isFinishing && !WaRealtimeService.bridgeStatus.value.isLoggedIn) {
+            com.wa.beastclient.core.slots.MainAccountSyncReceiver.notifyLinkCancelled(
+                this,
+                AccountManager.activeAccountId.value
+            )
+        }
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (ProcessSlot.isSlot && AccountManager.slotOrphaned) {
-            // This account's process no longer has an account (it went back to the main app).
+            // This account's process no longer has an account.
             finish()
             return
         }
@@ -303,6 +334,19 @@ open class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         handleShortcutAndChatIntent(intent)
         handleIncomingShareIntent(intent)
+        if (ProcessSlot.isSlot && !linkAccountOnly.value && pendingOpenChatJid.value.isNullOrBlank()) {
+            // Extra-account processes never host a standalone home screen: always go to the
+            // unified inbox in the main process.
+            runCatching {
+                startActivity(
+                    Intent(this, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    }
+                )
+            }
+            finish()
+            return
+        }
 
         val setupPrefs = getSharedPreferences("wupp_setup_prefs", Context.MODE_PRIVATE)
         val initialSetupDone = setupPrefs.getBoolean("setup_completed_v1", false)
@@ -357,7 +401,8 @@ open class MainActivity : FragmentActivity() {
             val accounts by vm.accounts.collectAsStateWithLifecycle()
             val activeAccountId by vm.activeAccountId.collectAsStateWithLifecycle()
             val accountGeneration by vm.accountGeneration.collectAsStateWithLifecycle()
-            val isSwitchingAccount by vm.isSwitchingAccount.collectAsStateWithLifecycle()
+            val isLinkAccountOnly by linkAccountOnly.collectAsStateWithLifecycle()
+            val linkingLabel by linkAccountLabel.collectAsStateWithLifecycle()
             val callUiState by CallStateManager.uiState.collectAsStateWithLifecycle()
             val updateState by vm.updateState.collectAsStateWithLifecycle()
             val showUpdatePrompt by vm.showUpdatePrompt.collectAsStateWithLifecycle()
@@ -465,14 +510,30 @@ open class MainActivity : FragmentActivity() {
                 }
             }
 
+            // Opened strictly to link an extra account: once linked, return straight to the unified inbox.
+            LaunchedEffect(isLinkAccountOnly, bridgeStatus.isLoggedIn) {
+                if (ProcessSlot.isSlot && isLinkAccountOnly && bridgeStatus.isLoggedIn) {
+                    finish()
+                }
+            }
+
             // Opened for one chat from the unified inbox: leaving the chat returns to the inbox.
             val closeWithChat by finishWithChat.collectAsStateWithLifecycle()
             var chatWasOpen by remember { mutableStateOf(false) }
-            LaunchedEffect(currentChatJid, closeWithChat) {
-                if (!closeWithChat) return@LaunchedEffect
+            LaunchedEffect(currentChatJid, closeWithChat, isLinkAccountOnly) {
+                if (!closeWithChat || isLinkAccountOnly) return@LaunchedEffect
                 if (!currentChatJid.isNullOrBlank()) {
                     chatWasOpen = true
                 } else if (chatWasOpen && requestedChatJid.isNullOrBlank()) {
+                    if (isTaskRoot) {
+                        runCatching {
+                            startActivity(
+                                Intent(this@MainActivity, MainActivity::class.java).apply {
+                                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                }
+                            )
+                        }
+                    }
                     finish()
                 }
             }
@@ -492,7 +553,6 @@ open class MainActivity : FragmentActivity() {
                 requestedChatAccountId,
                 activeAccountId,
                 accounts,
-                isSwitchingAccount,
                 setupDone,
                 bridgeStatus.isLoggedIn,
                 isAppLocked
@@ -504,17 +564,20 @@ open class MainActivity : FragmentActivity() {
                         targetAccount != activeAccountId &&
                         accounts.any { it.id == targetAccount }
                     ) {
-                        // Unified inbox: that account is connected in its own process, so open
-                        // the chat there instead of switching this one over.
-                        if (openChatInOtherAccount(targetAccount, target)) {
-                            pendingOpenChatOnTop.value = false
-                            pendingOpenChatJid.value = null
-                            pendingOpenChatAccountId.value = null
-                            return@LaunchedEffect
+                        // Unified inbox: open that account's chat in its own process.
+                        if (!openChatInOtherAccount(targetAccount, target)) {
+                            if (ProcessSlot.isMain) {
+                                AccountSlots.reconcileAsync(this@MainActivity)
+                            }
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                appString(R.string.unified_account_not_connected),
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
                         }
-                        if (!isSwitchingAccount && ProcessSlot.isMain) {
-                            vm.switchAccount(targetAccount)
-                        }
+                        pendingOpenChatOnTop.value = false
+                        pendingOpenChatJid.value = null
+                        pendingOpenChatAccountId.value = null
                         return@LaunchedEffect
                     }
                     if (!bridgeStatus.isLoggedIn) return@LaunchedEffect
@@ -617,18 +680,29 @@ open class MainActivity : FragmentActivity() {
                         }
                     }
                 } else if (!bridgeStatus.isLoggedIn) {
+                    val linkingTitle = if (ProcessSlot.isSlot && isLinkAccountOnly) {
+                        linkingLabel ?: accounts.firstOrNull { it.id == activeAccountId }?.displayTitle
+                    } else {
+                        null
+                    }
                     LinkDeviceScreen(
                         bridgeStatus = bridgeStatus,
                         onPairPhone = { phone, onCode -> vm.pairWithPhoneNumber(phone, onCode) },
                         onRefreshConnection = { vm.reconnectSocket() },
                         onSelectAndroidCompanion = { vm.setUnlinkedConnectionMode(it) },
-                        accounts = accounts,
-                        activeAccountId = activeAccountId,
-                        isSwitchingAccount = isSwitchingAccount,
-                        onSwitchAccount = { vm.switchAccount(it) },
-                        onAddAccount = { vm.addAndSwitchAccount(it) },
-                        onRenameAccount = { id, label -> vm.renameAccount(id, label) },
-                        onRemoveAccount = { vm.removeInactiveAccount(it) }
+                        linkingAccountTitle = linkingTitle,
+                        onCancelLink = if (ProcessSlot.isSlot && isLinkAccountOnly) {
+                            { finish() }
+                        } else {
+                            null
+                        }
+                    )
+                } else if (ProcessSlot.isSlot && isLinkAccountOnly) {
+                    // Linking just succeeded; finish() returns straight to the unified inbox.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(LocalWaColors.current.appSurface)
                     )
                 } else {
                     if (showFullScreenCallsPrompt) {
@@ -687,13 +761,23 @@ open class MainActivity : FragmentActivity() {
                                         detailPlaceholder = { com.wa.beastclient.ui.components.ChatPanePlaceholder() }
                                     )
                                 ) {
+                                    if (ProcessSlot.isSlot) {
+                                        // Extra-account processes never display a standalone HomeScreen.
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(LocalWaColors.current.appSurface)
+                                        )
+                                    } else {
                                     val unifiedBadges by vm.unifiedAccountBadges.collectAsStateWithLifecycle()
                                     val unifiedFilter by vm.accountFilter.collectAsStateWithLifecycle()
-                                    val unifiedUi = remember(unifiedBadges, activeAccountId, unifiedFilter, vm) {
+                                    val unifiedUnreadAccounts by vm.unifiedUnreadAccountIds.collectAsStateWithLifecycle()
+                                    val unifiedUi = remember(unifiedBadges, activeAccountId, unifiedFilter, unifiedUnreadAccounts, vm) {
                                         com.wa.beastclient.ui.components.UnifiedInboxUi(
                                             badges = unifiedBadges,
                                             thisAccountId = activeAccountId,
                                             filter = unifiedFilter,
+                                            unreadAccountIds = unifiedUnreadAccounts,
                                             onToggleFilter = vm::toggleAccountFilter
                                         )
                                     }
@@ -751,6 +835,7 @@ open class MainActivity : FragmentActivity() {
                                                 }
                                             }
                                         )
+                                    }
                                     }
                                 }
                                 entry<WuppRoute.Chat>(

@@ -27,9 +27,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -343,7 +341,9 @@ import com.wa.beastclient.ui.components.FilterBarEditorDialog
 import com.wa.beastclient.ui.components.builtInFilterFor
 import com.wa.beastclient.ui.components.filterBarKeys
 import com.wa.beastclient.ui.components.homeFilterLabel
+import com.wa.beastclient.domain.appearance.FILTER_ACCOUNT_KEY_PREFIX
 import com.wa.beastclient.domain.appearance.FILTER_LIST_KEY_PREFIX
+import com.wa.beastclient.domain.appearance.isFilterAccountKey
 import com.wa.beastclient.ui.calling.ActiveCallFloatingBar
 import com.wa.beastclient.ui.calling.CallingSetupCard
 import com.wa.beastclient.ui.calling.CallingSetupDialog
@@ -393,7 +393,7 @@ import com.wa.beastclient.ui.components.formatFontScaleLabel
 import com.wa.beastclient.ui.components.isOwnStatusSender
 import com.wa.beastclient.ui.components.partitionOwnAndContactStatuses
 import androidx.compose.material.icons.rounded.ManageAccounts
-import com.wa.beastclient.ui.components.AccountSwitcherSheet
+import com.wa.beastclient.ui.components.AccountsSheet
 import com.wa.beastclient.ui.components.GitHubFeedbackDialog
 import com.wa.beastclient.ui.components.GitHubFeedbackType
 import com.wa.beastclient.ui.MainViewModel
@@ -422,7 +422,6 @@ import com.wa.beastclient.ui.components.WuppGlassNavBar
 import com.wa.beastclient.ui.components.horizontalScrollEdgeFade
 import com.wa.beastclient.ui.components.WuppGlassTopBar
 import com.wa.beastclient.ui.components.describeChatWallpaper
-import com.wa.beastclient.ui.components.expressivePressScale
 import com.wa.beastclient.ui.components.findFragmentActivity
 import com.wa.beastclient.ui.components.formatDeletedLabel
 import com.wa.beastclient.ui.components.formatMessageClock
@@ -671,7 +670,7 @@ fun HomeScreen(
     var statusComposerInitialMode by remember { mutableStateOf<StatusComposerMode?>(null) }
     var activeVaultViewer by remember { mutableStateOf<MessageEntity?>(null) }
     var activeFeedbackType by remember { mutableStateOf<GitHubFeedbackType?>(null) }
-    var showAccountSwitcherSheet by remember { mutableStateOf(false) }
+    var showAccountsSheet by remember { mutableStateOf(false) }
     var showMediaVaultSheet by remember { mutableStateOf(false) }
     var showScheduledSheet by remember { mutableStateOf(false) }
     var showScheduleDialog by remember { mutableStateOf(false) }
@@ -1470,8 +1469,8 @@ fun HomeScreen(
                             }
                             3 -> {
                                 HomeHeaderButton(
-                                    onClick = { showAccountSwitcherSheet = true },
-                                    contentDescription = appString(R.string.ui_home_switch_account)
+                                    onClick = { showAccountsSheet = true },
+                                    contentDescription = appString(R.string.ui_home_accounts)
                                 ) {
                                     Icon(Icons.Rounded.ManageAccounts, contentDescription = null, modifier = Modifier.size(22.dp))
                                 }
@@ -1513,11 +1512,11 @@ fun HomeScreen(
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.ui_home_switch_account)) },
+                                        text = { Text(stringResource(R.string.ui_home_accounts)) },
                                         leadingIcon = { Icon(Icons.Rounded.ManageAccounts, null) },
                                         onClick = {
                                             overflowExpanded = false
-                                            showAccountSwitcherSheet = true
+                                            showAccountsSheet = true
                                         }
                                     )
                                     DropdownMenuItem(
@@ -2005,7 +2004,21 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (!stealth.classicFlatLook) Modifier.wuppBackdropSource(backdropState) else Modifier)
+                    .then(
+                        if (shouldRecordLiveHomeBackdrop(
+                                classicFlatLook = stealth.classicFlatLook,
+                                navBarStyle = homeAppearance.navBarStyle,
+                                archivedScreenOpen = archivedScreenOpen,
+                                settingsScreenOpen = settingsScreenOpen,
+                                hasAnySelection = chatSelectionState.hasAnySelection,
+                                peekActive = peekChat != null
+                            )
+                        ) {
+                            Modifier.wuppBackdropSource(backdropState)
+                        } else {
+                            Modifier
+                        }
+                    )
                     .then(
                         if (useSurfaceGradient) Modifier.background(surfaceGradientBrush)
                         else Modifier.background(effectiveAppSurface)
@@ -2718,19 +2731,20 @@ fun HomeScreen(
         )
     }
 
-    if (showAccountSwitcherSheet) {
+    if (showAccountsSheet) {
         val accounts by viewModel.accounts.collectAsStateWithLifecycle()
-        val activeAccountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
-        val isSwitchingAccount by viewModel.isSwitchingAccount.collectAsStateWithLifecycle()
-        AccountSwitcherSheet(
+        val mainAccountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
+        val isManagingAccount by viewModel.isManagingAccount.collectAsStateWithLifecycle()
+        AccountsSheet(
             accounts = accounts,
-            activeAccountId = activeAccountId,
-            isSwitching = isSwitchingAccount,
-            onSelectAccount = { viewModel.switchAccount(it) },
-            onAddAccount = { viewModel.addAndSwitchAccount(it) },
+            mainAccountId = mainAccountId,
+            mainAccountConnected = bridgeStatus.isLoggedIn,
+            isBusy = isManagingAccount,
+            onAddAccount = { viewModel.addAccountAndLink(it) },
+            onLinkAccount = { viewModel.linkAccount(it) },
             onRenameAccount = { id, label -> viewModel.renameAccount(id, label) },
-            onRemoveAccount = { viewModel.removeInactiveAccount(it) },
-            onDismiss = { showAccountSwitcherSheet = false }
+            onRemoveAccount = { viewModel.removeAccount(it) },
+            onDismiss = { showAccountsSheet = false }
         )
     }
 
@@ -3475,9 +3489,9 @@ private fun CallsTab(
                     val dayLabel = callLogDayLabel(log.timestamp)
                     val previousDay = groupedLogs.getOrNull(index - 1)?.let { callLogDayLabel(it.head.timestamp) }
                     if (dayLabel != previousDay) {
-                        item(key = "call_day_${log.id}") { CallLogDayHeader(dayLabel) }
+                        item(key = "call_day_${log.id}", contentType = "call_day_header") { CallLogDayHeader(dayLabel) }
                     }
-                    item(key = "call_log_${log.id}") {
+                    item(key = "call_log_${log.id}", contentType = "call_log") {
                         val bare = log.chatJid.substringBefore("@").substringBefore(":")
                         val chatMatch = chatLookup[log.chatJid] ?: chatLookup[bare]
                         val contactMatch = contactLookup[log.chatJid] ?: contactLookup[bare]
@@ -3520,7 +3534,7 @@ private fun CallsTab(
                     )
                 }
 
-                items(items = callableContacts, key = { "call_contact_${it.jid}" }) { peer ->
+                items(items = callableContacts, key = { "call_contact_${it.jid}" }, contentType = { "call_contact" }) { peer ->
                     val displayName = peer.name.ifBlank { peer.jid.substringBefore("@") }
                     val subtitle = peer.aboutText.ifBlank {
                         peer.jid.substringBefore("@").substringBefore(":")
@@ -3884,13 +3898,32 @@ private fun ChatsTabContent(
 
     // Material 3 Expressive: the filters are one connected button group, drawn as the first
     // item of the list on its rounded sheet so they scroll away with the chats.
+    val unifiedUi = com.wa.beastclient.ui.components.LocalUnifiedInbox.current
+    val unifiedAccountIds = remember(unifiedUi.badges) {
+        if (unifiedUi.active) unifiedUi.badges.keys.toList() else emptyList()
+    }
     val filterChipsBar: @Composable () -> Unit = {
         // Your order and the filters you switched off (Edit filters). Nothing picked means every
         // chat shows, so there is no "All" button: tap a picked filter again to go back to all.
-        val barKeys = remember(homeAppearance.filterBarOrder, homeAppearance.hiddenFilters, chatLists, hasLockedChats, groupFilterMode, selectedChip) {
+        val barKeys = remember(
+            homeAppearance.filterBarOrder,
+            homeAppearance.hiddenFilters,
+            chatLists,
+            unifiedAccountIds,
+            unifiedUi.filter,
+            hasLockedChats,
+            groupFilterMode,
+            selectedChip
+        ) {
             filterBarKeys(
-                homeAppearance.filterBarOrder, homeAppearance.hiddenFilters, chatLists.map { it.id },
-                groupFilterMode, hasLockedChats, selected = selectedChip
+                order = homeAppearance.filterBarOrder,
+                hiddenFilters = homeAppearance.hiddenFilters,
+                listIds = chatLists.map { it.id },
+                groupFilterMode = groupFilterMode,
+                hasLockedChats = hasLockedChats,
+                selected = selectedChip,
+                accountIds = unifiedAccountIds,
+                selectedAccountId = unifiedUi.filter
             )
         }
         val listsById = remember(chatLists) { chatLists.associateBy { it.id } }
@@ -3926,6 +3959,20 @@ private fun ChatsTabContent(
                             onClick = { onSelectChip(if (checked) HomeFilterChip.ALL else chip) }
                         )
                     )
+                } else if (isFilterAccountKey(key)) {
+                    val badge = unifiedUi.badges[key.removePrefix(FILTER_ACCOUNT_KEY_PREFIX)] ?: return@forEach
+                    val active = unifiedUi.filter == badge.accountId
+                    val tone = badge.color?.let { it to it.contrastingContentColor() }
+                    add(
+                        HomeFilterSegment(
+                            key = "account_${badge.accountId}",
+                            label = badge.label,
+                            checked = active,
+                            hasNew = badge.accountId in unifiedUi.unreadAccountIds,
+                            tone = tone,
+                            onClick = { unifiedUi.onToggleFilter(badge.accountId) }
+                        )
+                    )
                 } else {
                     // One of your own lists (#279). Tap to show it, tap again to show all chats.
                     val list = listsById[key.removePrefix(FILTER_LIST_KEY_PREFIX)] ?: return@forEach
@@ -3951,6 +3998,7 @@ private fun ChatsTabContent(
     if (showFilterEditor) {
         FilterBarEditorDialog(
             chatLists = chatLists,
+            accountBadges = if (unifiedUi.active) unifiedUi.badges else emptyMap(),
             groupFilterMode = groupFilterMode,
             hasLockedChats = hasLockedChats,
             onNewList = {
@@ -4010,7 +4058,7 @@ private fun ChatsTabContent(
 
         // 14-Day Primary Heartbeat countdown warning banner (>= 10 days elapsed)
         if (heartbeat.isWarningActive) {
-            item(key = "heartbeat_warning") {
+            item(key = "heartbeat_warning", contentType = "banner") {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -4048,7 +4096,7 @@ private fun ChatsTabContent(
         // the filters the list goes straight to the chats.
 
         if (tabHiddenLockedCount > 0 && !hasSecretCode) {
-            item(key = "locked_chats_hidden_banner") {
+            item(key = "locked_chats_hidden_banner", contentType = "banner") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -4087,7 +4135,7 @@ private fun ChatsTabContent(
                 }
             }
         } else if ((hideLockedBehindLock || hasSecretCode) && lockedChatsRevealed && nonCommunityChats.any { it.isLocked }) {
-            item(key = "locked_chats_revealed_banner") {
+            item(key = "locked_chats_revealed_banner", contentType = "banner") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -4117,7 +4165,7 @@ private fun ChatsTabContent(
 
         // Empty state (not while searching: contact and message matches below may still show)
         if (chats.isEmpty() && searchQuery.isBlank()) {
-            item(key = "empty_state") {
+            item(key = "empty_state", contentType = "empty_state") {
                 val syncingNow = bridgeStatus.connectionState == "SYNCING" || bridgeStatus.connectionState == "CONNECTING"
                 Surface(
                     shape = RoundedCornerShape(WuppRadius.Sheet),
@@ -4168,7 +4216,11 @@ private fun ChatsTabContent(
                 }
             }
         } else {
-            itemsIndexed(chats, key = { _, chat -> chat.jid }) { _, chat ->
+            itemsIndexed(
+                chats,
+                key = { _, chat -> chat.jid },
+                contentType = { _, _ -> "chat_row" }
+            ) { _, chat ->
                 // A chat that gets a new message glides to the top instead of jumping there.
                 Column(
                     modifier = Modifier
@@ -4200,7 +4252,7 @@ private fun ChatsTabContent(
 
         // Matching contacts without a chat yet, then message matches last (#394)
         if (searchContactMatches.isNotEmpty()) {
-            item(key = "search_contacts_header") {
+            item(key = "search_contacts_header", contentType = "section_header") {
                 Text(
                     text = appString(R.string.home_search_contacts_header),
                     fontSize = WuppTextSize.Label,
@@ -4209,7 +4261,7 @@ private fun ChatsTabContent(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
                 )
             }
-            items(searchContactMatches, key = { "search_contact_${it.jid}" }) { contact ->
+            items(searchContactMatches, key = { "search_contact_${it.jid}" }, contentType = { "search_contact" }) { contact ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -4244,7 +4296,7 @@ private fun ChatsTabContent(
 
         // FTS4 Search Matches when typing search query
         if (searchQuery.trim().length >= 2 && ftsHits.isNotEmpty()) {
-            item(key = "fts_header") {
+            item(key = "fts_header", contentType = "section_header") {
                 Text(
                     text = appString(R.string.home_message_matches, ftsHits.size),
                     fontSize = WuppTextSize.Label,
@@ -4253,7 +4305,7 @@ private fun ChatsTabContent(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                 )
             }
-            items(ftsHits.take(6), key = { "fts_${it.id}" }) { hit ->
+            items(ftsHits.take(6), key = { "fts_${it.id}" }, contentType = { "fts_hit" }) { hit ->
                 val hitLabel = if (hit.isFromMe) {
                     "You"
                 } else {
@@ -4560,7 +4612,7 @@ private fun ArchivedChatsContent(
                     .navigationBarsPadding(),
                 contentPadding = PaddingValues(bottom = bottomPadding)
             ) {
-                items(chats, key = { "archived_${it.jid}" }) { chat ->
+                items(chats, key = { "archived_${it.jid}" }, contentType = { "archived_chat_row" }) { chat ->
                     Column(modifier = Modifier.then(if (reducedMotion) Modifier else Modifier.animateItem(placementSpec = homeRowPlacementSpec()))) {
                         ChatListRow(
                             chat = chat,
@@ -4598,6 +4650,24 @@ private fun homeRowPlacementSpec() = androidx.compose.animation.core.spring(
     visibilityThreshold = androidx.compose.ui.unit.IntOffset.VisibilityThreshold
 )
 
+private val ChatRowOuterShape = RoundedCornerShape(WuppRadius.Large)
+private val ChatRowInnerShape = RoundedCornerShape(WuppRadius.XSmall)
+
+internal fun shouldRecordLiveHomeBackdrop(
+    classicFlatLook: Boolean,
+    navBarStyle: HomeNavStyle,
+    archivedScreenOpen: Boolean,
+    settingsScreenOpen: Boolean,
+    hasAnySelection: Boolean,
+    peekActive: Boolean
+): Boolean = !classicFlatLook && (
+    (!archivedScreenOpen && !settingsScreenOpen && navBarStyle == HomeNavStyle.LIQUID_GLASS) ||
+        archivedScreenOpen ||
+        settingsScreenOpen ||
+        hasAnySelection ||
+        peekActive
+    )
+
 @Composable
 internal fun ChatListRow(
     chat: ChatEntity,
@@ -4629,21 +4699,40 @@ internal fun ChatListRow(
     val homeAccent = homeAppearance.accentStyle.resolveWithTheme(colors.isDark)
     val selfChat = LocalSelfChatIdentity.current
     val isSelfChat = !chat.isGroup && selfChat.isSelfChat(chat.jid)
-    // Unified inbox: chats from another account get a thin line in that account's color on the
-    // row's edge. The account in use gets nothing, so the usual case stays clean (null while only
-    // one account is connected).
-    val otherAccount = com.wa.beastclient.ui.components.LocalUnifiedInbox.current.badgeFor(chat.jid)
-        ?.takeUnless { it.isThisAccount }
-    val otherAccountDescription = otherAccount?.let {
+    // Unified inbox: when more than one account is connected and this account has an inbox color,
+    // its chats get a softly faded edge gradient on the start edge (null if "No color" or single-account).
+    val accountBadge = com.wa.beastclient.ui.components.LocalUnifiedInbox.current.badgeFor(chat.jid)
+    val accountEdgeColor = accountBadge?.color
+    val accountBadgeDescription = accountBadge?.let {
         stringResource(R.string.unified_account_badge_description, it.label)
     }
     val rowInteraction = remember { MutableInteractionSource() }
-    // Finger down on the row: start loading this chat so it opens with messages ready.
+    val pressProgress = remember(chat.jid) { Animatable(0f) }
+    val pressMotionSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val latestPressSpec = rememberUpdatedState(pressMotionSpec)
+    val latestReducedMotion = rememberUpdatedState(reducedMotion)
+    // Finger down on the row: prewarm this chat and drive press scale/corner morph in draw phase.
     val prewarmChat = com.wa.beastclient.ui.navigation.LocalChatPrewarm.current
     LaunchedEffect(rowInteraction, chat.jid) {
+        var animJob: kotlinx.coroutines.Job? = null
         rowInteraction.interactions.collect { interaction ->
-            if (interaction is androidx.compose.foundation.interaction.PressInteraction.Press) {
-                prewarmChat(chat.jid)
+            when (interaction) {
+                is PressInteraction.Press -> {
+                    prewarmChat(chat.jid)
+                    animJob?.cancel()
+                    animJob = launch {
+                        if (latestReducedMotion.value) pressProgress.snapTo(1f)
+                        else pressProgress.animateTo(1f, latestPressSpec.value)
+                    }
+                }
+                is PressInteraction.Release,
+                is PressInteraction.Cancel -> {
+                    animJob?.cancel()
+                    animJob = launch {
+                        if (latestReducedMotion.value) pressProgress.snapTo(0f)
+                        else pressProgress.animateTo(0f, latestPressSpec.value)
+                    }
+                }
             }
         }
     }
@@ -4660,35 +4749,16 @@ internal fun ChatListRow(
     val unreadHighlight = chat.unreadCount > 0 && !chat.isMuted
     // Side by side on a wide screen: the chat open on the right is marked in the list.
     val openInPane = com.wa.beastclient.ui.navigation.LocalWuppOpenChatJid.current == chat.jid
-    val rowBg by animateColorAsState(
-        targetValue = when {
-            selected -> scheme.secondaryContainer
-            openInPane -> scheme.surfaceContainerHighest
-            unreadHighlight -> homeAccent.copy(alpha = 0.10f).compositeOver(cardBaseBg)
-            else -> cardBaseBg
-        },
-        animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "chat_row_selection_bg"
-    )
-    val rowPressed by rowInteraction.collectIsPressedAsState()
+    val rowBg = when {
+        selected -> scheme.secondaryContainer
+        openInPane -> scheme.surfaceContainerHighest
+        unreadHighlight -> homeAccent.copy(alpha = 0.10f).compositeOver(cardBaseBg)
+        else -> cardBaseBg
+    }
     val outerRadius = WuppRadius.Large
     val innerRadius = WuppRadius.XSmall
     // Selected, pressed and unread rows are fully rounded, so the highlight reads as one soft card.
-    val fullyRounded = selected || rowPressed || unreadHighlight
-    val rowRadiusTop by animateDpAsState(
-        targetValue = if (fullyRounded) outerRadius else innerRadius,
-        animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "chat_row_radius_top"
-    )
-    val rowRadiusBottom by animateDpAsState(
-        targetValue = if (fullyRounded) outerRadius else innerRadius,
-        animationSpec = if (reducedMotion) tween(0) else MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "chat_row_radius_bottom"
-    )
-    // Clamp so a corner can never go negative (Compose throws on that), whatever the spring.
-    val top = rowRadiusTop.coerceAtLeast(0.dp)
-    val bottom = rowRadiusBottom.coerceAtLeast(0.dp)
-    val rowShape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    val restingRounded = selected || unreadHighlight
     val avatarSize = if (compactRows) minOf(46, homeAppearance.avatarSizeDp).dp else homeAppearance.avatarSizeDp.dp
     val rowVerticalPad = if (compactRows) minOf(6f, homeAppearance.rowDensity.verticalPadDp).dp else homeAppearance.rowDensity.verticalPadDp.dp
     val rowHeight = (avatarSize.value + rowVerticalPad.value * 2f + if (homeAppearance.previewMaxLines > 1) 14f else 4f).dp
@@ -4699,17 +4769,34 @@ internal fun ChatListRow(
         modifier = Modifier
             .fillMaxWidth()
             .onGloballyPositioned { coords -> onBoundsChanged(coords.boundsInRoot()) }
-            .then(if (reducedMotion) Modifier else Modifier.expressivePressScale(rowInteraction, pressedScale = 0.985f))
             .padding(horizontal = 4.dp, vertical = 1.dp)
-            .clip(rowShape)
+            .graphicsLayer {
+                val p = pressProgress.value
+                val s = if (reducedMotion) 1f else 1f - 0.015f * p
+                scaleX = s
+                scaleY = s
+                clip = true
+                shape = when {
+                    restingRounded || p >= 0.999f -> ChatRowOuterShape
+                    p <= 0.001f -> ChatRowInnerShape
+                    else -> RoundedCornerShape(
+                        androidx.compose.ui.unit.lerp(innerRadius, outerRadius, p).coerceAtLeast(0.dp)
+                    )
+                }
+            }
             .height(rowHeight)
             .background(rowBg)
             .then(
-                if (otherAccount != null && otherAccountDescription != null) {
+                if (accountEdgeColor != null) {
+                    Modifier.accountEdgeStripe(accountEdgeColor)
+                } else {
                     Modifier
-                        .accountEdgeStripe(otherAccount.color)
-                        // Read after the chat name, so TalkBack users still hear whose chat it is.
-                        .semantics { stateDescription = otherAccountDescription }
+                }
+            )
+            .then(
+                if (accountBadgeDescription != null) {
+                    // Read after the chat name, so TalkBack users still hear whose chat it is.
+                    Modifier.semantics { stateDescription = accountBadgeDescription }
                 } else {
                     Modifier
                 }
@@ -5034,7 +5121,6 @@ internal fun ChatListRow(
                                 val badgeBg = if (chat.isMuted) scheme.surfaceContainerHighest else homeAccent
                                 Box(
                                     modifier = Modifier
-                                        .animateContentSize()
                                         .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
                                         .clip(CircleShape)
                                         .background(badgeBg)
@@ -5051,7 +5137,6 @@ internal fun ChatListRow(
                             HomeBadgeStyle.SOFT_TINT -> {
                                 Box(
                                     modifier = Modifier
-                                        .animateContentSize()
                                         .clip(RoundedCornerShape(WuppRadius.Medium))
                                         .background(homeAccent.copy(alpha = 0.18f))
                                         .padding(horizontal = 7.dp, vertical = 2.dp),
@@ -5242,7 +5327,7 @@ private fun ChannelsTabContent(
                 )
             }
         } else {
-            items(filteredChannels, key = { "channel_tab_${it.jid}" }) { ch ->
+            items(filteredChannels, key = { "channel_tab_${it.jid}" }, contentType = { "channel_row" }) { ch ->
                 val isSelected = ch.jid == singleSelectedChatJid || ch.jid in selectedChatJids
                 ChannelListRow(
                     channel = ch,
@@ -5360,7 +5445,8 @@ private fun UpdatesStatusTab(
     val playingCardKeys by remember(listState) {
         derivedStateOf {
             val rows = currentGridRowCards
-            if (rows.isEmpty()) return@derivedStateOf emptySet<Any>()
+            val videoKeys = currentVideoCardKeys
+            if (rows.isEmpty() || videoKeys.isEmpty()) return@derivedStateOf emptySet<Any>()
             val info = listState.layoutInfo
             val rowsInView = StatusPreview.cardsInView(
                 info.visibleItemsInfo
@@ -5370,10 +5456,9 @@ private fun UpdatesStatusTab(
                 // The bottom padding sits under the nav bar, so it doesn't count as on screen.
                 info.viewportEndOffset - info.afterContentPadding
             )
-            StatusPreview.playingCardKeys(rowsInView.flatMap { rows[it].orEmpty() }, currentVideoCardKeys)
+            StatusPreview.playingCardKeys(rowsInView.flatMap { rows[it].orEmpty() }, videoKeys)
         }
     }
-    val cardVideosRunning = !listState.isScrollInProgress
 
     LazyColumn(
         state = listState,
@@ -5561,7 +5646,7 @@ private fun UpdatesStatusTab(
                     )
                 }
             } else {
-                items(groupedStatuses, key = { "status_vert_${it.senderKey}" }) { summary ->
+                items(groupedStatuses, key = { "status_vert_${it.senderKey}" }, contentType = { "status_vertical_row" }) { summary ->
                     val st = summary.representativeStatus
                     val senderChat = resolveStatusSenderChat(st.senderJid, chatsByJid, chatsByUser)
                     val norm = normalizeStatusSenderJid(st.senderJid)
@@ -5648,6 +5733,7 @@ private fun UpdatesStatusTab(
                         val cardModifier = Modifier
                             .weight(1f)
                             .aspectRatio(STATUS_GRID_CARD_ASPECT)
+                        val playThisVideo = videosOn && cardKey in playingCardKeys
                         if (summary == null) {
                             AddStatusStoryCard(
                                 latestOwnStatus = latestOwnStatus,
@@ -5657,8 +5743,8 @@ private fun UpdatesStatusTab(
                                 onOpenOwnStatus = { latestOwnStatus?.let(onOpenStatus) },
                                 onAddStatus = { onAddStatus(StatusComposerMode.MEDIA) },
                                 modifier = cardModifier,
-                                playVideo = videosOn && cardKey in playingCardKeys,
-                                videoRunning = cardVideosRunning
+                                playVideo = playThisVideo,
+                                videoRunning = playThisVideo && !listState.isScrollInProgress
                             )
                         } else {
                             val st = summary.representativeStatus
@@ -5676,8 +5762,8 @@ private fun UpdatesStatusTab(
                                 latestTimestamp = summary.latestTimestamp,
                                 onClick = { onOpenStatus(st) },
                                 modifier = cardModifier,
-                                playVideo = videosOn && cardKey in playingCardKeys,
-                                videoRunning = cardVideosRunning
+                                playVideo = playThisVideo,
+                                videoRunning = playThisVideo && !listState.isScrollInProgress
                             )
                         }
                     }
@@ -5708,7 +5794,7 @@ private fun UpdatesStatusTab(
                     )
                 }
             } else {
-                items(filteredChannels, key = { "channel_${it.jid}" }) { ch ->
+                items(filteredChannels, key = { "channel_${it.jid}" }, contentType = { "channel_row" }) { ch ->
                     val isSelected = ch.jid == singleSelectedChatJid || ch.jid in selectedChatJids
                     ChannelListRow(
                         channel = ch,
@@ -7073,7 +7159,7 @@ private fun ToolsVaultTab(
     val allChats by viewModel.allChats.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val activeAccountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
-    val isSwitchingAccount by viewModel.isSwitchingAccount.collectAsStateWithLifecycle()
+    val isManagingAccount by viewModel.isManagingAccount.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val includePreReleases by viewModel.includePreReleases.collectAsStateWithLifecycle()
     val autoUpdateEnabled by viewModel.autoUpdateEnabled.collectAsStateWithLifecycle()
@@ -7120,7 +7206,7 @@ private fun ToolsVaultTab(
         }
     }
     var infoDialogContent by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var showAccountSwitcherSheet by remember { mutableStateOf(false) }
+    var showAccountsSheet by remember { mutableStateOf(false) }
     var showProfileEditorDialog by remember { mutableStateOf(false) }
     var showDiagnosticsLogsDialog by rememberSaveable { mutableStateOf(false) }
     var pendingViewOnceModeToggle by remember { mutableStateOf<Boolean?>(null) }
@@ -7587,27 +7673,32 @@ private fun ToolsVaultTab(
 
             if (showAccountSection) {
                 item(key = "patch_section_account_privacy") {
-                    val activeAccount = accounts.firstOrNull { it.id == activeAccountId } ?: accounts.firstOrNull()
-                    val acctSubtitle = buildString {
-                        if (activeAccount != null) {
-                            append(activeAccount.displayTitle)
-                            val phone = activeAccount.displayPhone
-                            if (phone.isNotBlank()) {
-                                append(" (")
-                                append(phone)
-                                append(")")
+                    val acctSubtitle = if (accounts.size <= 1) {
+                        val single = accounts.firstOrNull()
+                        buildString {
+                            if (single != null) {
+                                append(single.displayTitle)
+                                val phone = single.displayPhone
+                                if (phone.isNotBlank()) {
+                                    append(" (")
+                                    append(phone)
+                                    append(")")
+                                }
+                                append(" · ")
                             }
-                            append(" · ")
+                            append(appString(R.string.home_1_account_tap_to_add))
                         }
-                        append(if (accounts.size == 1) appString(R.string.home_1_account_tap_to_add) else appString(R.string.home_accounts, accounts.size))
+                    } else {
+                        val names = accounts.joinToString(", ") { it.displayTitle }
+                        "$names · ${appString(R.string.home_accounts, accounts.size)}"
                     }
                     ExpressiveSegmentedGroup(title = stringResource(R.string.settings_section_account_privacy)) {
                         ExpressiveSegmentedActionRow(
                             icon = WuppGlyphs.AccountSwitch,
-                            title = appString(R.string.home_switch_or_add_whatsapp_account),
+                            title = appString(R.string.home_manage_whatsapp_accounts),
                             subtitle = acctSubtitle,
                             position = ExpressiveSegmentPosition.TOP,
-                            onClick = { showAccountSwitcherSheet = true }
+                            onClick = { showAccountsSheet = true }
                         )
                         ExpressiveSegmentedActionRow(
                             icon = WuppGlyphs.PrivacyKey,
@@ -9180,16 +9271,17 @@ private fun ToolsVaultTab(
         )
     }
 
-    if (showAccountSwitcherSheet) {
-        AccountSwitcherSheet(
+    if (showAccountsSheet) {
+        AccountsSheet(
             accounts = accounts,
-            activeAccountId = activeAccountId,
-            isSwitching = isSwitchingAccount,
-            onSelectAccount = { viewModel.switchAccount(it) },
-            onAddAccount = { viewModel.addAndSwitchAccount(it) },
+            mainAccountId = activeAccountId,
+            mainAccountConnected = bridgeStatus.isLoggedIn,
+            isBusy = isManagingAccount,
+            onAddAccount = { viewModel.addAccountAndLink(it) },
+            onLinkAccount = { viewModel.linkAccount(it) },
             onRenameAccount = { id, label -> viewModel.renameAccount(id, label) },
-            onRemoveAccount = { viewModel.removeInactiveAccount(it) },
-            onDismiss = { showAccountSwitcherSheet = false }
+            onRemoveAccount = { viewModel.removeAccount(it) },
+            onDismiss = { showAccountsSheet = false }
         )
     }
 
@@ -10166,23 +10258,6 @@ internal fun HomeFilterBar(
     ) {
         if (segments.isNotEmpty()) {
             HomeFilterButtonGroup(segments = segments, reducedMotion = reducedMotion)
-        }
-        val unifiedUi = com.wa.beastclient.ui.components.LocalUnifiedInbox.current
-        if (unifiedUi.active) {
-            unifiedUi.badges.values.forEach { badge ->
-                key(badge.accountId) {
-                    com.wa.beastclient.ui.components.AccountFilterChip(
-                        badge = badge,
-                        selected = unifiedUi.filter == badge.accountId,
-                        accent = MaterialTheme.colorScheme.primary,
-                        reducedMotion = reducedMotion,
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                            unifiedUi.onToggleFilter(badge.accountId)
-                        }
-                    )
-                }
-            }
         }
         // Same height, tonal color and press shape-morph as the filter buttons beside it.
         FilledTonalIconButton(

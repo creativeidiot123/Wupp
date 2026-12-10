@@ -86,6 +86,53 @@ class UnifiedInboxTest {
         assertEquals(2, base.all.size)
     }
 
+    @Test
+    fun `unified inbox badges resolve equally for primary and extra accounts`() {
+        val primary = com.wa.beastclient.ui.components.UnifiedAccountBadge(
+            accountId = "default",
+            label = "Personal",
+            color = androidx.compose.ui.graphics.Color(0xFF1E88E5)
+        )
+        val work = com.wa.beastclient.ui.components.UnifiedAccountBadge(
+            accountId = "acc_2",
+            label = "Work",
+            color = androidx.compose.ui.graphics.Color(0xFFE53935)
+        )
+        val singleUi = com.wa.beastclient.ui.components.UnifiedInboxUi(
+            badges = mapOf("default" to primary),
+            thisAccountId = "default"
+        )
+        assertFalse(singleUi.active)
+        assertNull(singleUi.badgeFor("12345@s.whatsapp.net"))
+
+        val mergedUi = com.wa.beastclient.ui.components.UnifiedInboxUi(
+            badges = linkedMapOf("default" to primary, "acc_2" to work),
+            thisAccountId = "default"
+        )
+        assertTrue(mergedUi.active)
+        assertEquals(primary, mergedUi.badgeFor("12345@s.whatsapp.net"))
+        assertEquals(work, mergedUi.badgeFor(UnifiedJid.encode("acc_2", "12345@s.whatsapp.net")))
+    }
+
+    @Test
+    fun `accountInboxColorOrNull supports no-color sentinel, custom color, and automatic fallback`() {
+        val noColor = WuppAccount(id = "default", label = "Personal", color = ACCOUNT_COLOR_NONE)
+        assertNull(com.wa.beastclient.ui.components.accountInboxColorOrNull(noColor, listIndex = 0))
+
+        val autoColor = WuppAccount(id = "acc_2", label = "Work", color = null)
+        assertEquals(
+            com.wa.beastclient.ui.components.accountBadgeColor(1),
+            com.wa.beastclient.ui.components.accountInboxColorOrNull(autoColor, listIndex = 1)
+        )
+
+        val customArgb = 0xFF8E24AA.toInt()
+        val customColor = WuppAccount(id = "acc_3", label = "Alt", color = customArgb)
+        assertEquals(
+            androidx.compose.ui.graphics.Color(customArgb),
+            com.wa.beastclient.ui.components.accountInboxColorOrNull(customColor, listIndex = 2)
+        )
+    }
+
     /** Minimal in-memory SharedPreferences for plain JVM tests. */
     private class MapPrefs(private val map: MutableMap<String, Any?> = mutableMapOf()) : SharedPreferences {
         override fun getAll(): MutableMap<String, *> = HashMap(map)

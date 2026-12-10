@@ -676,6 +676,18 @@ internal fun calendarDaysAgo(
     return (dayIndex(nowMs) - dayIndex(epochMs)).coerceAtLeast(0L).coerceAtMost(100_000L).toInt()
 }
 
+@Volatile private var cachedShortDateLocale: Locale? = null
+@Volatile private var cachedShortDatePattern: String = "d/M/yy"
+
+private fun shortDatePatternFor(locale: Locale): String {
+    if (cachedShortDateLocale == locale) return cachedShortDatePattern
+    val pattern = (java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT, locale) as? java.text.SimpleDateFormat)
+        ?.toPattern() ?: "d/M/yy"
+    cachedShortDateLocale = locale
+    cachedShortDatePattern = pattern
+    return pattern
+}
+
 /**
  * The time on the right of a chat row, like WhatsApp: the clock for today, "Yesterday", the day
  * name for the past week ("Wednesday"), then a short date ("12/1/26", in the phone's own order).
@@ -694,9 +706,7 @@ fun formatChatListTime(
         days < 7 -> com.wa.beastclient.core.i18n.DateFormatCache.format("EEEE", epochMs)
         else -> {
             val locale = Locale.getDefault()
-            val pattern = (java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT, locale) as? java.text.SimpleDateFormat)
-                ?.toPattern() ?: "d/M/yy"
-            com.wa.beastclient.core.i18n.DateFormatCache.format(pattern, epochMs, locale)
+            com.wa.beastclient.core.i18n.DateFormatCache.format(shortDatePatternFor(locale), epochMs, locale)
         }
     }
 }

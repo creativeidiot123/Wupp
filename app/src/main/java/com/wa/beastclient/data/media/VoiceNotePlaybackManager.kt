@@ -575,7 +575,7 @@ object VoiceNotePlaybackManager {
         runCatching {
             ensureChannel(context)
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            val openAppIntent = Intent(context, com.wa.beastclient.domain.accounts.ProcessSlot.mainActivityClass()).apply {
+            val openAppIntent = Intent(context, com.wa.beastclient.MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             val openAppPi = PendingIntent.getActivity(

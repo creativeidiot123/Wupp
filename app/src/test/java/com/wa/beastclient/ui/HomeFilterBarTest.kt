@@ -114,4 +114,60 @@ class HomeFilterBarTest {
         )
         assertEquals(DEFAULT_FILTER_BAR_ORDER - "LOCKED", keys)
     }
+
+    @Test
+    fun accountFilters_canBeReorderedHiddenAndPersisted() {
+        val cfg = HomeAppearanceConfig(
+            filterBarOrder = listOf("account:acc_2", "GROUPS", "account:default", "PEOPLE"),
+            hiddenFilters = setOf("UNREAD", "account:acc_2")
+        )
+        val back = deserializeHomeAppearance(serializeHomeAppearance(cfg))
+        assertEquals(listOf("account:acc_2", "GROUPS", "account:default", "PEOPLE"), back.filterBarOrder.take(4))
+        assertTrue("account:acc_2" in back.hiddenFilters)
+
+        val visible = filterBarKeys(
+            order = back.filterBarOrder,
+            hiddenFilters = back.hiddenFilters,
+            listIds = emptyList(),
+            groupFilterMode = null,
+            hasLockedChats = false,
+            accountIds = listOf("default", "acc_2")
+        )
+        assertEquals(listOf("GROUPS", "account:default", "PEOPLE", "FAVORITES", "DELETED", "EDITED"), visible)
+
+        // When a hidden account filter is currently selected, it stays visible so it can be tapped off.
+        val visibleWithSelected = filterBarKeys(
+            order = back.filterBarOrder,
+            hiddenFilters = back.hiddenFilters,
+            listIds = emptyList(),
+            groupFilterMode = null,
+            hasLockedChats = false,
+            accountIds = listOf("default", "acc_2"),
+            selectedAccountId = "acc_2"
+        )
+        assertEquals("account:acc_2", visibleWithSelected.first())
+
+        // In the editor, all connected accounts appear in their saved order so they can be rearranged or toggled.
+        val editorKeys = filterBarKeys(
+            order = back.filterBarOrder,
+            hiddenFilters = back.hiddenFilters,
+            listIds = emptyList(),
+            groupFilterMode = null,
+            hasLockedChats = false,
+            includeHidden = true,
+            accountIds = listOf("default", "acc_2")
+        )
+        assertEquals(listOf("account:acc_2", "GROUPS", "account:default", "PEOPLE"), editorKeys.take(4))
+
+        // Single-account setups never emit account filter buttons.
+        val singleAccount = filterBarKeys(
+            order = back.filterBarOrder,
+            hiddenFilters = emptySet(),
+            listIds = emptyList(),
+            groupFilterMode = null,
+            hasLockedChats = false,
+            accountIds = listOf("default")
+        )
+        assertTrue(singleAccount.none { it.startsWith("account:") })
+    }
 }

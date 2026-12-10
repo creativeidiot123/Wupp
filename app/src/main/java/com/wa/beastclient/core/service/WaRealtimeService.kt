@@ -352,7 +352,16 @@ open class WaRealtimeService : Service() {
     @Volatile
     private var lastStatusSweepElapsedMs: Long = 0L
     private var mediaKeepJob: Job? = null
+    private data class ActiveTyper(
+        val senderKey: String,
+        val name: String,
+        val senderJid: String,
+        val stateText: String,
+        val updatedAtMs: Long
+    )
+
     private val typingExpiryJobs = ConcurrentHashMap<String, Job>()
+    private val activeTypersByChat = ConcurrentHashMap<String, ConcurrentHashMap<String, ActiveTyper>>()
     private var postConnectSyncJob: Job? = null
     private var missingAvatarSyncJob: Job? = null
     private val pendingReactions = ConcurrentHashMap<String, MutableList<JSONObject>>()
@@ -868,6 +877,7 @@ open class WaRealtimeService : Service() {
         }
         typingExpiryJobs.values.forEach { it.cancel() }
         typingExpiryJobs.clear()
+        activeTypersByChat.clear()
         _typingSenderNames.value = emptyMap()
         _typingSenderJids.value = emptyMap()
         if (drainEventChannels) {
@@ -979,6 +989,7 @@ open class WaRealtimeService : Service() {
                     ownJid = effectiveOwnJid
                 )
                 AccountManager.setActiveAccount(appCtx, resolution.newAccountId)
+                AccountSlots.reconcileAsync(appCtx)
                 dao = WaUiDatabase.getInstance(appCtx).waDao()
                 reloadAccountScopedManagers(appCtx)
                 launchStartupMaintenance()
@@ -2629,7 +2640,7 @@ open class WaRealtimeService : Service() {
         drainPendingPins(msg.id)
         drainPendingRevokes(msg.id)
         if (!isSync && !msg.isFromMe) {
-            clearTypingOnIncomingMessage(msg.chatJid)
+            clearTypingOnIncomingMessage(msg.chatJid, msg.senderJid)
         }
         if (dao.getChat(msg.chatJid)?.avatarPath.isNullOrBlank()) {
             requestSingleAvatarIfNeeded(msg.chatJid)
@@ -3599,6 +3610,18 @@ open class WaRealtimeService : Service() {
         )
     }
 
+    private suspend fun syncChatTypingDisplay(chatJid: String) {
+        val active = activeTypersByChat[chatJid]?.values?.maxByOrNull { it.updatedAtMs }
+        if (active != null) {
+            dao.updateChatTypingState(chatJid, active.stateText)
+            setTypingSenderName(chatJid, active.name, senderJid = active.senderJid)
+        } else {
+            activeTypersByChat.remove(chatJid)
+            dao.updateChatTypingState(chatJid, "")
+            setTypingSenderName(chatJid, "")
+        }
+    }
+
     private suspend fun handleChatPresence(json: JSONObject) {
         val rawChat = stripJidDevice(json.optString("chatJid"))
         val altChat = stripJidDevice(json.optString("altChatJid"))
@@ -3615,38 +3638,75 @@ open class WaRealtimeService : Service() {
             state == "composing" -> TYPING_STATE_TYPING
             else -> ""
         }
-        typingExpiryJobs.remove(chatJid)?.cancel()
-        dao.updateChatTypingState(chatJid, text)
-        // Groups: remember who is typing, so the typing bubble can show their name.
         val isGroupChat = chatJid.endsWith("@g.us")
-        if (isGroupChat && text.isNotBlank() && rawSender.isNotBlank()) {
-            val sender = canonicalizeAndMergeAlias(rawSender, altSender).ifBlank { rawSender }
-            val name = resolveSenderNameLocally(sender, altSender, "", chatJid).trim()
-            setTypingSenderName(
-                chatJid,
-                name.takeIf { DeviceContactFallbackResolver.isUsableDisplayName(it, sender, altSender) }.orEmpty(),
-                senderJid = sender
-            )
+        val sender = if (isGroupChat && rawSender.isNotBlank()) {
+            canonicalizeAndMergeAlias(rawSender, altSender).ifBlank { rawSender }
         } else {
-            setTypingSenderName(chatJid, "")
+            ""
         }
+        val senderKey = if (isGroupChat && sender.isNotBlank()) sender else chatJid
+        val jobKey = "$chatJid|$senderKey"
+        typingExpiryJobs.remove(jobKey)?.cancel()
         if (text.isNotBlank()) {
+            val displayName = if (isGroupChat && sender.isNotBlank()) {
+                val resolved = resolveSenderNameLocally(sender, altSender, "", chatJid).trim()
+                resolved.takeIf { DeviceContactFallbackResolver.isUsableDisplayName(it, sender, altSender) }.orEmpty()
+            } else {
+                ""
+            }
+            val chatTypers = activeTypersByChat.computeIfAbsent(chatJid) { ConcurrentHashMap() }
+            chatTypers[senderKey] = ActiveTyper(
+                senderKey = senderKey,
+                name = displayName,
+                senderJid = if (isGroupChat) sender else "",
+                stateText = text,
+                updatedAtMs = System.currentTimeMillis()
+            )
+            syncChatTypingDisplay(chatJid)
             // Shown until they stop ("paused"), their message arrives, or this safety timeout
             // passes without a fresh "typing" (they closed the app mid-sentence).
-            typingExpiryJobs[chatJid] = serviceScope.launch {
+            typingExpiryJobs[jobKey] = serviceScope.launch {
                 delay(TYPING_SAFETY_TIMEOUT_MS)
-                dao.updateChatTypingState(chatJid, "")
-                setTypingSenderName(chatJid, "")
-                typingExpiryJobs.remove(chatJid)
+                activeTypersByChat[chatJid]?.remove(senderKey)
+                typingExpiryJobs.remove(jobKey)
+                syncChatTypingDisplay(chatJid)
             }
+        } else {
+            if (isGroupChat && sender.isNotBlank()) {
+                activeTypersByChat[chatJid]?.remove(senderKey)
+            } else {
+                activeTypersByChat.remove(chatJid)
+                val prefix = "$chatJid|"
+                typingExpiryJobs.keys.filter { it.startsWith(prefix) }.forEach { key ->
+                    typingExpiryJobs.remove(key)?.cancel()
+                }
+            }
+            syncChatTypingDisplay(chatJid)
         }
     }
 
-    /** Their message arrived, so they're done typing it: drop the typing state right away. */
-    private suspend fun clearTypingOnIncomingMessage(chatJid: String) {
-        if (typingExpiryJobs.remove(chatJid)?.also { it.cancel() } == null) return
-        dao.updateChatTypingState(chatJid, "")
-        setTypingSenderName(chatJid, "")
+    /** Their message arrived, so they're done typing it: drop their typing state right away. */
+    private suspend fun clearTypingOnIncomingMessage(chatJid: String, senderJid: String = "") {
+        val isGroupChat = chatJid.endsWith("@g.us")
+        val cleanSender = stripJidDevice(senderJid)
+        if (isGroupChat && cleanSender.isNotBlank()) {
+            val canonicalSender = canonicalizeAndMergeAlias(cleanSender, "").ifBlank { cleanSender }
+            val jobKey = "$chatJid|$canonicalSender"
+            val hadJob = typingExpiryJobs.remove(jobKey)?.also { it.cancel() } != null
+            val removedTyper = activeTypersByChat[chatJid]?.remove(canonicalSender) != null
+            if (!hadJob && !removedTyper) return
+            syncChatTypingDisplay(chatJid)
+        } else {
+            val prefix = "$chatJid|"
+            var clearedAny = activeTypersByChat.remove(chatJid) != null
+            typingExpiryJobs.keys.filter { it.startsWith(prefix) }.forEach { key ->
+                if (typingExpiryJobs.remove(key)?.also { it.cancel() } != null) {
+                    clearedAny = true
+                }
+            }
+            if (!clearedAny) return
+            syncChatTypingDisplay(chatJid)
+        }
     }
 
     /**
@@ -5932,7 +5992,12 @@ open class WaRealtimeService : Service() {
          * connected (the unified inbox). Null otherwise, so single-account users see no change.
          */
         internal fun unifiedAccountLabel(): String? {
-            val othersConnected = if (ProcessSlot.isSlot) true else AccountSlots.hostedAccounts.value.isNotEmpty()
+            val othersConnected = if (ProcessSlot.isSlot) {
+                true
+            } else {
+                val linkedIds = AccountManager.accounts.value.filter { it.ownJid.isNotBlank() }.map { it.id }.toSet()
+                AccountSlots.hostedAccounts.value.values.any { it in linkedIds }
+            }
             if (!othersConnected) return null
             return AccountManager.getActiveAccount().displayTitle.takeIf { it.isNotBlank() }
         }
@@ -8732,7 +8797,12 @@ open class WaRealtimeService : Service() {
 
         private val accountSwitchInFlight = AtomicBoolean(false)
 
-        suspend fun switchActiveAccount(
+        /**
+         * Internal host-account migration for the main process (e.g. moving the primary account
+         * back into the main process before deleting a secondary account that an older version
+         * left hosted there). Not exposed as user-facing account switching.
+         */
+        internal suspend fun migrateHostAccountInternal(
             context: Context,
             targetAccountId: String
         ): Result<Unit> = withContext(Dispatchers.IO) {

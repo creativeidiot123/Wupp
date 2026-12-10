@@ -23,7 +23,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -211,6 +211,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -234,6 +235,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.boundsInRoot
@@ -346,6 +348,7 @@ import com.wa.beastclient.ui.components.OutboundMediaPreviewDialog
 import com.wa.beastclient.ui.components.PerChatQuickControlsSheet
 import com.wa.beastclient.ui.components.PinDurationDialog
 import com.wa.beastclient.ui.components.PinnedMessageBanner
+import com.wa.beastclient.ui.components.PinnedMessagesSheet
 import com.wa.beastclient.ui.components.QuotedPreview
 import com.wa.beastclient.ui.components.ProfilePhotoLightbox
 import com.wa.beastclient.ui.components.StagedOutboundMedia
@@ -361,7 +364,6 @@ import com.wa.beastclient.ui.components.WuppGlassBottomBar
 import com.wa.beastclient.ui.components.WuppGlassCircleButton
 import com.wa.beastclient.ui.components.WuppGlassContainer
 import com.wa.beastclient.ui.components.WuppGlassTopBar
-import com.wa.beastclient.ui.components.scrollEdgeFade
 import com.wa.beastclient.ui.components.wuppBackdropSource
 import com.wa.beastclient.ui.components.buildDocumentExportFileName
 import com.wa.beastclient.ui.components.deleteBeforeSelection
@@ -404,7 +406,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
@@ -475,6 +476,19 @@ fun ChatScreen(
         .collectAsStateWithLifecycle(initialValue = remember(chatJid) { viewModel.cachedChat(chatJid) })
     val contact by remember(chatJid) { viewModel.observeContact(chatJid) }.collectAsStateWithLifecycle(initialValue = null)
     val pinnedMessages by remember(chatJid) { viewModel.observePinnedMessages(chatJid) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    var activePinnedIndex by remember(chatJid) { mutableIntStateOf(0) }
+    var showPinnedMessagesSheet by remember(chatJid) { mutableStateOf(false) }
+    var dismissedPinnedKey by remember(chatJid) { mutableStateOf<String?>(null) }
+    val pinnedListKey = remember(pinnedMessages) { pinnedMessages.joinToString(",") { it.id } }
+    val isPinnedBannerDismissed = dismissedPinnedKey != null && dismissedPinnedKey == pinnedListKey
+    LaunchedEffect(pinnedMessages.size) {
+        if (pinnedMessages.isEmpty()) {
+            activePinnedIndex = 0
+            showPinnedMessagesSheet = false
+        } else if (activePinnedIndex > pinnedMessages.lastIndex) {
+            activePinnedIndex = 0
+        }
+    }
     var pinDurationDialogTarget by remember(chatJid) { mutableStateOf<MessageEntity?>(null) }
     val isChannel = chatJid.endsWith("@newsletter")
     // Who's typing here: the bubble under the newest message and the header line both use it.
@@ -498,8 +512,11 @@ fun ChatScreen(
         }
     }
     LaunchedEffect(chatJid, isGroupAnnounceLocked, bridgeStatus.connectionState) {
-        if (chatJid.endsWith("@g.us") && isGroupAnnounceLocked) {
-            groupAdminJids = viewModel.fetchGroupAdmins(chatJid)
+        if (chatJid.endsWith("@g.us")) {
+            val admins = viewModel.fetchGroupAdmins(chatJid)
+            if (admins.isNotEmpty() || groupAdminJids.isEmpty()) {
+                groupAdminJids = admins
+            }
         }
     }
     val isSelfGroupAdmin = remember(groupAdminJids, bridgeStatus.ownJid, bridgeStatus.ownLid) {
@@ -759,7 +776,21 @@ fun ChatScreen(
         }
     }
     // Stand-in height of the row with the unread line until it's measured (pill + a short message).
-    val unreadRowEstimatePx = with(LocalDensity.current) { 88.dp.roundToPx() }
+    val scrollDensity = LocalDensity.current
+    val unreadRowEstimatePx = with(scrollDensity) { 88.dp.roundToPx() }
+    // Keep the reading position while a message changes height, e.g. Meta AI typing a long
+    // answer (#415, #473). At the newest line the list follows the answer; scrolled up even a
+    // little, what you're reading stays still. Rows report their height while being measured
+    // and the correction is drawn in that same frame, then scrolled here. Purely local.
+    val readingPinnedSlopPx = with(scrollDensity) { 4.dp.roundToPx() }
+    val readingKeeper = remember(listState, readingPinnedSlopPx) {
+        ReadingPositionKeeper(listState, pinnedSlopPx = readingPinnedSlopPx)
+    }
+    LaunchedEffect(readingKeeper) {
+        snapshotFlow { readingKeeper.shiftPx }.collect { shift ->
+            if (shift != 0f) readingKeeper.settle()
+        }
+    }
     // Decode photo/video previews a few rows ahead of the scroll, so they appear instantly
     // and already at their real size instead of popping in.
     val screenSettled = LocalScreenSettled.current
@@ -778,6 +809,26 @@ fun ChatScreen(
     var scrollToBottomPending by remember(chatJid) { mutableStateOf(false) }
     var highlightedMessageId by remember(chatJid) { mutableStateOf<String?>(null) }
     var activeJumpJob by remember(chatJid) { mutableStateOf<Job?>(null) }
+    var activeScrollToLatestJob by remember(chatJid) { mutableStateOf<Job?>(null) }
+    val scrollToLatest: () -> Unit = {
+        activeJumpJob?.cancel()
+        activeJumpJob = null
+        if (activeScrollToLatestJob?.isActive != true) {
+            lateinit var job: Job
+            job = scope.launch {
+                try {
+                    readingKeeper.withoutCorrection {
+                        listState.smoothScrollToLatest(scrollDensity)
+                    }
+                } finally {
+                    if (activeScrollToLatestJob === job) {
+                        activeScrollToLatestJob = null
+                    }
+                }
+            }
+            activeScrollToLatestJob = job
+        }
+    }
     val quotedNotFoundLabel = stringResource(R.string.chat_quoted_not_found)
 
     LaunchedEffect(highlightedMessageId) {
@@ -790,14 +841,18 @@ fun ChatScreen(
     val jumpToQuotedMessage: (String) -> Unit = { rawQuotedId ->
         val qid = rawQuotedId.trim()
         if (qid.isNotEmpty()) {
+            activeScrollToLatestJob?.cancel()
+            activeScrollToLatestJob = null
             activeJumpJob?.cancel()
             activeJumpJob = scope.launch {
                 val immediateIdx = findLoadedQuotedItemIndex(pagedItems.itemSnapshotList, qid)
                 if (immediateIdx >= 0) {
-                    if (abs(immediateIdx - listState.firstVisibleItemIndex) <= 35) {
-                        listState.animateScrollToItem(immediateIdx)
-                    } else {
-                        listState.scrollToItem(immediateIdx)
+                    readingKeeper.withoutCorrection {
+                        if (abs(immediateIdx - listState.firstVisibleItemIndex) <= 14) {
+                            listState.animateScrollToItem(immediateIdx)
+                        } else {
+                            listState.scrollToItem(immediateIdx)
+                        }
                     }
                     highlightedMessageId = qid
                     return@launch
@@ -837,10 +892,12 @@ fun ChatScreen(
                 }
 
                 if (foundIdx >= 0) {
-                    if (abs(foundIdx - listState.firstVisibleItemIndex) <= 35) {
-                        listState.animateScrollToItem(foundIdx)
-                    } else {
-                        listState.scrollToItem(foundIdx)
+                    readingKeeper.withoutCorrection {
+                        if (abs(foundIdx - listState.firstVisibleItemIndex) <= 14) {
+                            listState.animateScrollToItem(foundIdx)
+                        } else {
+                            listState.scrollToItem(foundIdx)
+                        }
                     }
                     highlightedMessageId = qid
                 } else {
@@ -856,14 +913,18 @@ fun ChatScreen(
     val jumpToMentionMessage: (String) -> Unit = { rawMentionId ->
         val mid = rawMentionId.trim()
         if (mid.isNotEmpty()) {
+            activeScrollToLatestJob?.cancel()
+            activeScrollToLatestJob = null
             activeJumpJob?.cancel()
             activeJumpJob = scope.launch {
                 val immediateIdx = findLoadedQuotedItemIndex(pagedItems.itemSnapshotList, mid)
                 if (immediateIdx >= 0) {
-                    if (abs(immediateIdx - listState.firstVisibleItemIndex) <= 35) {
-                        listState.animateScrollToItem(immediateIdx)
-                    } else {
-                        listState.scrollToItem(immediateIdx)
+                    readingKeeper.withoutCorrection {
+                        if (abs(immediateIdx - listState.firstVisibleItemIndex) <= 14) {
+                            listState.animateScrollToItem(immediateIdx)
+                        } else {
+                            listState.scrollToItem(immediateIdx)
+                        }
                     }
                     highlightedMessageId = mid
                     viewModel.markMentionSeen(chatJid, mid)
@@ -904,10 +965,12 @@ fun ChatScreen(
                 }
 
                 if (foundIdx >= 0) {
-                    if (abs(foundIdx - listState.firstVisibleItemIndex) <= 35) {
-                        listState.animateScrollToItem(foundIdx)
-                    } else {
-                        listState.scrollToItem(foundIdx)
+                    readingKeeper.withoutCorrection {
+                        if (abs(foundIdx - listState.firstVisibleItemIndex) <= 14) {
+                            listState.animateScrollToItem(foundIdx)
+                        } else {
+                            listState.scrollToItem(foundIdx)
+                        }
                     }
                     highlightedMessageId = mid
                 }
@@ -1075,27 +1138,14 @@ fun ChatScreen(
             )
             if (scrollToBottomPending || newest.isFromMe || nearBottom) {
                 scrollToBottomPending = false
-                listState.animateScrollToItem(0)
+                scrollToLatest()
             }
         }
     }
-    // Keep the reading position while a message changes height, e.g. Meta AI typing a long
-    // answer (#415, #473). At the newest line the list follows the answer; scrolled up even a
-    // little, what you're reading stays still. Rows report their height while being measured
-    // and the correction is drawn in that same frame, then scrolled here. Purely local.
     val isBotChat = remember(chatJid) {
         chatJid.endsWith("@bot", ignoreCase = true) || com.wa.beastclient.core.service.MetaAiJids.isLegacy(chatJid)
     }
     val isMetaAiChat = isBotChat || com.wa.beastclient.core.service.MetaAiJids.isMetaAi(chatJid, chat?.name)
-    val readingPinnedSlopPx = with(LocalDensity.current) { 4.dp.roundToPx() }
-    val readingKeeper = remember(listState, readingPinnedSlopPx) {
-        ReadingPositionKeeper(listState, pinnedSlopPx = readingPinnedSlopPx)
-    }
-    LaunchedEffect(readingKeeper) {
-        snapshotFlow { readingKeeper.shiftPx }.collect { shift ->
-            if (shift != 0f) readingKeeper.settle()
-        }
-    }
     // Long texts open in place with "Read more"; the message's top stays where you were
     // reading. Meta AI's own answers show whole, like WhatsApp, so you can read them as typed.
     val expandedLongTexts = remember(chatJid) { mutableStateMapOf<String, Boolean>() }
@@ -1110,6 +1160,8 @@ fun ChatScreen(
         )
     }
     val allChats by viewModel.allChats.collectAsStateWithLifecycle()
+    val viewOnceDownloadAllowed = WaRealtimeService.isViewOnceDownloadAllowed(bridgeStatus.isAndroidCompanion)
+    val memberLabelVersion by MemberLabelStore.version.collectAsStateWithLifecycle()
     val unreadChatsCount = remember(allChats, stealthConfig.separateGroupsAndChats, chatJid) {
         allChats.count {
             !it.isCommunityParent &&
@@ -1136,6 +1188,24 @@ fun ChatScreen(
                     put(sJid, sName)
                 }
             }
+        }
+    }
+    val resolvePinnedSenderLabel: (MessageEntity) -> String = { targetMsg ->
+        when {
+            targetMsg.isFromMe -> appString(R.string.ui_call_you)
+            stealthConfig.hidesNamesIn(chatJid) -> ""
+            chat?.isGroup == true && !isChannel -> resolveSenderDisplayInfo(
+                rawJidOrText = targetMsg.senderJid,
+                explicitName = targetMsg.senderName,
+                isSelf = false,
+                participantMeta = participantMeta,
+                chatsByJid = chatsByJid,
+                senderPushByJid = senderPushByJid
+            ).primary.ifBlank { targetMsg.senderName }
+            isChannel -> ""
+            else -> chat?.name?.takeIf { it.isNotBlank() }
+                ?: contact?.name?.takeIf { it.isNotBlank() }
+                ?: targetMsg.senderName
         }
     }
     LaunchedEffect(chatJid, pagedItems.itemCount) {
@@ -1470,7 +1540,7 @@ fun ChatScreen(
                 replyTarget = null
                 draftValue = TextFieldValue("")
                 viewModel.saveChatDraft(chatJid, "")
-                scope.launch { listState.animateScrollToItem(0) }
+                scrollToLatest()
             }
         }
     }
@@ -1600,7 +1670,13 @@ fun ChatScreen(
     val overlayDensity = LocalDensity.current
     var bottomOverlayPx by remember { mutableIntStateOf(0) }
     val bottomOverlayInsetDp = if (bottomOverlayPx > 0) with(overlayDensity) { bottomOverlayPx.toDp() } else 58.dp
-    val messageBoundsInRoot = remember(chatJid) { mutableStateMapOf<String, androidx.compose.ui.geometry.Rect>() }
+    val messageBoundsInRoot = remember(chatJid) { HashMap<String, androidx.compose.ui.geometry.Rect>() }
+    val activeMessageBounds = remember(chatJid) { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val currentActionMenuTargetId = rememberUpdatedState(actionMenuTarget?.id)
+    LaunchedEffect(actionMenuTarget?.id) {
+        val targetId = actionMenuTarget?.id
+        activeMessageBounds.value = targetId?.let { messageBoundsInRoot[it] }
+    }
     // The album whose "see all" sheet is open: its message ids, oldest first.
     var albumSheetIds by remember(chatJid) { mutableStateOf<List<String>?>(null) }
     // What every photo of an album does: open, select, download, and where its tile sits for the
@@ -1620,7 +1696,12 @@ fun ChatScreen(
             onRequestDownload = { m -> viewModel.requestMediaDownload(m, userInitiated = true) },
             onAutoRequestDownload = { m -> viewModel.requestMediaDownload(m, userInitiated = false) },
             onShowAll = showAll,
-            onTileBounds = { id, rect -> messageBoundsInRoot[id] = rect }
+            onTileBounds = { id, rect ->
+                messageBoundsInRoot[id] = rect
+                if (id == currentActionMenuTargetId.value && activeMessageBounds.value != rect) {
+                    activeMessageBounds.value = rect
+                }
+            }
         )
     }
     var overlayOriginInRoot by remember { mutableStateOf(Offset.Zero) }
@@ -2327,6 +2408,16 @@ fun ChatScreen(
                                             viewModel.markChatReadExplicitly(chatJid)
                                         }
                                     )
+                                    if (pinnedMessages.isNotEmpty()) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.pinned_messages_sheet_title)) },
+                                            leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
+                                            onClick = {
+                                                showOverflow = false
+                                                showPinnedMessagesSheet = true
+                                            }
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = {
                                             Text(
@@ -2473,23 +2564,6 @@ fun ChatScreen(
                         }
                     }
                 }
-
-                AnimatedVisibility(
-                    visible = pinnedMessages.isNotEmpty() && actionMenuTarget == null,
-                    enter = fadeIn(topMotion.fastEffectsSpec()) + expandVertically(topMotion.fastSpatialSpec()),
-                    exit = fadeOut(topMotion.fastEffectsSpec()) + shrinkVertically(topMotion.fastSpatialSpec())
-                ) {
-                    PinnedMessageBanner(
-                        pinnedMessages = pinnedMessages,
-                        colors = colors,
-                        onMessageClick = { targetMsg ->
-                            jumpToQuotedMessage(targetMsg.id)
-                        },
-                        onUnpinClick = { targetMsg ->
-                            viewModel.unpinMessage(chatJid, targetMsg)
-                        }
-                    )
-                }
             }
         }
     ) { innerPadding ->
@@ -2497,6 +2571,14 @@ fun ChatScreen(
         // sheet below it with rounded top corners. Inside the sheet its own top edge is the start.
         val chatSheetTopDp = innerPadding.calculateTopPadding()
         val topBarInsetDp = 0.dp
+        val showPinnedBanner = pinnedMessages.isNotEmpty() &&
+            !isPinnedBannerDismissed &&
+            actionMenuTarget == null
+        val pinnedBannerTopClearance by animateDpAsState(
+            targetValue = if (showPinnedBanner) 68.dp else 0.dp,
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+            label = "pinned_banner_list_clearance"
+        )
         // The messages sheet always ends above the message bar with rounded bottom corners, so it
         // reads as one card between the header and the bar, both of which sit on the page color.
         // Same look with the keyboard up or down: no chat background showing under the bar.
@@ -2509,7 +2591,12 @@ fun ChatScreen(
                     .padding(bottom = bottomOverlayInsetDp + 4.dp)
                     .clip(RoundedCornerShape(WuppRadius.Sheet))
                     .then(
-                        if (!stealthConfig.classicFlatLook) {
+                        if (shouldRecordLiveChatBackdrop(
+                                classicFlatLook = stealthConfig.classicFlatLook,
+                                actionMenuOpen = actionMenuTarget != null,
+                                isRecordingVoice = isRecordingVoice
+                            )
+                        ) {
                             Modifier.wuppBackdropSource(wallpaperBackdropState)
                         } else {
                             Modifier
@@ -2553,20 +2640,42 @@ fun ChatScreen(
                             else -> chat?.name?.takeIf { it.isNotBlank() } ?: chatJid.substringBefore("@")
                         }
                         val typingJid = if (isGroupChat) typingSenderJids[chatJid].orEmpty() else chatJid
+                        val typingMeta = if (isGroupChat && typingJid.isNotBlank()) participantMeta[typingJid] else null
+                        val typingAltJid = typingMeta?.altJid.orEmpty()
+                        val typingAvatarPath = when {
+                            hideDps -> null
+                            isGroupChat -> typingMeta?.avatarPath?.takeIf { it.isNotBlank() }
+                                ?: chatsByJid[typingJid]?.avatarPath?.takeIf { it.isNotBlank() }
+                                ?: typingAltJid.takeIf { it.isNotBlank() }
+                                    ?.let { chatsByJid[it]?.avatarPath?.takeIf { p -> p.isNotBlank() } }
+                            else -> chat?.avatarPath
+                        }
+                        val themeScheme = MaterialTheme.colorScheme
+                        val typingColorKey = typingJid.ifBlank { typingName }
+                        val typingSenderTint = if (isGroupChat && typingColorKey.isNotBlank()) {
+                            remember(typingColorKey, themeScheme.primary, colors.isDark) {
+                                groupSenderBubbleTint(
+                                    senderKey = typingColorKey,
+                                    themePrimary = themeScheme.primary,
+                                    isDarkTheme = colors.isDark
+                                )
+                            }
+                        } else {
+                            null
+                        }
                         TypingBubble(
                             kind = typingKindState.value,
                             senderName = typingName,
+                            pillColor = typingSenderTint?.container ?: themeScheme.primaryContainer,
+                            dotColor = typingSenderTint?.accent ?: themeScheme.primary,
                             avatar = {
                                 ContactAvatar(
                                     jid = typingJid,
-                                    avatarPath = when {
-                                        hideDps -> null
-                                        isGroupChat -> chatsByJid[typingJid]?.avatarPath
-                                        else -> chat?.avatarPath
-                                    },
+                                    avatarPath = typingAvatarPath,
                                     isGroup = false,
                                     size = 32.dp,
-                                    hideAvatar = hideDps
+                                    hideAvatar = hideDps,
+                                    placeholderColors = typingSenderTint?.scheme
                                 )
                             }
                         )
@@ -2578,24 +2687,21 @@ fun ChatScreen(
                             .fillMaxSize()
                             .imePadding()
                             .navigationBarsPadding()
-                            // Messages fade out at the header's bottom edge and at the message
-                            // bar's top edge, so they never run behind the name, the member list,
-                            // the call buttons or the text box, whatever the glass looks like.
-                            .scrollEdgeFade(
-                                topEdge = { topBarInsetDp },
-                                bottomEdge = { 0.dp },
-                                softEdges = !stealthConfig.classicFlatLook && !com.wa.beastclient.ui.theme.LocalWuppSmoothMode.current
-                            )
                             .drawReadingShift(readingKeeper),
                         reverseLayout = true,
                         contentPadding = PaddingValues(
                             start = 8.dp,
                             end = 8.dp,
-                            // Clear of the fade, so the first message never starts half see-through.
-                            top = topBarInsetDp + 18.dp,
+                            // Clear of the fade and floating pinned pill, so the first message never starts obscured.
+                            top = topBarInsetDp + 18.dp + pinnedBannerTopClearance,
                             bottom = 12.dp
                         )
                     ) {
+                    if (pagedItems.itemCount == 0 && !isChannel) {
+                        item(key = "typing_indicator_empty", contentType = "typing_indicator") {
+                            typingRow()
+                        }
+                    }
                     items(
                         count = pagedItems.itemCount,
                         key = { index -> pagedMessageKey(pagedItems, index) },
@@ -2612,6 +2718,9 @@ fun ChatScreen(
                         if (isRepeatOfEarlierPagedItem(pagedItems, index, msg.id) ||
                             isHiddenPlaceholderMessage(msg) || isAnnouncementReply(msg)
                         ) {
+                            if (index == 0 && !isChannel) {
+                                typingRow()
+                            }
                             return@items
                         }
                         // Photos and videos one person sent together show as one album: the oldest
@@ -2684,15 +2793,15 @@ fun ChatScreen(
                             (actionMenuTarget?.id == msg.id || selectedMessages.containsKey(msg.id))
                         val isHighlighted = highlightedMessageId == msg.id ||
                             (highlightedMessageId != null && albumNewestFirst.any { it.id == highlightedMessageId })
-                        val rowBgColor by animateColorAsState(
-                            targetValue = when {
-                                isHighlighted -> colors.brightGreen.copy(alpha = 0.24f)
-                                // A picked message is marked by an outline on the bubble itself.
-                                else -> Color.Transparent
-                            },
-                            animationSpec = tween(durationMillis = 360),
-                            label = "msg_row_highlight_bg"
-                        )
+                        val highlightAlpha = remember(msg.id) { Animatable(0f) }
+                        if (isHighlighted || highlightAlpha.value > 0f) {
+                            LaunchedEffect(isHighlighted) {
+                                highlightAlpha.animateTo(
+                                    targetValue = if (isHighlighted) 0.24f else 0f,
+                                    animationSpec = tween(durationMillis = 360)
+                                )
+                            }
+                        }
 
                         Column(
                             modifier = Modifier
@@ -2705,7 +2814,10 @@ fun ChatScreen(
                                 )
                                 .fillMaxWidth()
                                 // Read while drawing, so the highlight fade only redraws the row.
-                                .drawBehind { drawRect(rowBgColor) }
+                                .drawBehind {
+                                    val a = highlightAlpha.value
+                                    if (a > 0f) drawRect(colors.brightGreen.copy(alpha = a))
+                                }
                         ) {
                             if (showDateHeader && msg.timestamp > 0L) {
                                 DateHeaderPill(timestamp = msg.timestamp)
@@ -2837,8 +2949,12 @@ fun ChatScreen(
                                 val onPollVote: ((List<String>) -> Unit)? = if (isChannel) null else { picked ->
                                     viewModel.votePoll(msg.id, picked)
                                 }
-                                val isAdminSender = (isGroupChat && isGroupAnnounceLocked && !msg.isFromMe) ||
-                                    senderDisplay.keyForColor == "admin"
+                                val isRowSenderAdmin = isGroupChat && !msg.isFromMe && (
+                                    isAdminJid(msg.senderJid) ||
+                                        (altJid.isNotBlank() && isAdminJid(altJid)) ||
+                                        (isGroupAnnounceLocked && groupAdminJids.isEmpty()) ||
+                                        senderDisplay.keyForColor == "admin"
+                                    )
                                 val clickAvatar: () -> Unit = {
                                     if (isGroupChat && !msg.isFromMe) {
                                         val cleanName = senderDisplay.primary.removePrefix("~ ").trim()
@@ -2851,7 +2967,7 @@ fun ChatScreen(
                                             avatarPath = senderAvatarPath,
                                             phoneDisplay = senderDisplay.secondaryPhone,
                                             altJid = resolvedAltJid.orEmpty(),
-                                            isAdmin = isAdminSender
+                                            isAdmin = isRowSenderAdmin
                                         )
                                     } else {
                                         participantAvatarTarget = Triple(
@@ -2897,6 +3013,9 @@ fun ChatScreen(
                                 val isMsgSelected = actionMenuTarget?.id == msg.id || selectedMessages.containsKey(msg.id)
                                 val reportBubbleBounds: (androidx.compose.ui.geometry.Rect) -> Unit = { rect ->
                                     messageBoundsInRoot[msg.id] = rect
+                                    if (msg.id == currentActionMenuTargetId.value && activeMessageBounds.value != rect) {
+                                        activeMessageBounds.value = rect
+                                    }
                                 }
                                 val handleQuickForward: (() -> Unit)? = if (
                                     com.wa.beastclient.core.service.WaRealtimeService.isForwardableMessageType(msg)
@@ -2922,7 +3041,7 @@ fun ChatScreen(
                                         isLastInCluster = isLastInCluster,
                                         showSenderHeader = if (isChannel) false else showSenderForRow,
                                         senderLabelOnWallpaper = effectiveWallpaper.uri.isNotBlank(),
-                                        isSenderAdmin = isGroupChat && isGroupAnnounceLocked && !msg.isFromMe,
+                                        isSenderAdmin = isRowSenderAdmin,
                                         senderDisplay = senderDisplay,
                                         groupSenderKey = msgSenderKey.takeIf { isGroupChat },
                                         senderAvatarPath = senderAvatarPath,
@@ -2969,7 +3088,9 @@ fun ChatScreen(
                                         hideContactNames = stealthConfig.hidesNamesIn(chatJid),
                                         hideProfilePictures = stealthConfig.hidesDpsIn(chatJid),
                                         pollVoterName = pollVoterName,
-                                        onPollVote = onPollVote
+                                        onPollVote = onPollVote,
+                                        viewOnceDownloadAllowed = viewOnceDownloadAllowed,
+                                        memberLabelVersion = memberLabelVersion
                                     )
                                 } else {
                                     SwipeToReplyBox(onReply = { startReplyTo(msg) }) {
@@ -2984,6 +3105,7 @@ fun ChatScreen(
                                             isLastInCluster = isLastInCluster,
                                             showSenderHeader = showSenderForRow,
                                             senderLabelOnWallpaper = effectiveWallpaper.uri.isNotBlank(),
+                                            isSenderAdmin = isRowSenderAdmin,
                                             senderDisplay = senderDisplay,
                                             groupSenderKey = msgSenderKey.takeIf { isGroupChat },
                                             senderAvatarPath = senderAvatarPath,
@@ -3030,7 +3152,9 @@ fun ChatScreen(
                                             hideContactNames = stealthConfig.hidesNamesIn(chatJid),
                                             hideProfilePictures = stealthConfig.hidesDpsIn(chatJid),
                                             pollVoterName = pollVoterName,
-                                            onPollVote = onPollVote
+                                            onPollVote = onPollVote,
+                                            viewOnceDownloadAllowed = viewOnceDownloadAllowed,
+                                            memberLabelVersion = memberLabelVersion
                                         )
                                     }
                                 }
@@ -3077,6 +3201,32 @@ fun ChatScreen(
                 ) {
                     Spacer(modifier = Modifier.height(topBarInsetDp))
                     ActiveCallFloatingBar()
+                    val pinnedMotion = MaterialTheme.motionScheme
+                    AnimatedVisibility(
+                        visible = showPinnedBanner,
+                        enter = fadeIn(pinnedMotion.fastEffectsSpec()) +
+                            slideInVertically(pinnedMotion.fastSpatialSpec()) { -it / 2 } +
+                            expandVertically(pinnedMotion.fastSpatialSpec(), expandFrom = Alignment.Top),
+                        exit = fadeOut(pinnedMotion.fastEffectsSpec()) +
+                            slideOutVertically(pinnedMotion.fastSpatialSpec()) { -it / 2 } +
+                            shrinkVertically(pinnedMotion.fastSpatialSpec(), shrinkTowards = Alignment.Top)
+                    ) {
+                        PinnedMessageBanner(
+                            pinnedMessages = pinnedMessages,
+                            activeIndex = activePinnedIndex,
+                            onActiveIndexChange = { activePinnedIndex = it },
+                            onMessageClick = { targetMsg ->
+                                jumpToQuotedMessage(targetMsg.id)
+                            },
+                            onDismissClick = {
+                                dismissedPinnedKey = pinnedListKey
+                            },
+                            onShowAllClick = {
+                                showPinnedMessagesSheet = true
+                            },
+                            resolveSenderLabel = resolvePinnedSenderLabel
+                        )
+                    }
                     // Error 463 Ban Guard Warning Banner on genuinely unsaved zero-history chats (non-blocking)
                     if (coldStartWarningActive) {
                         val warnAmber = Color(0xFFFFB020)
@@ -3109,15 +3259,6 @@ fun ChatScreen(
                         }
                     }
 
-                    val showScrollToBottom by remember(listState) {
-                        derivedStateOf {
-                            isFarFromNewestMessages(
-                                firstIndex = listState.firstVisibleItemIndex,
-                                firstOffset = listState.firstVisibleItemScrollOffset,
-                                viewportHeight = listState.layoutInfo.viewportSize.height
-                            )
-                        }
-                    }
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -3172,7 +3313,7 @@ fun ChatScreen(
                                     color = Color.Black.copy(alpha = resolvePopupScrimAlpha(colors.isDark)),
                                     holeCornerRadiusPx = scrimHoleRadiusPx
                                 ) {
-                                    target?.let { messageBoundsInRoot[it.id] }
+                                    target?.let { activeMessageBounds.value ?: messageBoundsInRoot[it.id] }
                                         ?.translate(-overlayOriginInRoot.x, -overlayOriginInRoot.y)
                                 }
                         )
@@ -3185,7 +3326,7 @@ fun ChatScreen(
                             val topSafePx = with(overlayDensity) { 6.dp.roundToPx() }
                             val bottomSafePx = with(overlayDensity) { 10.dp.roundToPx() }
 
-                            val bubbleRect = messageBoundsInRoot[target.id]
+                            val bubbleRect = activeMessageBounds.value ?: messageBoundsInRoot[target.id]
                             val bTop = if (bubbleRect != null && overlayH > 0) {
                                 (bubbleRect.top - overlayOriginInRoot.y).toInt()
                             } else {
@@ -3674,7 +3815,6 @@ fun ChatScreen(
                 }
 
                 val showMentionJumpOrb = unreadMentionsForChat.isNotEmpty() && actionMenuTarget == null
-                val showScrollOrb = showScrollToBottom && actionMenuTarget == null
                 // Always composed so the scroll button can animate out, not just vanish.
                 Column(
                     modifier = Modifier
@@ -3734,41 +3874,11 @@ fun ChatScreen(
                             }
                         }
                     }
-                    // M3 Expressive small FAB: tonal secondary container, springs in and out
-                    // with the theme's motion scheme, and its corners round off while pressed
-                    // like the send button.
-                    val scrollFabMotion = MaterialTheme.motionScheme
-                    AnimatedVisibility(
-                        visible = showScrollOrb,
-                        enter = scaleIn(
-                            animationSpec = scrollFabMotion.fastSpatialSpec(),
-                            initialScale = 0.6f
-                        ) + fadeIn(scrollFabMotion.fastEffectsSpec()),
-                        exit = scaleOut(
-                            animationSpec = scrollFabMotion.fastEffectsSpec(),
-                            targetScale = 0.6f
-                        ) + fadeOut(scrollFabMotion.fastEffectsSpec())
-                    ) {
-                        val scrollFabInteraction = remember { MutableInteractionSource() }
-                        val scrollFabPressed by scrollFabInteraction.collectIsPressedAsState()
-                        val scrollFabCorner by animateDpAsState(
-                            targetValue = if (scrollFabPressed) 20.dp else 12.dp,
-                            animationSpec = scrollFabMotion.fastSpatialSpec(),
-                            label = "scroll_fab_corner"
-                        )
-                        SmallFloatingActionButton(
-                            onClick = { scope.launch { listState.animateScrollToItem(0) } },
-                            interactionSource = scrollFabInteraction,
-                            shape = RoundedCornerShape(scrollFabCorner),
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = appString(R.string.chat_scroll_to_latest_message)
-                            )
-                        }
-                    }
+                    ScrollToLatestFab(
+                        listState = listState,
+                        hidden = actionMenuTarget != null,
+                        onClick = scrollToLatest
+                    )
                 }
                 }
 
@@ -4039,7 +4149,7 @@ fun ChatScreen(
                                                     quoted = replyTarget
                                                 )
                                                 replyTarget = null
-                                                scope.launch { listState.animateScrollToItem(0) }
+                                                scrollToLatest()
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -4451,7 +4561,7 @@ fun ChatScreen(
                                                             viewModel.saveChatDraft(chatJid, "")
                                                             replyTarget = null
                                                             ghostMentionEveryone = false
-                                                            scope.launch { listState.animateScrollToItem(0) }
+                                                            scrollToLatest()
                                                         }
                                                     }
                                                 }
@@ -4569,7 +4679,7 @@ fun ChatScreen(
                                                             viewModel.saveChatDraft(chatJid, "")
                                                             replyTarget = null
                                                             ghostMentionEveryone = false
-                                                            scope.launch { listState.animateScrollToItem(0) }
+                                                            scrollToLatest()
                                                         }
                                                     },
                                                     onLongClick = {
@@ -5222,7 +5332,7 @@ fun ChatScreen(
                     )
                     replyTarget = null
                     draftValue = androidx.compose.ui.text.input.TextFieldValue("")
-                    scope.launch { listState.animateScrollToItem(0) }
+                    scrollToLatest()
                 }
             }
         )
@@ -5850,7 +5960,7 @@ fun ChatScreen(
                         allowUnsavedColdStart = allowUnsaved
                     )
                     replyTarget = null
-                    scope.launch { listState.animateScrollToItem(0) }
+                    scrollToLatest()
                 }
             }
         )
@@ -6255,7 +6365,7 @@ fun ChatScreen(
                     replyTarget = null
                     draftValue = TextFieldValue("")
                     viewModel.saveChatDraft(chatJid, "")
-                    scope.launch { listState.animateScrollToItem(0) }
+                    scrollToLatest()
                 }
             }
         )
@@ -6540,6 +6650,28 @@ fun ChatScreen(
         )
     }
 
+    if (showPinnedMessagesSheet && pinnedMessages.isNotEmpty()) {
+        PinnedMessagesSheet(
+            pinnedMessages = pinnedMessages,
+            activeIndex = activePinnedIndex,
+            isBannerDismissed = isPinnedBannerDismissed,
+            onDismiss = { showPinnedMessagesSheet = false },
+            onShowBanner = {
+                dismissedPinnedKey = null
+                showPinnedMessagesSheet = false
+            },
+            onSelectMessage = { index, targetMsg ->
+                activePinnedIndex = index
+                showPinnedMessagesSheet = false
+                jumpToQuotedMessage(targetMsg.id)
+            },
+            onUnpinMessage = { targetMsg ->
+                viewModel.unpinMessage(chatJid, targetMsg)
+            },
+            resolveSenderLabel = resolvePinnedSenderLabel
+        )
+    }
+
     forwardTarget?.let { target ->
         val lockedGroups by com.wa.beastclient.core.service.WaRealtimeService.announceLockedGroups.collectAsStateWithLifecycle()
         ForwardMessageDialog(
@@ -6799,7 +6931,9 @@ internal fun MessageBubbleRow(
     onPollVote: ((List<String>) -> Unit)? = null,
     /** Photos and videos sent together with [msg] (the oldest), newest first; two or more draw one album grid. */
     albumItems: List<MessageEntity> = emptyList(),
-    albumActions: MediaAlbumActions? = null
+    albumActions: MediaAlbumActions? = null,
+    viewOnceDownloadAllowed: Boolean = WaRealtimeService.isViewOnceDownloadAllowed(WaRealtimeService.bridgeStatus.value.isAndroidCompanion),
+    memberLabelVersion: Int = MemberLabelStore.version.value
 ) {
     // Selecting messages and tapping a sender's photo have no ripple, so they tick here.
     val tickedToggleSelect = com.wa.beastclient.ui.haptics.tickThen(onToggleSelect)
@@ -6916,26 +7050,38 @@ internal fun MessageBubbleRow(
 
     // A picked message gets a thick outline in the theme colour around its bubble, keeping its fill.
     // Stickers and big emoji have no bubble, so they get a rounded box drawn around them.
-    val selectionOutlineColor by animateColorAsState(
+    val selectionOutlineAlpha = remember(msg.id) { Animatable(if (isSelected) 1f else 0f) }
+    if (isSelected || selectionOutlineAlpha.value > 0f) {
+        val selectionOutlineSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+        LaunchedEffect(isSelected) {
+            selectionOutlineAlpha.animateTo(
+                targetValue = if (isSelected) 1f else 0f,
+                animationSpec = selectionOutlineSpec
+            )
+        }
+    }
+    val selectionOutlineColor = if (selectionOutlineAlpha.value > 0f) {
         // In a group the outline is the bubble's own primary colour.
-        targetValue = (vividTint?.accent ?: MaterialTheme.colorScheme.primary).copy(alpha = if (isSelected) 1f else 0f),
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-        label = "bubble_selection_outline"
-    )
+        (vividTint?.accent ?: MaterialTheme.colorScheme.primary).copy(alpha = selectionOutlineAlpha.value)
+    } else {
+        Color.Transparent
+    }
     val selectionOutlineShape = if (isSticker || isBareJumboEmoji) RoundedCornerShape(WuppRadius.Medium) else shape
 
-    val hasVaultFile = remember(msg.localMediaPath) {
+    fun hasLocalMediaFile(): Boolean =
         !msg.localMediaPath.isNullOrBlank() &&
             File(msg.localMediaPath).let { it.exists() && it.length() > 0L }
+
+    val hasVaultFile = remember(msg.localMediaPath) {
+        VerifiedMediaFileCache.hasFile(msg.localMediaPath)
     }
     val isViewOnceOpened = msg.viewOnceState == "STRIPPED" ||
         (msg.msgType == "VIEW_ONCE_STRIPPED" && msg.viewOnceState != "AVAILABLE")
     // Standard mode never downloads view-once media; it's opened in the official app instead.
-    val viewOnceBridgeStatus by WaRealtimeService.bridgeStatus.collectAsStateWithLifecycle()
-    val viewOnceDownloadAllowed = WaRealtimeService.isViewOnceDownloadAllowed(viewOnceBridgeStatus.isAndroidCompanion)
     val handleViewOnceTap: () -> Unit = {
+        val localAvailable = hasLocalMediaFile()
         when {
-            !isViewOnceOpened && hasVaultFile -> onOpenMedia()
+            !isViewOnceOpened && localAvailable -> onOpenMedia()
             !isViewOnceOpened && !viewOnceDownloadAllowed -> {
                 if (!com.wa.beastclient.core.calling.OfficialWhatsAppHelper.openChat(context, msg.chatJid)) {
                     Toast.makeText(
@@ -6951,7 +7097,7 @@ internal fun MessageBubbleRow(
                 Toast.LENGTH_SHORT
             ).show()
             !isViewOnceOpened -> onPromptViewOnceDownload()
-            hasVaultFile -> Toast.makeText(
+            localAvailable -> Toast.makeText(
                 context,
                 appString(R.string.chat_opened_saved_in_gallery_amp_media),
                 Toast.LENGTH_SHORT
@@ -7152,11 +7298,19 @@ internal fun MessageBubbleRow(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (isSenderAdmin || senderDisplay?.keyForColor == "admin") {
-                        Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = appString(R.string.chat_group_admin),
-                            tint = c,
-                            modifier = Modifier.size(12.5.dp)
+                        val adminBadgeTextColor = senderTint?.scheme?.onPrimary
+                            ?: if (c.luminance() > 0.5f) Color.Black else Color.White
+                        Text(
+                            text = appString(R.string.chat_admin_badge),
+                            color = adminBadgeTextColor,
+                            fontSize = WuppTextSize.Micro,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .background(c, CircleShape)
+                                .padding(horizontal = 7.dp, vertical = 1.5.dp)
                         )
                     }
                     if (resolvedPhone.isNotBlank()) {
@@ -7170,8 +7324,7 @@ internal fun MessageBubbleRow(
                 }
                 // Member label the person set for this group, e.g. "Moderator" (#403).
                 val labelContext = LocalContext.current
-                val labelVersion by MemberLabelStore.version.collectAsStateWithLifecycle()
-                val memberLabel = remember(msg.chatJid, cleanSenderJid, msg.senderJid, labelVersion, hideContactNames) {
+                val memberLabel = remember(msg.chatJid, cleanSenderJid, msg.senderJid, memberLabelVersion, hideContactNames) {
                     if (hideContactNames) "" else MemberLabelStore.labelFor(
                         labelContext,
                         msg.chatJid,
@@ -7235,7 +7388,7 @@ internal fun MessageBubbleRow(
                         when {
                             msg.isEdited -> onClickEditBadge()
                             msg.isViewOnce || msg.msgType == "VIEW_ONCE_STRIPPED" || msg.viewOnceState == "STRIPPED" -> handleViewOnceTap()
-                        isDocCard -> if (hasVaultFile) onOpenDocument() else onRequestDownload()
+                        isDocCard -> if (hasLocalMediaFile()) onOpenDocument() else onRequestDownload()
                         // A business message opens its picture only from the picture itself.
                         !msg.localMediaPath.isNullOrBlank() && msg.msgType != "PTT" && msg.msgType != "AUDIO" &&
                             msg.msgType != "INTERACTIVE" -> onOpenMedia()
@@ -7625,8 +7778,7 @@ internal fun MessageBubbleRow(
                     // Voice Note (PTT) / Audio
                     msg.msgType == "PTT" || msg.msgType == "AUDIO" -> {
                         val hasAudioFile = remember(msg.localMediaPath) {
-                            !msg.localMediaPath.isNullOrBlank() &&
-                                File(msg.localMediaPath).let { it.exists() && it.length() > 0L }
+                            VerifiedMediaFileCache.hasFile(msg.localMediaPath)
                         }
                         LaunchedEffect(msg.id, hasAudioFile) {
                             if (!hasAudioFile && !isDownloadingMedia && mediaDownloadError == null) {
@@ -7713,9 +7865,7 @@ internal fun MessageBubbleRow(
                         )
                     } else {
                         val localFile = remember(msg.localMediaPath) {
-                            msg.localMediaPath?.takeIf { it.isNotBlank() }?.let { p ->
-                                File(p).takeIf { it.exists() && it.length() > 0L }
-                            }
+                            VerifiedMediaFileCache.existingFile(msg.localMediaPath)
                         }
                         val isImageGif = msg.mimeType.equals("image/gif", ignoreCase = true) ||
                             localFile?.extension.equals("gif", ignoreCase = true) == true
@@ -8248,9 +8398,7 @@ internal fun MessageBubbleRow(
                     // Documents (PDFs, Office files, archives, etc.)
                     isDocCard -> {
                         val localDocFile = remember(msg.localMediaPath) {
-                            msg.localMediaPath?.takeIf { it.isNotBlank() }?.let { p ->
-                                File(p).takeIf { it.exists() && it.length() > 0L }
-                            }
+                            VerifiedMediaFileCache.existingFile(msg.localMediaPath)
                         }
                         LaunchedEffect(msg.id, localDocFile != null) {
                             if (localDocFile == null && !isDownloadingMedia && mediaDownloadError == null) {
@@ -8468,29 +8616,93 @@ internal fun messageClusterSenderKey(
     return ParticipantDisplayResolver.resolveCanonicalJid(jid, meta, lidToPn)
 }
 
+internal fun shouldRecordLiveChatBackdrop(
+    classicFlatLook: Boolean,
+    actionMenuOpen: Boolean,
+    isRecordingVoice: Boolean
+): Boolean = !classicFlatLook && (actionMenuOpen || isRecordingVoice)
+
+private fun localDayIndex(ms: Long, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): Long =
+    Math.floorDiv(ms + zone.getOffset(ms), 86_400_000L)
+
 private fun isSameCalendarDay(ts1: Long, ts2: Long): Boolean {
     if (ts1 <= 0L || ts2 <= 0L) return false
     // Runs for every chat row while scrolling: compare local day numbers instead of building
     // two Calendars per row.
     val zone = java.util.TimeZone.getDefault()
-    return Math.floorDiv(ts1 + zone.getOffset(ts1), 86_400_000L) ==
-        Math.floorDiv(ts2 + zone.getOffset(ts2), 86_400_000L)
+    return localDayIndex(ts1, zone) == localDayIndex(ts2, zone)
 }
 
-private fun formatChatDateHeader(timestamp: Long): String {
-    val now = System.currentTimeMillis()
-    val today = Calendar.getInstance().apply { timeInMillis = now }
-    val yesterday = Calendar.getInstance().apply {
-        timeInMillis = now
-        add(Calendar.DAY_OF_YEAR, -1)
-    }
-    val target = Calendar.getInstance().apply { timeInMillis = timestamp }
+internal fun formatChatDateHeader(timestamp: Long, nowMs: Long = System.currentTimeMillis()): String {
+    val zone = java.util.TimeZone.getDefault()
+    val diffDays = localDayIndex(nowMs, zone) - localDayIndex(timestamp, zone)
     return when {
-        target.get(Calendar.YEAR) == today.get(Calendar.YEAR) &&
-            target.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR) -> appString(R.string.chat_today)
-        target.get(Calendar.YEAR) == yesterday.get(Calendar.YEAR) &&
-            target.get(Calendar.DAY_OF_YEAR) == yesterday.get(Calendar.DAY_OF_YEAR) -> appString(R.string.chat_yesterday)
+        diffDays == 0L -> appString(R.string.chat_today)
+        diffDays == 1L -> appString(R.string.chat_yesterday)
         else -> com.wa.beastclient.core.i18n.DateFormatCache.format("MMMM d, yyyy", timestamp)
+    }
+}
+
+private fun localCalendarDayAnchorMillis(timestamp: Long): Long {
+    val zone = java.util.TimeZone.getDefault()
+    val day = localDayIndex(timestamp, zone)
+    return day * 86_400_000L + 43_200_000L - zone.getOffset(timestamp)
+}
+
+/**
+ * Isolated Scroll-to-Latest FAB so flipping [isFarFromNewestMessages] mid-scroll only
+ * recomposes the button itself, not the surrounding chat overlay.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ScrollToLatestFab(
+    listState: LazyListState,
+    hidden: Boolean,
+    onClick: () -> Unit
+) {
+    val showScrollToBottom by remember(listState) {
+        derivedStateOf {
+            isFarFromNewestMessages(
+                firstIndex = listState.firstVisibleItemIndex,
+                firstOffset = listState.firstVisibleItemScrollOffset,
+                viewportHeight = listState.layoutInfo.viewportSize.height
+            )
+        }
+    }
+    // M3 Expressive small FAB: tonal secondary container, springs in and out
+    // with the theme's motion scheme, and its corners round off while pressed
+    // like the send button.
+    val scrollFabMotion = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible = showScrollToBottom && !hidden,
+        enter = scaleIn(
+            animationSpec = scrollFabMotion.fastSpatialSpec(),
+            initialScale = 0.6f
+        ) + fadeIn(scrollFabMotion.fastEffectsSpec()),
+        exit = scaleOut(
+            animationSpec = scrollFabMotion.fastEffectsSpec(),
+            targetScale = 0.6f
+        ) + fadeOut(scrollFabMotion.fastEffectsSpec())
+    ) {
+        val scrollFabInteraction = remember { MutableInteractionSource() }
+        val scrollFabPressed by scrollFabInteraction.collectIsPressedAsState()
+        val scrollFabCorner by animateDpAsState(
+            targetValue = if (scrollFabPressed) 20.dp else 12.dp,
+            animationSpec = scrollFabMotion.fastSpatialSpec(),
+            label = "scroll_fab_corner"
+        )
+        SmallFloatingActionButton(
+            onClick = onClick,
+            interactionSource = scrollFabInteraction,
+            shape = RoundedCornerShape(scrollFabCorner),
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = appString(R.string.chat_scroll_to_latest_message)
+            )
+        }
     }
 }
 
@@ -8506,12 +8718,13 @@ private fun FloatingScrollDate(
     menuOpen: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val topVisibleTimestamp by remember(listState, pagedItems) {
+    val topVisibleDayTimestamp by remember(listState, pagedItems) {
         derivedStateOf {
             val top = listState.layoutInfo.visibleItemsInfo.maxByOrNull { it.index }
             // The "load older" row sits past the last message; use the message under it.
             val idx = top?.index?.coerceAtMost(pagedItems.itemCount - 1) ?: -1
-            if (idx < 0) 0L else pagedItems.peek(idx)?.timestamp ?: 0L
+            val ts = if (idx < 0) 0L else pagedItems.peek(idx)?.timestamp ?: 0L
+            if (ts <= 0L) 0L else localCalendarDayAnchorMillis(ts)
         }
     }
     var showFloatingDate by remember { mutableStateOf(false) }
@@ -8526,12 +8739,12 @@ private fun FloatingScrollDate(
         }
     }
     androidx.compose.animation.AnimatedVisibility(
-        visible = showFloatingDate && topVisibleTimestamp > 0L && !menuOpen,
+        visible = showFloatingDate && topVisibleDayTimestamp > 0L && !menuOpen,
         enter = fadeIn(tween(150)),
         exit = fadeOut(tween(250)),
         modifier = modifier
     ) {
-        DateHeaderPill(timestamp = topVisibleTimestamp)
+        DateHeaderPill(timestamp = topVisibleDayTimestamp)
     }
 }
 
@@ -8561,36 +8774,43 @@ internal fun DateHeaderPill(timestamp: Long) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun UnreadMessagesDividerPill(unreadCount: Int) {
-    val colors = LocalWaColors.current
-    val bandBg = if (colors.isDark) Color(0x4D0C1317) else Color(0x33D9E6EE)
-    val pillBg = if (colors.isDark) Color(0xEB151E24) else Color(0xF5FFFFFF)
-    val pillBorder = if (colors.isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.08f)
-    Box(
+    // Material 3 Expressive unread boundary: flanking hairline rules with a tonal primaryContainer
+    // pill so new messages stand out from tertiary date headers and secondary system notices.
+    val scheme = MaterialTheme.colorScheme
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp)
-            .background(bandBg)
-            .padding(vertical = 7.dp),
-        contentAlignment = Alignment.Center
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            thickness = 1.dp,
+            color = scheme.outlineVariant
+        )
         Box(
             modifier = Modifier
                 .clip(CircleShape)
-                .background(pillBg)
-                .border(0.7.dp, pillBorder, CircleShape)
-                .padding(horizontal = 16.dp, vertical = 5.dp)
+                .background(scheme.primaryContainer)
+                .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
             Text(
                 text = WaRealtimeService.formatUnreadDividerLabel(unreadCount),
-                color = colors.textPrimary,
-                fontSize = WuppTextSize.BodySmall,
-                fontWeight = FontWeight.SemiBold,
+                color = scheme.onPrimaryContainer,
+                style = MaterialTheme.typography.labelLargeEmphasized,
                 maxLines = 1,
                 softWrap = false
             )
         }
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            thickness = 1.dp,
+            color = scheme.outlineVariant
+        )
     }
 }
 
@@ -9068,6 +9288,31 @@ internal object MediaPreviewCache {
 }
 
 /**
+ * Remembers non-empty downloaded media paths in memory so scrolling back and forth across
+ * media, voice notes, and documents avoids repeating File.exists()/length() syscalls on the UI thread.
+ */
+private object VerifiedMediaFileCache {
+    private val cache = android.util.LruCache<String, Boolean>(512)
+
+    fun markPresent(path: String) {
+        if (path.isNotBlank()) cache.put(path, true)
+    }
+
+    fun existingFile(path: String?): File? {
+        if (path.isNullOrBlank()) return null
+        if (cache.get(path) == true) return File(path)
+        val file = File(path)
+        if (file.exists() && file.length() > 0L) {
+            cache.put(path, true)
+            return file
+        }
+        return null
+    }
+
+    fun hasFile(path: String?): Boolean = existingFile(path) != null
+}
+
+/**
  * Where a chat should open: the unread divider when it's loaded, else enough rows up to show
  * the unread messages, else the newest message (0). Null means "leave it", for a divider
  * that isn't loaded yet (the slower search after the first frame handles that one).
@@ -9211,6 +9456,7 @@ private suspend fun prefetchMediaPreviews(
             if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@withContext
             val file = File(path)
             if (!file.exists() || file.length() <= 0L) continue
+            VerifiedMediaFileCache.markPresent(path)
             runCatching { loadMediaPreviewMeta(path, isVideo) }
         }
     }

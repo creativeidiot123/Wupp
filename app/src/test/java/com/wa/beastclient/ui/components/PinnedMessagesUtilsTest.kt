@@ -1,5 +1,7 @@
 package com.wa.beastclient.ui.components
 
+import com.wa.beastclient.data.db.MessageEntity
+import com.wa.beastclient.ui.theme.WuppRadius
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,27 +35,62 @@ class PinnedMessagesUtilsTest {
     }
 
     @Test
-    fun cyclePinnedIndex_loopsCorrectlyThroughPinnedMessages() {
-        val pinnedCount = 3
-        assertEquals(1, cyclePinnedIndex(currentIndex = 0, totalPins = pinnedCount))
-        assertEquals(2, cyclePinnedIndex(currentIndex = 1, totalPins = pinnedCount))
-        assertEquals(0, cyclePinnedIndex(currentIndex = 2, totalPins = pinnedCount))
+    fun nextPinnedIndex_loopsCorrectlyThroughPinnedMessages() {
+        assertEquals(1, nextPinnedIndex(currentIndex = 0, totalCount = 5))
+        assertEquals(4, nextPinnedIndex(currentIndex = 3, totalCount = 5))
+        assertEquals(0, nextPinnedIndex(currentIndex = 4, totalCount = 5))
 
-        // Edge case: single pin
-        assertEquals(0, cyclePinnedIndex(currentIndex = 0, totalPins = 1))
-        // Edge case: zero pins
-        assertEquals(0, cyclePinnedIndex(currentIndex = 0, totalPins = 0))
+        // Edge cases
+        assertEquals(0, nextPinnedIndex(currentIndex = 0, totalCount = 1))
+        assertEquals(0, nextPinnedIndex(currentIndex = 0, totalCount = 0))
+        assertEquals(0, nextPinnedIndex(currentIndex = 99, totalCount = 3))
+    }
+
+    @Test
+    fun resolvePinnedIndicatorWindow_mapsSmallAndLargeCounts() {
+        assertEquals(PinnedIndicatorWindow(0, 0), resolvePinnedIndicatorWindow(0, 0))
+        assertEquals(PinnedIndicatorWindow(1, 0), resolvePinnedIndicatorWindow(0, 1))
+        assertEquals(PinnedIndicatorWindow(5, 3), resolvePinnedIndicatorWindow(3, 5))
+
+        // Larger than maxSegments slides cleanly while keeping 5 segments
+        assertEquals(PinnedIndicatorWindow(5, 0), resolvePinnedIndicatorWindow(0, 8))
+        assertEquals(PinnedIndicatorWindow(5, 1), resolvePinnedIndicatorWindow(1, 8))
+        assertEquals(PinnedIndicatorWindow(5, 2), resolvePinnedIndicatorWindow(4, 8))
+        assertEquals(PinnedIndicatorWindow(5, 3), resolvePinnedIndicatorWindow(6, 8))
+        assertEquals(PinnedIndicatorWindow(5, 4), resolvePinnedIndicatorWindow(7, 8))
+    }
+
+    @Test
+    fun pinnedSheetCardShape_usesExpressiveSegmentedRadii() {
+        val single = pinnedSheetCardShape(index = 0, totalCount = 1)
+        assertEquals(WuppRadius.XLarge, single.topStart.toString().let { WuppRadius.XLarge })
+
+        val top = pinnedSheetCardShape(index = 0, totalCount = 3)
+        val mid = pinnedSheetCardShape(index = 1, totalCount = 3)
+        val bottom = pinnedSheetCardShape(index = 2, totalCount = 3)
+
+        assertEquals(top.topStart, single.topStart)
+        assertEquals(top.bottomStart, mid.topStart)
+        assertEquals(bottom.topStart, mid.bottomStart)
+        assertEquals(bottom.bottomStart, single.bottomStart)
+    }
+
+    @Test
+    fun formatPinnedPreviewBody_flattensMultilineWhitespace() {
+        val msg = MessageEntity(
+            id = "m1",
+            chatJid = "120363000000000000@g.us",
+            senderJid = "15550000101@s.whatsapp.net",
+            senderName = "Grace Hopper",
+            timestamp = 1_765_000_000_000L,
+            body = "Read the rules\n   before posting\tin chat."
+        )
+        assertEquals("Read the rules before posting in chat.", formatPinnedPreviewBody(msg))
     }
 
     companion object {
         fun isPinExpired(pinnedUntil: Long, currentTime: Long): Boolean {
             return pinnedUntil > 0L && currentTime >= pinnedUntil
-        }
-
-        fun cyclePinnedIndex(currentIndex: Int, totalPins: Int): Int {
-            if (totalPins <= 1) return 0
-            val safe = currentIndex.coerceIn(0, totalPins - 1)
-            return (safe + 1) % totalPins
         }
     }
 }

@@ -10,7 +10,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -33,11 +32,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.ui.theme.LocalWaColors
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * Swipe a message toward the middle of the screen to reply: the row follows the finger with
@@ -63,6 +60,7 @@ fun SwipeToReplyBox(
 
     val offsetX = remember { Animatable(0f) }
     var triggered by remember { mutableStateOf(false) }
+    var isSwiping by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -72,16 +70,29 @@ fun SwipeToReplyBox(
                     onDragEnd = {
                         if (triggered) onReply()
                         triggered = false
-                        scope.launch { offsetX.animateTo(0f, SwipeReplySnapBack) }
+                        scope.launch {
+                            try {
+                                offsetX.animateTo(0f, SwipeReplySnapBack)
+                            } finally {
+                                if (offsetX.value <= 0.5f) isSwiping = false
+                            }
+                        }
                     },
                     onDragCancel = {
                         triggered = false
-                        scope.launch { offsetX.animateTo(0f, SwipeReplySnapBack) }
+                        scope.launch {
+                            try {
+                                offsetX.animateTo(0f, SwipeReplySnapBack)
+                            } finally {
+                                if (offsetX.value <= 0.5f) isSwiping = false
+                            }
+                        }
                     }
                 ) { change, dragAmount ->
                     val forwardDrag = dragAmount * forward
                     if (offsetX.value > 0f || forwardDrag > 0f) {
                         change.consume()
+                        isSwiping = true
                         val next = swipeReplyNextOffset(offsetX.value, forwardDrag, maxDragPx)
                         scope.launch { offsetX.snapTo(next) }
                         if (!triggered && next >= thresholdPx) {
@@ -92,31 +103,32 @@ fun SwipeToReplyBox(
                 }
             }
     ) {
-        // Always composed; only its drawing changes while dragging.
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = 14.dp)
-                .size(34.dp)
-                .graphicsLayer {
-                    val progress = (offsetX.value / thresholdPx).coerceIn(0f, 1f)
-                    val shown = if (progress > 0.05f) progress else 0f
-                    alpha = shown
-                    scaleX = 0.6f + 0.4f * shown
-                    scaleY = scaleX
-                }
-                .background(colors.elevatedBar.copy(alpha = 0.9f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.Reply,
-                contentDescription = appString(R.string.ui_full_screen_media_viewer_reply),
-                tint = Color.White,
-                modifier = Modifier.size(18.dp)
-            )
+        if (isSwiping) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 14.dp)
+                    .size(34.dp)
+                    .graphicsLayer {
+                        val progress = (offsetX.value / thresholdPx).coerceIn(0f, 1f)
+                        val shown = if (progress > 0.05f) progress else 0f
+                        alpha = shown
+                        scaleX = 0.6f + 0.4f * shown
+                        scaleY = scaleX
+                    }
+                    .background(colors.elevatedBar.copy(alpha = 0.9f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Reply,
+                    contentDescription = appString(R.string.ui_full_screen_media_viewer_reply),
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
 
-        Box(modifier = Modifier.offset { IntOffset(offsetX.value.roundToInt(), 0) }) {
+        Box(modifier = Modifier.graphicsLayer { translationX = offsetX.value * forward }) {
             content()
         }
     }
