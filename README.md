@@ -29,8 +29,7 @@
 ## <a id="screenshots"></a>Screenshots
 
 <div align="center">
-  <img src="assets/screenshots/privacy.png" alt="Wupp privacy settings" width="48%" />
-  <img src="assets/screenshots/calls.png" alt="Wupp call settings" width="48%" />
+  <img src="assets/screenshots/showcase.jpg" alt="Wupp chats and group conversation in dark and light themes" width="100%" />
 </div>
 
 ---
