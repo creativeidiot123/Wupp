@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
@@ -63,7 +62,6 @@ class SmoothModeGlassScreenshotTest(
             WuppTheme(
                 themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
                 smoothMode = smooth,
-                assetManager = LocalContext.current.assets
             ) {
                 val backdrop = rememberWuppBackdropState()
                 live = backdrop.live

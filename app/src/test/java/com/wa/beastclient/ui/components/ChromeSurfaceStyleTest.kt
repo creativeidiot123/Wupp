@@ -1,13 +1,10 @@
 package com.wa.beastclient.ui.components
 
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.wa.beastclient.data.db.MessageEntity
-import com.wa.beastclient.ui.theme.WuppAccentColor
 import com.wa.beastclient.ui.theme.WuppThemeMode
 import com.wa.beastclient.ui.theme.colorsForTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,8 +31,8 @@ class ChromeSurfaceStyleTest {
 
     @Test
     fun resolveChromeBarTintAndAlpha_matchThemeSurfaceAndBlurSupport() {
-        val amoled = colorsForTheme(WuppThemeMode.AMOLED, WuppAccentColor.DEFAULT)
-        val light = colorsForTheme(WuppThemeMode.LIGHT, WuppAccentColor.DEFAULT)
+        val amoled = colorsForTheme(WuppThemeMode.AMOLED)
+        val light = colorsForTheme(WuppThemeMode.LIGHT)
         assertEquals(amoled.appSurface, resolveChromeBarTintColor(amoled))
         assertEquals(light.appSurface, resolveChromeBarTintColor(light))
 
@@ -50,20 +47,6 @@ class ChromeSurfaceStyleTest {
         assertTrue(
             resolveChromeBarSurfaceAlpha(isDark = false, renderEffectSupported = false, classicMode = false) > 0.85f
         )
-    }
-
-    @Test
-    fun colorsForTheme_appliesCustomAccentOverrideCleanly() {
-        val defaultDark = colorsForTheme(WuppThemeMode.AMOLED, WuppAccentColor.DEFAULT)
-        val oceanDark = colorsForTheme(WuppThemeMode.AMOLED, WuppAccentColor.OCEAN)
-
-        assertNotEquals(defaultDark.brightGreen, oceanDark.brightGreen)
-        // The accent seeds a generated Material scheme, so the app uses that scheme's primary.
-        val oceanScheme = com.wa.beastclient.ui.theme.wuppColorScheme(WuppThemeMode.AMOLED, WuppAccentColor.OCEAN)
-        assertEquals(oceanScheme.primary, oceanDark.brightGreen)
-        assertEquals(oceanScheme.primary, oceanDark.accentGreen)
-        assertEquals(WuppAccentColor.OCEAN, WuppAccentColor.fromStorageKey("ocean"))
-        assertEquals(WuppAccentColor.DEFAULT, WuppAccentColor.fromStorageKey("unknown_key"))
     }
 
     @Test

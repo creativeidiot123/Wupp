@@ -66,7 +66,6 @@ class HomeChatRowScreenshotTest {
         composeRule.setContent {
             WuppTheme(
                 themeMode = WuppThemeMode.AMOLED,
-                assetManager = androidx.compose.ui.platform.LocalContext.current.assets
             ) {
                 CompositionLocalProvider(
                     LocalUnsavedGroupSenders provides setOf("5@g.us"),

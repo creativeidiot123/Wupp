@@ -15,7 +15,6 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
@@ -73,7 +72,6 @@ class CallMessageCardScreenshotTest(private val dark: Boolean) {
         composeRule.setContent {
             WuppTheme(
                 themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
-                assetManager = LocalContext.current.assets
             ) {
                 val colors = LocalWaColors.current
                 Column(
@@ -114,7 +112,6 @@ class CallMessageCardScreenshotTest(private val dark: Boolean) {
         composeRule.setContent {
             WuppTheme(
                 themeMode = if (dark) WuppThemeMode.AMOLED else WuppThemeMode.LIGHT,
-                assetManager = LocalContext.current.assets
             ) {
                 val colors = LocalWaColors.current
                 // Same background as the sheet.

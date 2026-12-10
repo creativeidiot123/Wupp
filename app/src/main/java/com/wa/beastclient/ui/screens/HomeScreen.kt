@@ -161,7 +161,6 @@ import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.PushPin
@@ -416,8 +415,6 @@ import com.wa.beastclient.ui.components.PerChatQuickControlsSheet
 import com.wa.beastclient.ui.components.QuickContactDialog
 import com.wa.beastclient.ui.components.ReactionEmojiCustomizerDialog
 import com.wa.beastclient.ui.components.StickerStudioDialog
-import com.wa.beastclient.ui.components.ThemePickerDialog
-import com.wa.beastclient.ui.components.ThemeSelectorGrid
 import com.wa.beastclient.ui.components.WallpaperPickerDialog
 import com.wa.beastclient.ui.components.WuppGlassCircleButton
 import com.wa.beastclient.ui.components.WuppGlassContainer
@@ -674,7 +671,6 @@ fun HomeScreen(
     var statusComposerInitialMode by remember { mutableStateOf<StatusComposerMode?>(null) }
     var activeVaultViewer by remember { mutableStateOf<MessageEntity?>(null) }
     var activeFeedbackType by remember { mutableStateOf<GitHubFeedbackType?>(null) }
-    var showThemePickerDialog by remember { mutableStateOf(false) }
     var showAccountSwitcherSheet by remember { mutableStateOf(false) }
     var showMediaVaultSheet by remember { mutableStateOf(false) }
     var showScheduledSheet by remember { mutableStateOf(false) }
@@ -1474,12 +1470,6 @@ fun HomeScreen(
                             }
                             3 -> {
                                 HomeHeaderButton(
-                                    onClick = { showThemePickerDialog = true },
-                                    contentDescription = appString(R.string.theme_picker_theme)
-                                ) {
-                                    Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(22.dp))
-                                }
-                                HomeHeaderButton(
                                     onClick = { showAccountSwitcherSheet = true },
                                     contentDescription = appString(R.string.ui_home_switch_account)
                                 ) {
@@ -1590,14 +1580,6 @@ fun HomeScreen(
                                         onClick = {
                                             overflowExpanded = false
                                             showHomeAppearanceSheet = true
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(appString(R.string.home_theme, stealth.themeMode.label)) },
-                                        leadingIcon = { Icon(Icons.Rounded.Palette, null) },
-                                        onClick = {
-                                            overflowExpanded = false
-                                            showThemePickerDialog = true
                                         }
                                     )
                                     DropdownMenuItem(
@@ -2588,44 +2570,6 @@ fun HomeScreen(
                 showContactQrSheet = false
                 onOpenChat(jid)
             }
-        )
-    }
-
-    if (showThemePickerDialog) {
-        ThemePickerDialog(
-            selectedTheme = stealth.themeMode,
-            onSelectTheme = { viewModel.setThemeMode(it) },
-            extraContent = {
-                com.wa.beastclient.ui.components.StyleStudioSection(
-                    iconPack = stealth.iconPack,
-                    onSelectIconPack = { viewModel.setIconPack(it) },
-                    tickStyle = stealth.tickStyle,
-                    onSelectTickStyle = { viewModel.setTickStyle(it) },
-                    bubbleStyle = stealth.bubbleStyle,
-                    onSelectBubbleStyle = { viewModel.setBubbleStyle(it) },
-                    themeMode = stealth.themeMode
-                )
-            },
-            onDismiss = { showThemePickerDialog = false },
-            selectedAccent = stealth.accentColor,
-            onSelectAccent = { viewModel.setAccentColor(it) },
-            pureBlackOled = stealth.pureBlackOled,
-            onTogglePureBlackOled = { viewModel.setPureBlackOled(it) },
-            dynamicMaterialYou = stealth.dynamicMaterialYou,
-            onToggleDynamicMaterialYou = { viewModel.setDynamicMaterialYou(it) },
-            bubbleCornerRadiusDp = stealth.bubbleCornerRadiusDp,
-            onBubbleCornerRadiusChange = { viewModel.setBubbleCornerRadiusDp(it) },
-            bubbleTails = stealth.bubbleTails,
-            onToggleBubbleTails = { viewModel.setBubbleTails(it) },
-            bubbleTailOnTop = stealth.bubbleTailOnTop,
-            onToggleBubbleTailOnTop = { on -> viewModel.updateGlobalStealth { c -> c.copy(bubbleTailOnTop = on) } },
-            customOutgoingBubbleArgb = stealth.customOutgoingBubbleArgb,
-            customIncomingBubbleArgb = stealth.customIncomingBubbleArgb,
-            onCustomBubbleColorsChange = { outArgb, inArgb -> viewModel.setCustomBubbleColors(outArgb, inArgb) },
-            selectedFontStyle = stealth.fontStyle,
-            hasImportedFont = stealth.customFontPath.isNotBlank(),
-            onSelectFontStyle = { viewModel.setFontStyle(it) },
-            onImportCustomFontUri = { viewModel.importCustomFontFromUri(it) }
         )
     }
 
@@ -7423,7 +7367,7 @@ private fun ToolsVaultTab(
             matchesSearch(stringResource(R.string.settings_manage_storage_title), stringResource(R.string.settings_in_app_camera_title), "storage", "cache", "auto-download", "mobile data", "wifi", "roaming", "media visibility", "gallery", "hide contact media", "camera", "photo", "video")
             )
         val showAppearanceSection = showCategory(SettingsCategory.APPEARANCE) && (
-            matchesSearch("theme", "oled", "material you", "accent", "bubble", "font", "wallpaper", "reactions", "emoji", "language", "enter sends", "sticker", "confirm")
+            matchesSearch("font", "wallpaper", "reactions", "emoji", "language", "enter sends", "sticker", "confirm")
             )
         val showLooksSection = showCategory(SettingsCategory.APPEARANCE) && (
             matchesSearch("status", "auto advance", "auto-advance", "vertical", "bio", "classic", "compact", "chat preview", "peek", "long press", "popup", "seconds", "time format", "clock", "camera", "badges", "separate groups", "channels", "local contact names", "fallback", "phonebook", "prefer", "navigation bar", "bottom bar", "tabs", "customize")
@@ -8258,83 +8202,11 @@ private fun ToolsVaultTab(
                             .ifEmpty { StealthMatrixManager.DEFAULT_QUICK_REACTIONS }
                             .joinToString("  ")
 
-                        ExpressiveSegmentedContainer(position = ExpressiveSegmentPosition.TOP) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 15.dp, vertical = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    ExpressiveIconBadge(
-                                        icon = WuppGlyphs.CatAppearance,
-                                        contentDescription = stringResource(R.string.settings_theme_title),
-                                        active = true
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.settings_theme_title),
-                                            color = colors.textPrimary,
-                                            fontSize = WuppTextSize.BodyLarge,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = buildString {
-                                                append(stealth.themeMode.label)
-                                                append(" — ")
-                                                append(stealth.themeMode.tagline)
-                                                if (stealth.dynamicMaterialYou) append(" · Material You")
-                                            },
-                                            color = colors.textSecondary,
-                                            fontSize = WuppTextSize.Label
-                                        )
-                                    }
-                                }
-                                ThemeSelectorGrid(
-                                    selectedTheme = stealth.themeMode,
-                                    onSelectTheme = { viewModel.setThemeMode(it) },
-                                    extraContent = {
-                                        com.wa.beastclient.ui.components.StyleStudioSection(
-                                            iconPack = stealth.iconPack,
-                                            onSelectIconPack = { viewModel.setIconPack(it) },
-                                            tickStyle = stealth.tickStyle,
-                                            onSelectTickStyle = { viewModel.setTickStyle(it) },
-                                            bubbleStyle = stealth.bubbleStyle,
-                                            onSelectBubbleStyle = { viewModel.setBubbleStyle(it) },
-                                            themeMode = stealth.themeMode
-                                        )
-                                    },
-                                    selectedAccent = stealth.accentColor,
-                                    onSelectAccent = { viewModel.setAccentColor(it) },
-                                    pureBlackOled = stealth.pureBlackOled,
-                                    onTogglePureBlackOled = { viewModel.setPureBlackOled(it) },
-                                    dynamicMaterialYou = stealth.dynamicMaterialYou,
-                                    onToggleDynamicMaterialYou = { viewModel.setDynamicMaterialYou(it) },
-                                    bubbleCornerRadiusDp = stealth.bubbleCornerRadiusDp,
-                                    onBubbleCornerRadiusChange = { viewModel.setBubbleCornerRadiusDp(it) },
-                                    bubbleTails = stealth.bubbleTails,
-                                    onToggleBubbleTails = { viewModel.setBubbleTails(it) },
-                                    bubbleTailOnTop = stealth.bubbleTailOnTop,
-                                    onToggleBubbleTailOnTop = { on -> viewModel.updateGlobalStealth { c -> c.copy(bubbleTailOnTop = on) } },
-                                    customOutgoingBubbleArgb = stealth.customOutgoingBubbleArgb,
-                                    customIncomingBubbleArgb = stealth.customIncomingBubbleArgb,
-                                    onCustomBubbleColorsChange = { outArgb, inArgb -> viewModel.setCustomBubbleColors(outArgb, inArgb) },
-                                    selectedFontStyle = stealth.fontStyle,
-                                    hasImportedFont = stealth.customFontPath.isNotBlank(),
-                                    onSelectFontStyle = { viewModel.setFontStyle(it) },
-                                    onImportCustomFontUri = { viewModel.importCustomFontFromUri(it) }
-                                )
-                            }
-                        }
                         ExpressiveSegmentedActionRow(
                             icon = WuppGlyphs.Wallpaper,
                             title = stringResource(R.string.settings_wallpaper_title),
                             subtitle = describeChatWallpaper(stealth.chatWallpaperUri),
-                            position = ExpressiveSegmentPosition.MIDDLE,
+                            position = ExpressiveSegmentPosition.TOP,
                             onClick = { showWallpaperDialog = true }
                         )
                         ExpressiveSegmentedActionRow(
@@ -8390,17 +8262,6 @@ private fun ToolsVaultTab(
                             subtitle = stringResource(com.wa.beastclient.data.emoji.EmojiStyle.fromKey(stealth.emojiStyle).labelRes),
                             position = ExpressiveSegmentPosition.MIDDLE,
                             onClick = { showEmojiStyleDialog = true }
-                        )
-                        ExpressiveSegmentedSwitchRow(
-                            icon = WuppGlyphs.Typeface,
-                            title = stringResource(R.string.settings_system_font_title),
-                            checked = stealth.useSystemFont,
-                            position = ExpressiveSegmentPosition.MIDDLE,
-                            onInfoClick = {
-                                infoDialogContent = context.getString(R.string.settings_system_font_title) to
-                                    context.getString(R.string.settings_system_font_subtitle)
-                            },
-                            onCheckedChange = { viewModel.setUseSystemFont(it) }
                         )
                         ExpressiveSegmentedSwitchRow(
                             icon = WuppGlyphs.EnterKey,

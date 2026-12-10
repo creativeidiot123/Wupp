@@ -43,7 +43,6 @@ class QuickScheduleSheetTest {
         composeRule.setContent {
             WuppTheme(
                 themeMode = WuppThemeMode.AMOLED,
-                assetManager = androidx.compose.ui.platform.LocalContext.current.assets
             ) {
                 Box(Modifier.fillMaxSize()) {
                     QuickScheduleSheet(

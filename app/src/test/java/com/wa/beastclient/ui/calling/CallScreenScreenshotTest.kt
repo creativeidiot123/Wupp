@@ -1,7 +1,6 @@
 package com.wa.beastclient.ui.calling
 
 import android.app.Application
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -41,7 +40,7 @@ class CallScreenScreenshotTest(private val theme: WuppThemeMode) {
         RuntimeEnvironment.setQualifiers(qualifiers)
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            WuppTheme(themeMode = theme, assetManager = LocalContext.current.assets) {
+            WuppTheme(themeMode = theme) {
                 CallScreenContent(
                     state = state,
                     isInPip = false,
@@ -63,7 +62,7 @@ class CallScreenScreenshotTest(private val theme: WuppThemeMode) {
             }
         }
         composeRule.mainClock.advanceTimeBy(1_200)
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/call_${name}_${theme.storageKey}.png")
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/call_${name}_${theme.name.lowercase()}.png")
     }
 
     private val base = CallUiState(

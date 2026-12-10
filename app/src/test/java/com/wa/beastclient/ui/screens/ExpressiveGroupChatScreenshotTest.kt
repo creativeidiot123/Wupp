@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -43,11 +42,7 @@ class ExpressiveGroupChatScreenshotTest(private val theme: WuppThemeMode) {
         fun params(): List<Array<Any>> = listOf(
             arrayOf<Any>(WuppThemeMode.LIGHT),
             arrayOf<Any>(WuppThemeMode.AMOLED),
-            arrayOf<Any>(WuppThemeMode.SAKURA),
-            // Vibrant dark: mid-tone bubbles with dark text, where light-mode parts must stay dark.
-            arrayOf<Any>(WuppThemeMode.SYNTHWAVE),
-            // Warm vibrant dark: other people's bubbles must stay in its pink-to-amber family.
-            arrayOf<Any>(WuppThemeMode.EMBER)
+            arrayOf<Any>(WuppThemeMode.NOIR_GOLD)
         )
     }
 
@@ -67,7 +62,7 @@ class ExpressiveGroupChatScreenshotTest(private val theme: WuppThemeMode) {
             RowSample(lee, "See you by the entrance.", reaction = "👍 2")
         )
         composeRule.setContent {
-            WuppTheme(themeMode = theme, assetManager = LocalContext.current.assets) {
+            WuppTheme(themeMode = theme) {
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -87,7 +82,6 @@ class ExpressiveGroupChatScreenshotTest(private val theme: WuppThemeMode) {
                                 deliveryStatus = "READ"
                             ),
                             isGroup = true,
-                            showTail = row.last,
                             showSenderHeader = row.first,
                             isFirstInCluster = row.first,
                             isLastInCluster = row.last,
@@ -125,11 +119,11 @@ class ExpressiveGroupChatScreenshotTest(private val theme: WuppThemeMode) {
         )
 
         composeRule.setContent {
-            WuppTheme(themeMode = theme, assetManager = LocalContext.current.assets) {
+            WuppTheme(themeMode = theme) {
                 MessageBubbleRow(
                     msg = message,
                     isGroup = true,
-                    showTail = true,
+                    showSenderHeader = true,
                     senderDisplay = sender,
                     reactionBadgeText = reaction.value,
                     onBubbleBoundsChanged = { bubbleBottom = it.bottom },

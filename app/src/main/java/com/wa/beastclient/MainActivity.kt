@@ -321,10 +321,7 @@ open class MainActivity : FragmentActivity() {
         setContent {
             val isNativeLoaded = remember { Whatsbridge.isNativeLoaded }
             if (!isNativeLoaded) {
-                WuppTheme(
-                    themeMode = com.wa.beastclient.ui.theme.WuppThemeMode.AMOLED,
-                    assetManager = assets
-                ) {
+                WuppTheme {
                     val colors = LocalWaColors.current
                     Box(modifier = Modifier.fillMaxSize().background(colors.appSurface), contentAlignment = Alignment.Center) {
                         AlertDialog(
@@ -554,16 +551,6 @@ open class MainActivity : FragmentActivity() {
             }
 
             WuppTheme(
-                themeMode = stealth.themeMode,
-                accentColor = stealth.accentColor,
-                pureBlackOled = stealth.pureBlackOled,
-                dynamicColors = stealth.dynamicMaterialYou,
-                useSystemFont = stealth.useSystemFont,
-                fontStyle = stealth.fontStyle,
-                customFontPath = stealth.customFontPath,
-                bubbleCornerRadiusDp = stealth.bubbleCornerRadiusDp,
-                customOutgoingBubbleArgb = stealth.customOutgoingBubbleArgb,
-                customIncomingBubbleArgb = stealth.customIncomingBubbleArgb,
                 showSecondsInTimestamps = stealth.showSecondsInTimestamps,
                 use24HourFormat = StealthMatrixManager.is24HourEnabled(this, stealth.clockFormat),
                 chatFontScale = stealth.chatFontScale,
@@ -573,11 +560,7 @@ open class MainActivity : FragmentActivity() {
                 },
                 classicUi = stealth.classicFlatLook,
                 smoothMode = com.wa.beastclient.core.perf.DevicePerformance.smoothModeActive(this, stealth.smoothMode),
-                iconPack = stealth.iconPack,
-                tickStyle = stealth.tickStyle,
-                bubbleStyle = stealth.bubbleStyle,
-                tapHaptics = stealth.tapHaptics,
-                assetManager = assets
+                tapHaptics = stealth.tapHaptics
             ) {
                 // A light tick when a tap opens a chat (also from search, contact info and links
                 // inside a chat, which aren't plain taps on a row).

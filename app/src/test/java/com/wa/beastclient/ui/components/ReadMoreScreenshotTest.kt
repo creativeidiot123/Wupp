@@ -12,7 +12,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -80,7 +79,7 @@ class ReadMoreScreenshotTest {
                     canCollapse = { true }
                 )
             }
-            WuppTheme(themeMode = WuppThemeMode.AMOLED, assetManager = LocalContext.current.assets) {
+            WuppTheme(themeMode = WuppThemeMode.AMOLED) {
                 val colors = LocalWaColors.current
                 CompositionLocalProvider(LocalReadMore provides readMore) {
                     Box(Modifier.fillMaxWidth().background(colors.chatCanvas).padding(8.dp)) {

@@ -66,7 +66,6 @@ class MessageTimeLayoutTest {
         composeRule.setContent {
             WuppTheme(
                 themeMode = WuppThemeMode.AMOLED,
-                assetManager = androidx.compose.ui.platform.LocalContext.current.assets
             ) {
                 val colors = LocalWaColors.current
                 Column(

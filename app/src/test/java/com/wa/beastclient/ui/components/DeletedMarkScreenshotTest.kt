@@ -12,7 +12,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
@@ -65,7 +64,7 @@ class DeletedMarkScreenshotTest {
             msg("e", "", fromMe = false, deleted = true, type = "PTT")
         )
         composeRule.setContent {
-            WuppTheme(themeMode = WuppThemeMode.AMOLED, assetManager = LocalContext.current.assets) {
+            WuppTheme(themeMode = WuppThemeMode.AMOLED) {
                 val colors = LocalWaColors.current
                 Column(
                     modifier = Modifier

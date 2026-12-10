@@ -55,7 +55,7 @@ class HomeFilterBarScreenshotTest(private val dark: Boolean) {
     fun filterBar() {
         RuntimeEnvironment.setQualifiers("en-w400dp-h260dp-xxhdpi")
         composeRule.setContent {
-            WuppTheme(themeMode = mode, assetManager = androidx.compose.ui.platform.LocalContext.current.assets) {
+            WuppTheme(themeMode = mode) {
                 Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
                     Column {
                         HomeFilterBar(segments(null), reducedMotion = true, onEditFilters = {})
@@ -73,7 +73,7 @@ class HomeFilterBarScreenshotTest(private val dark: Boolean) {
     fun editor() {
         RuntimeEnvironment.setQualifiers("en-w400dp-h860dp-xxhdpi")
         composeRule.setContent {
-            WuppTheme(themeMode = mode, assetManager = androidx.compose.ui.platform.LocalContext.current.assets) {
+            WuppTheme(themeMode = mode) {
                 Box(Modifier.fillMaxWidth().background(LocalWaColors.current.appSurface)) {
                     FilterBarEditorDialog(
                         chatLists = listOf(ChatList("fam", "Family", emptyList()), ChatList("work", "Work", emptyList())),

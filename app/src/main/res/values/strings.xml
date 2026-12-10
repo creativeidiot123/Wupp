@@ -187,11 +187,8 @@
     <string name="settings_lock_now_subtitle">Immediately show lock screen</string>
 
     <string name="settings_section_appearance">APPEARANCE &amp; LOOKS</string>
-    <string name="settings_theme_title">App Theme</string>
     <string name="settings_wallpaper_title">Chat Wallpaper &amp; Position</string>
     <string name="settings_wallpaper_subtitle">Choose image, zoom/pan framing, doodle &amp; dim</string>
-    <string name="settings_system_font_title">Use System Font</string>
-    <string name="settings_system_font_subtitle">Follow Android device font instead of bundled Roboto</string>
     <string name="settings_reactions_title">Quick Reaction Emojis</string>
     <string name="settings_reactions_subtitle">Customize the 7 fast-react emojis shown in chats</string>
     <string name="settings_language_title">App Language</string>
@@ -489,14 +486,6 @@
     <string name="ui_telegram_community_you_can_also_find_this">You can also find this anytime under Settings → Support.</string>
     <string name="ui_telegram_community_join_telegram">Join Telegram</string>
     <string name="ui_telegram_community_not_now">Not now</string>
-    <string name="ui_theme_picker_material_you_dynamic_colors">Material You Dynamic Colors</string>
-    <string name="ui_theme_picker_pure_black_oled_mode">Pure Black OLED Mode</string>
-    <string name="ui_theme_picker_true_000000_black_surfaces_chrome">True #000000 black surfaces &amp; chrome</string>
-    <string name="ui_theme_picker_outgoing_bubble_tint">Outgoing Bubble Tint</string>
-    <string name="ui_theme_picker_bubble_corner_roundness">Bubble Corner Roundness</string>
-    <string name="ui_theme_picker_bubble_tails">Bubble tails</string>
-    <string name="ui_theme_picker_point_the_last_bubble_in">Point the last bubble in a row at its sender</string>
-    <string name="ui_theme_picker_themes_oled_fonts">Themes, OLED &amp; Fonts</string>
     <string name="ui_theme_picker_from_gallery">From gallery</string>
     <string name="ui_theme_picker_presets">Presets</string>
     <string name="ui_theme_picker_show_doodle_overlay">Show doodle overlay</string>
@@ -778,23 +767,9 @@
     <string name="theme_picker_custom_background_for">Custom background for %1$s</string>
     <string name="theme_picker_currently_using_global_wallpaper_pick_a">Currently using global wallpaper (%1$s). Pick a photo or preset to customize only this chat.</string>
     <string name="theme_picker_this_chat">This chat</string>
+    <string name="theme_picker_emerald">Emerald</string>
     <string name="theme_picker_chat_wallpaper">Chat Wallpaper</string>
     <string name="theme_picker_wallpaper_for">Wallpaper for %1$s</string>
-    <string name="theme_picker_import_ttf_otf">Import .ttf/.otf</string>
-    <string name="theme_picker_replace_ttf">Replace .ttf</string>
-    <string name="theme_picker_typography">Typography · %1$s</string>
-    <string name="theme_picker_accent_color">Accent Color · %1$s</string>
-    <string name="theme_picker_accent_color_material_you_dynamic_active">Accent Color · Material You Dynamic (active)</string>
-    <string name="theme_picker_requires_android_12_or_newer">Requires Android 12 or newer</string>
-    <string name="theme_picker_syncs_backgrounds_buttons_bubbles_amp_accents">Syncs backgrounds, buttons, bubbles &amp; accents with phone wallpaper</string>
-    <string name="theme_picker_pitch">Pitch</string>
-    <string name="theme_picker_slate">Slate</string>
-    <string name="theme_picker_bronze">Bronze</string>
-    <string name="theme_picker_rose">Rose</string>
-    <string name="theme_picker_plum">Plum</string>
-    <string name="theme_picker_indigo">Indigo</string>
-    <string name="theme_picker_emerald">Emerald</string>
-    <string name="theme_picker_theme">Theme</string>
     <!-- Moved out of GitHubDialogs.kt -->
     <string name="git_hub_view_release">View release</string>
     <string name="git_hub_install_here">Install here</string>
@@ -1466,7 +1441,6 @@
     <string name="home_edit_profile">Edit profile</string>
     <string name="home_new_call">New Call</string>
     <string name="home_new_chat">New Chat</string>
-    <string name="home_theme">Theme · %1$s</string>
     <string name="home_home_appearance">Home appearance · %1$s</string>
     <string name="home_menu">Menu</string>
     <string name="home_more_actions">More actions</string>
@@ -1563,8 +1537,6 @@
     <string name="main_view_model_sticker_deleted_from_my_stickers">Sticker deleted from My Stickers</string>
     <string name="main_view_model_failed_to_save_sticker">Failed to save sticker: %1$s</string>
     <string name="main_view_model_saved_sticker_to_my_stickers">Saved sticker to My Stickers</string>
-    <string name="main_view_model_unsupported_font_file_use_ttf_or">Unsupported font file (use .ttf or .otf)</string>
-    <string name="main_view_model_custom_font_applied">Custom font applied</string>
     <string name="main_view_model_turned_off_in_wupp_whatsapp_account">Turned off in Wupp (WhatsApp account sync failed)</string>
     <string name="main_view_model_silencing_unknown_callers_in_wupp_whatsapp">Silencing unknown callers in Wupp (WhatsApp account sync pending)</string>
     <string name="main_view_model_silence_unknown_callers_turned_off">Silence Unknown Callers turned off</string>
@@ -1650,36 +1622,6 @@
     <string name="scheduled_repeat_type_daily_label">Daily</string>
     <string name="scheduled_repeat_type_weekly_label">Weekly</string>
     <string name="scheduled_repeat_type_custom_days_label">Custom days</string>
-    <!-- WuppThemeMode labels -->
-    <string name="wupp_theme_mode_light_label">Light</string>
-    <string name="wupp_theme_mode_light_tagline">Crisp daylight white &amp; emerald</string>
-    <string name="wupp_theme_mode_amoled_tagline">True #000000 OLED pitch black</string>
-    <string name="wupp_theme_mode_synthwave_label">Synthwave</string>
-    <string name="wupp_theme_mode_synthwave_tagline">Retro neon sunset &amp; magenta</string>
-    <string name="wupp_theme_mode_sakura_label">Sakura</string>
-    <string name="wupp_theme_mode_sakura_tagline">Soft cherry blossom daylight</string>
-    <string name="wupp_theme_mode_noir_gold_label">Noir &amp; Gold</string>
-    <string name="wupp_theme_mode_noir_gold_tagline">Obsidian black &amp; warm 24k gold</string>
-    <string name="wupp_theme_mode_paper_ink_label">Paper &amp; Ink</string>
-    <string name="wupp_theme_mode_paper_ink_tagline">Warm editorial cream &amp; forest</string>
-    <string name="wupp_theme_mode_glacier_label">Glacier</string>
-    <string name="wupp_theme_mode_glacier_tagline">Arctic frost slate &amp; ice cyan</string>
-    <string name="wupp_theme_mode_ember_label">Crimson Ember</string>
-    <string name="wupp_theme_mode_ember_tagline">Warm charcoal &amp; glowing ember orange</string>
-    <string name="wupp_theme_mode_amoled_label" translatable="false">AMOLED</string>
-    <!-- WuppFontStyle labels -->
-    <string name="wupp_font_style_flex_label">Expressive Sans</string>
-    <string name="wupp_font_style_flex_subtitle">Rounded variable typeface</string>
-    <string name="wupp_font_style_robo_clean_label">Clean Sans</string>
-    <string name="wupp_font_style_robo_clean_subtitle">Balanced modern typeface</string>
-    <string name="wupp_font_style_system_label">Device System</string>
-    <string name="wupp_font_style_system_subtitle">Follow your Android phone font</string>
-    <string name="wupp_font_style_serif_editorial_label">Editorial Serif</string>
-    <string name="wupp_font_style_serif_editorial_subtitle">Crisp literary serif</string>
-    <string name="wupp_font_style_mono_tech_label">Tech Mono</string>
-    <string name="wupp_font_style_mono_tech_subtitle">Fixed-width developer style</string>
-    <string name="wupp_font_style_custom_label">Imported Font</string>
-    <string name="wupp_font_style_custom_subtitle">Your own .ttf or .otf file</string>
     <!-- WuppClockFormat labels -->
     <string name="wupp_clock_format_system_label">Follow device setting</string>
     <string name="wupp_clock_format_system_subtitle">Match your phone\'s 12-hour or 24-hour clock</string>
@@ -1687,14 +1629,6 @@
     <string name="wupp_clock_format_hour_12_label">12-hour</string>
     <string name="wupp_clock_format_hour_24_subtitle" translatable="false">14:30</string>
     <string name="wupp_clock_format_hour_12_subtitle" translatable="false">2:30 PM</string>
-    <!-- WuppAccentColor labels -->
-    <string name="wupp_accent_color_default_label">Theme Default</string>
-    <string name="wupp_accent_color_ocean_label">Ocean Blue</string>
-    <string name="wupp_accent_color_violet_label">Royal Violet</string>
-    <string name="wupp_accent_color_rose_label">Crimson Rose</string>
-    <string name="wupp_accent_color_amber_label">Sunset Gold</string>
-    <string name="wupp_accent_color_cyan_label">Cyber Cyan</string>
-    <string name="wupp_accent_color_pink_label">Neon Pink</string>
     <!-- CallBackendMode labels -->
     <string name="call_backend_mode_off_title">Official WhatsApp App</string>
     <string name="call_backend_mode_off_subtitle">Hand off incoming and outgoing calls to the official WhatsApp app</string>
@@ -1772,7 +1706,7 @@
     <string name="settings_category_media_label">Media &amp; storage</string>
     <string name="settings_category_media_subtitle">Auto-download, vaults, stickers</string>
     <string name="settings_category_appearance_label">Appearance</string>
-    <string name="settings_category_appearance_subtitle">Themes, wallpaper, navigation bar</string>
+    <string name="settings_category_appearance_subtitle">Wallpaper, text size, navigation bar</string>
     <string name="settings_category_alerts_subtitle">Alerts, previews, vibration</string>
     <string name="settings_category_updates_label">Help &amp; updates</string>
     <string name="settings_category_updates_subtitle">App updates, feedback, diagnostics</string>
@@ -1957,36 +1891,6 @@
     <string name="settings_read_popup_position_bottom">Bottom</string>
     <string name="settings_read_popup_position_top">Top</string>
     <!-- Style picker: icon packs, receipt ticks, bubble shapes -->
-    <string name="style_auto_label">Match theme</string>
-    <string name="style_auto_tagline">Each theme brings its own</string>
-    <string name="style_studio_icons">Icon pack</string>
-    <string name="style_studio_ticks">Read receipts</string>
-    <string name="style_studio_bubbles">Bubble shape</string>
-    <string name="icon_pack_classic_label">Classic</string>
-    <string name="icon_pack_classic_tagline">Soft, filled and familiar</string>
-    <string name="icon_pack_thread_label">Thread</string>
-    <string name="icon_pack_thread_tagline">Hairline strokes drawn for Wupp</string>
-    <string name="icon_pack_pixel_label">Pixel</string>
-    <string name="icon_pack_pixel_tagline">Chunky 12-bit grid</string>
-    <string name="icon_pack_outline_label">Outline</string>
-    <string name="icon_pack_outline_tagline">Open shapes, light weight</string>
-    <string name="icon_pack_sharp_label">Sharp</string>
-    <string name="icon_pack_sharp_tagline">Square corners, crisp edges</string>
-    <string name="icon_pack_duotone_label">Duotone</string>
-    <string name="icon_pack_duotone_tagline">Two tones with a soft fill</string>
-    <string name="tick_style_classic">Classic</string>
-    <string name="tick_style_thread">Thread</string>
-    <string name="tick_style_dots">Dots</string>
-    <string name="tick_style_rings">Rings</string>
-    <string name="tick_style_diamonds">Diamonds</string>
-    <string name="tick_style_bars">Bars</string>
-    <string name="bubble_style_expressive">Expressive</string>
-    <string name="bubble_style_classic">Classic</string>
-    <string name="bubble_style_round">Round</string>
-    <string name="bubble_style_stack">Stack</string>
-    <string name="bubble_style_leaf">Leaf</string>
-    <string name="bubble_style_square">Square</string>
-    <string name="bubble_style_outline">Outline</string>
     <string name="home_layout_preset_airy_label">Airy</string>
     <string name="home_layout_preset_airy_subtitle">Light names, small avatars, room to breathe</string>
     <string name="home_layout_preset_cards_label">Cards</string>
@@ -2237,8 +2141,6 @@
     <string name="chat_select_text">Select text</string>
     <string name="chat_select_text_hint">Press and hold to pick words, then copy or share them.</string>
     <string name="chat_copy_all_text">Copy all</string>
-    <string name="ui_theme_picker_tail_on_top">Tail at the top</string>
-    <string name="ui_theme_picker_tail_on_top_subtitle">Point the first bubble in a row from its top corner</string>
     <string name="contact_info_edit_contact">Edit contact</string>
     <string name="contact_info_no_contacts_app">No contacts app found</string>
     <string name="storage_downloaded_chat_media">Downloaded chat media</string>
