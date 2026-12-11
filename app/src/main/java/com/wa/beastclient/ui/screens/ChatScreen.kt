@@ -3191,6 +3191,33 @@ fun ChatScreen(
                 }
                     }
                 }
+                val pinnedMotion = MaterialTheme.motionScheme
+                AnimatedVisibility(
+                    visible = showPinnedBanner,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    enter = fadeIn(pinnedMotion.fastEffectsSpec()) +
+                        slideInVertically(pinnedMotion.fastSpatialSpec()) { -it / 2 } +
+                        expandVertically(pinnedMotion.fastSpatialSpec(), expandFrom = Alignment.Top),
+                    exit = fadeOut(pinnedMotion.fastEffectsSpec()) +
+                        slideOutVertically(pinnedMotion.fastSpatialSpec()) { -it / 2 } +
+                        shrinkVertically(pinnedMotion.fastSpatialSpec(), shrinkTowards = Alignment.Top)
+                ) {
+                    PinnedMessageBanner(
+                        pinnedMessages = pinnedMessages,
+                        activeIndex = activePinnedIndex,
+                        onActiveIndexChange = { activePinnedIndex = it },
+                        onMessageClick = { targetMsg ->
+                            jumpToQuotedMessage(targetMsg.id)
+                        },
+                        onDismissClick = {
+                            dismissedPinnedKey = pinnedListKey
+                        },
+                        onShowAllClick = {
+                            showPinnedMessagesSheet = true
+                        },
+                        resolveSenderLabel = resolvePinnedSenderLabel
+                    )
+                }
                 }
 
                 Column(
@@ -3199,34 +3226,8 @@ fun ChatScreen(
                         .imePadding()
                         .navigationBarsPadding()
                 ) {
-                    Spacer(modifier = Modifier.height(topBarInsetDp))
+                    Spacer(modifier = Modifier.height(chatSheetTopDp))
                     ActiveCallFloatingBar()
-                    val pinnedMotion = MaterialTheme.motionScheme
-                    AnimatedVisibility(
-                        visible = showPinnedBanner,
-                        enter = fadeIn(pinnedMotion.fastEffectsSpec()) +
-                            slideInVertically(pinnedMotion.fastSpatialSpec()) { -it / 2 } +
-                            expandVertically(pinnedMotion.fastSpatialSpec(), expandFrom = Alignment.Top),
-                        exit = fadeOut(pinnedMotion.fastEffectsSpec()) +
-                            slideOutVertically(pinnedMotion.fastSpatialSpec()) { -it / 2 } +
-                            shrinkVertically(pinnedMotion.fastSpatialSpec(), shrinkTowards = Alignment.Top)
-                    ) {
-                        PinnedMessageBanner(
-                            pinnedMessages = pinnedMessages,
-                            activeIndex = activePinnedIndex,
-                            onActiveIndexChange = { activePinnedIndex = it },
-                            onMessageClick = { targetMsg ->
-                                jumpToQuotedMessage(targetMsg.id)
-                            },
-                            onDismissClick = {
-                                dismissedPinnedKey = pinnedListKey
-                            },
-                            onShowAllClick = {
-                                showPinnedMessagesSheet = true
-                            },
-                            resolveSenderLabel = resolvePinnedSenderLabel
-                        )
-                    }
                     // Error 463 Ban Guard Warning Banner on genuinely unsaved zero-history chats (non-blocking)
                     if (coldStartWarningActive) {
                         val warnAmber = Color(0xFFFFB020)
@@ -3276,8 +3277,8 @@ fun ChatScreen(
                         menuOpen = actionMenuTarget != null,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            // Clear of the header, past the edge where messages fade out.
-                            .padding(top = 10.dp)
+                            // Clear of the sheet top edge and any floating pinned pill.
+                            .padding(top = 6.dp + pinnedBannerTopClearance)
                     )
 
                 // Bubble-Anchored Emoji Reaction Pill + Floating Liquid Glass Context Menu Column
