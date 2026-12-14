@@ -56,7 +56,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     }
 
     // One observer per database. A broken account must not cancel the other inboxes.
-    private val now = System.currentTimeMillis()
+    private val now = SystemClock.now()
     val accounts = combine(sessions.values.map { session ->
         session.state.onStart {
             session.store.initialize(sampleChats(session.account, now))
@@ -72,6 +72,11 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
                 try { session.deliverPending() }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { report(session.account, "Delivery stopped. Reopen the preview to retry.") }
+            }
+            viewModelScope.launch {
+                try { session.expireOnTime() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { report(session.account, "Couldn’t remove expired messages.") }
             }
         }
     }
@@ -120,11 +125,16 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
         setConnection(Connection(online = enabled))
     }
 
-    fun simulateIncoming(account: Account) = write(account.id) {
-        val message = Message("compose", UUID.randomUUID().toString(), System.currentTimeMillis(),
+    fun simulateIncoming(account: Account) {
+        val session = sessions.getValue(account.id)
+        val message = Message("compose", UUID.randomUUID().toString(), SystemClock.now(),
             if (account.id == "work") "The new build is ready to try." else "Shall we meet at the entrance?",
             "Grace Hopper", Delivery.Incoming)
-        append(message, unread = true)
+        viewModelScope.launch {
+            try { session.receive(listOf(ChatEvent.Received(message, "Compose Developers", groupChat = true))) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { report(account, "Couldn’t save changes on this device.") }
+        }
     }
 
     override fun onCleared() = databases.values.forEach { it.close() }

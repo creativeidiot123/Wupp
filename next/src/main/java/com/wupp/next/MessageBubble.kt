@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,7 +39,8 @@ internal fun Bubble(
     var actions by remember { mutableStateOf(false) }
     val clipboard = androidx.compose.ui.platform.LocalContext.current
         .getSystemService(android.content.ClipboardManager::class.java)
-    SwipeToReplyBox(onReply) {
+    // A deleted message has nothing left to quote or copy.
+    SwipeToReplyBox(if (message.revoked) ({}) else onReply) {
         Row(Modifier.fillMaxWidth().padding(
             top = if (first) 8.dp else 2.dp, start = if (message.mine) 44.dp else 0.dp,
             end = when { message.mine -> 0.dp; sender -> 28.dp; else -> 40.dp }
@@ -51,7 +54,7 @@ internal fun Bubble(
                 if (sender && first) Text(message.author, Modifier.padding(start = 8.dp, bottom = 3.dp),
                     color = tint!!.label, fontWeight = FontWeight.SemiBold, fontSize = WuppTextSize.BodySmall)
                 Column(Modifier.clip(expressiveBubbleCorners(message.mine, first, last).toShape())
-                    .background(fill).combinedClickable(onClick = {}, onLongClick = { actions = true })
+                    .background(fill).combinedClickable(onClick = {}, onLongClick = { actions = !message.revoked })
                     .padding(horizontal = 12.dp, vertical = 6.dp)) {
                     message.quote?.let {
                         Quote(it.substringBefore(" · "), it.substringAfter(" · "), colors)
@@ -94,8 +97,10 @@ private fun MessageText(message: Message, colors: WaColors) {
     val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp, lineHeight = 20.5.sp)
     val probe = rememberTextMeasurer()
     val secondary = if (message.mine && colors.isDark) Color.White.copy(alpha = .66f) else colors.textSecondary
+    val body = if (message.revoked) stringResource(R.string.message_deleted) else message.text
+    val shown = if (message.revoked) style.copy(fontStyle = FontStyle.Italic) else style
     Layout(content = {
-        Text(message.text, color = colors.textPrimary, style = style)
+        Text(body, color = if (message.revoked) secondary else colors.textPrimary, style = shown)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(clock(message.time), color = secondary, fontSize = WuppTextSize.Caption, lineHeight = 13.sp)
             if (message.mine && message.delivery != Delivery.Failed) {
@@ -104,7 +109,7 @@ private fun MessageText(message: Message, colors: WaColors) {
         }
     }) { parts, bounds ->
         val max = bounds.maxWidth
-        val layout = probe.measure(message.text, style, constraints = Constraints(maxWidth = max))
+        val layout = probe.measure(body, shown, constraints = Constraints(maxWidth = max))
         val longest = (0 until layout.lineCount).maxOfOrNull { layout.getLineRight(it) - layout.getLineLeft(it) } ?: 0f
         val width = if (layout.lineCount > 1) (ceil(longest).toInt() + 1).coerceIn(0, max) else max
         val text = parts[0].measure(Constraints(maxWidth = width))
