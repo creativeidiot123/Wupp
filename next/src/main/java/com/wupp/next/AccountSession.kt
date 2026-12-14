@@ -66,14 +66,7 @@ class AccountSession(
 
     suspend fun expireDue() = write { expire(clock.now()) }
 
-    // Re-arms whenever the earliest expiry changes, including after each removal and on start.
-    suspend fun expireOnTime() {
-        store.nextExpiry().distinctUntilChanged().collectLatest { at ->
-            if (at == null) return@collectLatest
-            delay((at - clock.now()).coerceAtLeast(0))
-            expireDue()
-        }
-    }
+    suspend fun expireOnTime() = store.watchExpiry(clock, ::expireDue)
 
     suspend fun send(key: ThreadKey, text: String, reply: String?) {
         require(key.accountId == account.id)
@@ -84,5 +77,14 @@ class AccountSession(
                 text.trim(), "You", Delivery.Pending, quote?.let { it.author + " · " + it.text },
                 quote?.id))
         }
+    }
+}
+
+// Re-arm after each removal and when a batch changes the next deadline.
+internal suspend fun ChatStore.watchExpiry(clock: Clock, onDue: suspend () -> Unit) {
+    nextExpiry().distinctUntilChanged().collectLatest { at ->
+        if (at == null) return@collectLatest
+        delay((at - clock.now()).coerceAtLeast(0))
+        onDue()
     }
 }
