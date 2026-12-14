@@ -19,7 +19,8 @@ use crate::messaging::{
     clean_member_label, format_call_record_body, member_label_ts_ms, normalize_message,
     NormalizedItem,
 };
-use crate::runtime::{now_millis, now_secs, BridgeRuntime};
+use crate::reconnect::ReconnectCooldown;
+use crate::runtime::{now_millis, BridgeRuntime};
 
 async fn resolve_chat_alt_jid(client: &Client, jid: &Jid) -> String {
     let Ok(Some(entry)) = client.get_lid_pn_entry(jid).await else {
@@ -35,7 +36,18 @@ async fn resolve_chat_alt_jid(client: &Client, jid: &Jid) -> String {
 }
 
 /// Translates `whatsapp-rust` SDK events into Wupp's JSON event stream.
-pub async fn handle_sdk_event(runtime: Arc<BridgeRuntime>, event: Arc<Event>, client: Arc<Client>) {
+pub async fn handle_sdk_event(
+    runtime: Arc<BridgeRuntime>,
+    event: Arc<Event>,
+    client: Arc<Client>,
+    cooldown: &ReconnectCooldown,
+) {
+    // The captured store belongs to this bot, even if another account is already active.
+    if matches!(&*event, Event::TemporaryBan(_) | Event::StreamError(_))
+        && cooldown.record(&event, now_millis()).await.is_err()
+    {
+        log::warn!("Failed to save reconnect cooldown; keeping the in-memory deadline");
+    }
     if runtime.shutting_down.load(Ordering::Acquire) || !runtime.is_current_client(&client) {
         return;
     }
@@ -353,10 +365,7 @@ pub async fn handle_sdk_event(runtime: Arc<BridgeRuntime>, event: Arc<Event>, cl
                 se.raw.as_ref().map(|n| &*n.tag).unwrap_or("")
             ));
             if se.code == "429" || se.code == "503" {
-                let wait_secs = if se.code == "429" { 180 } else { 60 };
-                runtime
-                    .rate_limit_until_unix
-                    .store(now_secs() + wait_secs, Ordering::SeqCst);
+                let wait_secs = cooldown.remaining(now_millis()).as_millis().div_ceil(1000);
                 runtime.connected.store(false, Ordering::SeqCst);
                 runtime.emit_log(format!(
                     "[DIAG] RATE_LIMITED code={} backoffSecs={wait_secs}",
