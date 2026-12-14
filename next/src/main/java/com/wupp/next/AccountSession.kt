@@ -13,6 +13,14 @@ fun interface Transport {
     suspend fun send(account: Account, message: Message)
 }
 
+fun interface Clock {
+    fun now(): Long
+}
+
+object SystemClock : Clock {
+    override fun now() = System.currentTimeMillis()
+}
+
 object PreviewTransport : Transport {
     override suspend fun send(account: Account, message: Message) { delay(650) }
 }
@@ -20,7 +28,8 @@ object PreviewTransport : Transport {
 class AccountSession(
     val account: Account,
     val store: ChatStore,
-    private val transport: Transport
+    private val transport: Transport,
+    private val clock: Clock = SystemClock,
 ) {
     private val writes = Mutex()
 
@@ -52,13 +61,28 @@ class AccountSession(
         }
     }
 
+    // A batch from the transport. Runs in the same order as local writes for this account.
+    suspend fun receive(events: List<ChatEvent>) = write { receive(events, clock.now()) }
+
+    suspend fun expireDue() = write { expire(clock.now()) }
+
+    // Re-arms whenever the earliest expiry changes, including after each removal and on start.
+    suspend fun expireOnTime() {
+        store.nextExpiry().distinctUntilChanged().collectLatest { at ->
+            if (at == null) return@collectLatest
+            delay((at - clock.now()).coerceAtLeast(0))
+            expireDue()
+        }
+    }
+
     suspend fun send(key: ThreadKey, text: String, reply: String?) {
         require(key.accountId == account.id)
         require(text.isNotBlank())
         write {
             val quote = reply?.let { message(key.chatId, it) }
-            append(Message(key.chatId, UUID.randomUUID().toString(), System.currentTimeMillis(),
-                text.trim(), "You", Delivery.Pending, quote?.let { it.author + " · " + it.text }))
+            append(Message(key.chatId, UUID.randomUUID().toString(), clock.now(),
+                text.trim(), "You", Delivery.Pending, quote?.let { it.author + " · " + it.text },
+                quote?.id))
         }
     }
 }
