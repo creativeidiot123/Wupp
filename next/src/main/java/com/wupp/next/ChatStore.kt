@@ -2,6 +2,7 @@ package com.wupp.next
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.AutoMigrationSpec
 import kotlinx.coroutines.flow.Flow
 
 data class Account(val id: String, val label: String)
@@ -14,15 +15,21 @@ data class Chat(
     val groupChat: Boolean = false,
     val pinned: Boolean = false,
     val unread: Int = 0,
-    val preview: String = "",
     val updated: Long = 0,
     val draft: String = "",
     val replyTo: String? = null,
 )
 
-data class ChatSummary(@Embedded val chat: Chat, val latestDelivery: Delivery?)
+// The inbox preview is read from the newest visible message, never stored a second time.
+data class ChatSummary(
+    @Embedded val chat: Chat,
+    val lastAuthor: String?,
+    val lastText: String?,
+    val latestDelivery: Delivery?,
+)
 
-data class InboxRow(val account: Account, val chat: Chat, val online: Boolean, val delivery: Delivery?) {
+data class InboxRow(val account: Account, val summary: ChatSummary, val online: Boolean) {
+    val chat get() = summary.chat
     val key get() = ThreadKey(account.id, chat.id)
 }
 
@@ -66,9 +73,10 @@ data class Connection(@PrimaryKey val id: Int = 1, val online: Boolean = true)
 abstract class ChatStore {
     // Ordering is applied once, after merging the account summaries.
     @Query("""
-        SELECT Chat.*, (SELECT delivery FROM Message WHERE chatId = Chat.id
-                        ORDER BY time DESC, rowid DESC LIMIT 1) AS latestDelivery
-        FROM Chat
+        SELECT Chat.*, m.author AS lastAuthor, m.text AS lastText, m.delivery AS latestDelivery
+        FROM Chat LEFT JOIN Message AS m ON m.rowid = (
+            SELECT rowid FROM Message WHERE chatId = Chat.id AND NOT revoked
+            ORDER BY time DESC, rowid DESC LIMIT 1)
     """)
     abstract fun summaries(): Flow<List<ChatSummary>>
 
@@ -87,7 +95,8 @@ abstract class ChatStore {
     @Query("SELECT MIN(expiresAt) FROM Message")
     abstract fun nextExpiry(): Flow<Long?>
 
-    @Query("SELECT * FROM Message WHERE delivery = 'Pending' ORDER BY rowid LIMIT 1")
+    // A message deleted while still queued is never sent.
+    @Query("SELECT * FROM Message WHERE delivery = 'Pending' AND NOT revoked ORDER BY rowid LIMIT 1")
     abstract fun nextPending(): Flow<Message?>
 
     @Upsert
@@ -100,7 +109,12 @@ abstract class ChatStore {
     protected abstract suspend fun insertMessage(message: Message): Long
 
     @Query("UPDATE Chat SET draft = :text, replyTo = :reply WHERE id = :id AND (draft != :text OR replyTo IS NOT :reply)")
-    abstract suspend fun saveDraft(id: String, text: String, reply: String?)
+    protected abstract suspend fun writeDraft(id: String, text: String, reply: String?)
+
+    // A draft can only reply to a message that still exists and wasn't deleted.
+    @Transaction
+    open suspend fun saveDraft(id: String, text: String, reply: String?) =
+        writeDraft(id, text, reply?.takeIf { message(id, it)?.revoked == false })
 
     @Query("UPDATE Chat SET unread = 0 WHERE id = :id AND unread > 0")
     abstract suspend fun markRead(id: String)
@@ -111,40 +125,19 @@ abstract class ChatStore {
     @Query("UPDATE Message SET delivery = :result WHERE chatId = :chatId AND id = :id AND delivery = 'Pending'")
     abstract suspend fun finish(chatId: String, id: String, result: Delivery)
 
-    @Query("UPDATE Message SET delivery = 'Pending' WHERE chatId = :chatId AND id = :id AND delivery = 'Failed'")
+    @Query("UPDATE Message SET delivery = 'Pending' WHERE chatId = :chatId AND id = :id AND delivery = 'Failed' AND NOT revoked")
     abstract suspend fun retry(chatId: String, id: String)
 
-    @Query("""
-        UPDATE Chat SET
-            preview = CASE WHEN updated <= :time THEN :text ELSE preview END,
-            updated = MAX(updated, :time), unread = unread + :increment
-        WHERE id = :id
-    """)
-    protected abstract suspend fun summarize(id: String, text: String, time: Long, increment: Int)
-
-    private suspend fun previewOf(message: Message) = when {
-        message.mine -> "You: " + message.text
-        find(message.chatId)?.groupChat == true -> message.author + ": " + message.text
-        else -> message.text
-    }
+    @Query("UPDATE Chat SET updated = MAX(updated, :time), unread = unread + :unread WHERE id = :id")
+    protected abstract suspend fun bump(id: String, time: Long, unread: Int)
 
     // The local preview stores the send intent in the pending message itself.
     @Transaction
     open suspend fun append(message: Message, unread: Boolean = false) {
         if (insertMessage(message) == -1L) return
-        summarize(message.chatId, previewOf(message), message.time, if (unread && !message.mine) 1 else 0)
-        if (message.delivery == Delivery.Pending) saveDraft(message.chatId, "", null)
+        bump(message.chatId, message.time, if (unread && !message.mine) 1 else 0)
+        if (message.delivery == Delivery.Pending) writeDraft(message.chatId, "", null)
     }
-
-    @Query("SELECT * FROM Message WHERE chatId = :chatId AND NOT revoked ORDER BY time DESC, rowid DESC LIMIT 1")
-    protected abstract suspend fun latestVisible(chatId: String): Message?
-
-    @Query("UPDATE Chat SET preview = :preview WHERE id = :id")
-    protected abstract suspend fun setPreview(id: String, preview: String)
-
-    // Never leave removed text in the inbox row.
-    private suspend fun refreshPreview(chatId: String) =
-        setPreview(chatId, latestVisible(chatId)?.let { previewOf(it) } ?: "")
 
     @Query("UPDATE Message SET quote = NULL, quoteId = NULL WHERE chatId = :chatId AND quoteId = :id")
     protected abstract suspend fun dropQuotes(chatId: String, id: String)
@@ -161,7 +154,6 @@ abstract class ChatStore {
     private suspend fun forget(chatId: String, id: String) {
         dropQuotes(chatId, id)
         dropDraftReply(chatId, id)
-        refreshPreview(chatId)
     }
 
     // Deduplicates by (chat, message ID). A late original never replaces a deletion and an
@@ -214,8 +206,12 @@ abstract class ChatStore {
     }
 }
 
+// Version 1 stored a formatted preview on each chat. It is now derived from Message.
+@DeleteColumn(tableName = "Chat", columnName = "preview")
+class DropStoredPreview : AutoMigrationSpec
+
 @Database(entities = [Chat::class, Message::class, Connection::class], version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)])
+    autoMigrations = [AutoMigration(from = 1, to = 2, spec = DropStoredPreview::class)])
 abstract class AccountDatabase : RoomDatabase() {
     abstract fun store(): ChatStore
 

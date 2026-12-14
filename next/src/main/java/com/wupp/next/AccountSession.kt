@@ -79,7 +79,7 @@ class AccountSession(
         require(key.accountId == account.id)
         require(text.isNotBlank())
         write {
-            val quote = reply?.let { message(key.chatId, it) }
+            val quote = reply?.let { message(key.chatId, it) }?.takeUnless { it.revoked }
             append(Message(key.chatId, UUID.randomUUID().toString(), clock.now(),
                 text.trim(), "You", Delivery.Pending, quote?.let { it.author + " · " + it.text },
                 quote?.id))

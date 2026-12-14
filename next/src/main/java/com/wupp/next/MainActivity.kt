@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -69,6 +71,7 @@ fun PreviewApp(model: InboxModel = viewModel()) {
     val back = { active = null }
     val error by model.error.collectAsStateWithLifecycle()
     val inboxState = rememberSaveableStateHolder()
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { model.expireDue() }
 
     WuppTheme {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
