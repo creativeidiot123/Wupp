@@ -34,6 +34,8 @@ class ChatEventsTest {
         previewAccounts.forEach { context.deleteDatabase("preview-${it.id}.db") }
     }
 
+    private suspend fun ChatStore.last(chatId: String) = summaries().first().single { it.chat.id == chatId }
+
     private fun incoming(id: String, time: Long, text: String, expiresAt: Long? = null, quoteId: String? = null) =
         ChatEvent.Received(Message(group, id, time, text, "Grace Hopper", Delivery.Incoming,
             quoteId?.let { "Grace Hopper · quoted" }, quoteId, expiresAt), "Compose Developers", true)
@@ -48,7 +50,7 @@ class ChatEventsTest {
         store.receive(listOf(older), start + 3_000)
 
         assertEquals(before + 2, store.find(group)!!.unread)
-        assertEquals("Grace Hopper: second", store.find(group)!!.preview)
+        assertEquals("Grace Hopper" to "second", store.last(group).let { it.lastAuthor to it.lastText })
         assertEquals("first", store.message(group, "x1")!!.text)
     }
 
@@ -60,7 +62,7 @@ class ChatEventsTest {
 
         assertEquals("Linus", store.find("new")!!.title)
         assertEquals(1, store.find("new")!!.unread)
-        assertEquals("hello", store.find("new")!!.preview)
+        assertEquals("hello", store.last("new").lastText)
     }
 
     @Test
@@ -81,7 +83,7 @@ class ChatEventsTest {
         assertNull(store.message(group, "d2")!!.quote)
         assertNull(store.find(group)!!.replyTo)
         assertEquals("answer", store.find(group)!!.draft)
-        assertEquals("Grace Hopper: about that", store.find(group)!!.preview)
+        assertEquals("about that", store.last(group).lastText)
     }
 
     @Test
@@ -92,7 +94,7 @@ class ChatEventsTest {
 
         assertTrue(store.message(group, "late")!!.revoked)
         assertEquals("", store.message(group, "late")!!.text)
-        assertFalse(store.find(group)!!.preview.contains("too late"))
+        assertFalse(store.last(group).lastText.orEmpty().contains("too late"))
     }
 
     @Test
@@ -101,7 +103,7 @@ class ChatEventsTest {
         store.receive(listOf(incoming("top", start + 1_000, "do not show")), start + 1_000)
         store.receive(listOf(ChatEvent.Revoked(group, "top", start + 2_000)), start + 2_000)
 
-        assertFalse(store.summaries().first().single { it.chat.id == group }.chat.preview.contains("do not show"))
+        assertFalse(store.last(group).lastText.orEmpty().contains("do not show"))
     }
 
     @Test
@@ -127,6 +129,37 @@ class ChatEventsTest {
     }
 
     @Test
+    fun aDeletedMessageCannotBeRepliedTo() = runBlocking {
+        val store = store(work)
+        val session = AccountSession(work, store, { _, _ -> }, { start })
+        store.receive(listOf(incoming("r1", start, "soon gone")), start)
+        store.receive(listOf(ChatEvent.Revoked(group, "r1", start + 1)), start + 1)
+
+        store.saveDraft(group, "late reply", "r1")
+        assertEquals("late reply", store.find(group)!!.draft)
+        assertNull(store.find(group)!!.replyTo)
+        session.send(ThreadKey(work.id, group), "still sending", "r1")
+        val sent = store.nextPending().first()!!
+        assertNull(sent.quote)
+        assertNull(sent.quoteId)
+    }
+
+    @Test
+    fun aQueuedMessageDeletedBeforeSendingIsNeverSent() = runBlocking {
+        val store = store(work)
+        store.setConnection(Connection(online = false))
+        val session = AccountSession(work, store, { _, _ -> fail("A deleted message was sent") }, { start })
+        session.send(ThreadKey(work.id, group), "never mind", null)
+        val queued = store.nextPending().first()!!
+        session.receive(listOf(ChatEvent.Revoked(group, queued.id, start + 1)))
+
+        assertNull(store.nextPending().first())
+        store.retry(group, queued.id)
+        assertNull(store.nextPending().first())
+        assertTrue(store.message(group, queued.id)!!.revoked)
+    }
+
+    @Test
     fun sessionUsesItsClockForExpiry() = runBlocking {
         var now = start
         val store = store(work)
@@ -143,14 +176,14 @@ class ChatEventsTest {
     fun eventsForOneAccountNeverTouchTheOther() = runBlocking {
         val workStore = store(work)
         val personalStore = store(personal)
-        val personalPreview = personalStore.find(group)!!.preview
+        val personalPreview = personalStore.last(group).lastText
         workStore.receive(listOf(ChatEvent.Revoked(group, "m0", start), incoming("w1", start + 1, "work only")),
             start + 1)
 
         assertTrue(workStore.message(group, "m0")!!.revoked)
         assertFalse(personalStore.message(group, "m0")!!.revoked)
         assertNull(personalStore.message(group, "w1"))
-        assertEquals(personalPreview, personalStore.find(group)!!.preview)
+        assertEquals(personalPreview, personalStore.last(group).lastText)
     }
 
     // Builds the shipped version 1 file from its exported schema, then lets Room open it.

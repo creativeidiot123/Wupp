@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "b93bd810f55e6189bddf07f1cfb1e8a5",
+    "identityHash": "1525f81db0814f655c333547a8b593e8",
     "entities": [
       {
         "tableName": "Chat",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `groupChat` INTEGER NOT NULL, `pinned` INTEGER NOT NULL, `unread` INTEGER NOT NULL, `preview` TEXT NOT NULL, `updated` INTEGER NOT NULL, `draft` TEXT NOT NULL, `replyTo` TEXT, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `groupChat` INTEGER NOT NULL, `pinned` INTEGER NOT NULL, `unread` INTEGER NOT NULL, `updated` INTEGER NOT NULL, `draft` TEXT NOT NULL, `replyTo` TEXT, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -36,12 +36,6 @@
             "fieldPath": "unread",
             "columnName": "unread",
             "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "preview",
-            "columnName": "preview",
-            "affinity": "TEXT",
             "notNull": true
           },
           {
@@ -221,7 +215,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b93bd810f55e6189bddf07f1cfb1e8a5')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1525f81db0814f655c333547a8b593e8')"
     ]
   }
 }

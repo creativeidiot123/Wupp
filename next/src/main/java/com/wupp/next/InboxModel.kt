@@ -20,9 +20,7 @@ data class AccountState(
 
 fun inbox(states: List<AccountState>, selected: String?): List<InboxRow> =
     states.asSequence().filter { selected == null || it.account.id == selected }
-        .flatMap { state -> state.summaries.asSequence().map { summary ->
-            InboxRow(state.account, summary.chat, state.online, summary.latestDelivery)
-        } }
+        .flatMap { state -> state.summaries.asSequence().map { InboxRow(state.account, it, state.online) } }
         .sortedWith(compareByDescending<InboxRow> { it.chat.pinned }
             .thenByDescending { it.chat.updated }.thenBy { it.account.id }.thenBy { it.chat.id })
         .toList()
@@ -30,7 +28,8 @@ fun inbox(states: List<AccountState>, selected: String?): List<InboxRow> =
 fun filterRows(rows: List<InboxRow>, filter: Filter, query: String): List<InboxRow> {
     val term = query.trim()
     if (filter == Filter.All && term.isEmpty()) return rows
-    return rows.filter { (_, chat) ->
+    return rows.filter { row ->
+        val chat = row.chat
         val matches = when (filter) {
             Filter.All -> true
             Filter.Unread -> chat.unread > 0
@@ -38,7 +37,7 @@ fun filterRows(rows: List<InboxRow>, filter: Filter, query: String): List<InboxR
             Filter.People -> !chat.groupChat
         }
         matches && (term.isEmpty() || chat.title.contains(term, true) ||
-            chat.preview.contains(term, true) || chat.draft.contains(term, true))
+            row.summary.lastText.orEmpty().contains(term, true) || chat.draft.contains(term, true))
     }
 }
 
@@ -66,29 +65,26 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
         }
     }) { it.toList() }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    // Every account's work runs in its own coroutine, so one failure only reports that account.
+    private fun run(session: AccountSession, failure: String, action: suspend AccountSession.() -> Unit) =
+        viewModelScope.launch {
+            try { session.action() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { report(session.account, failure) }
+        }
+
     init {
         sessions.values.forEach { session ->
-            viewModelScope.launch {
-                try { session.deliverPending() }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { report(session.account, "Delivery stopped. Reopen the preview to retry.") }
-            }
-            viewModelScope.launch {
-                try { session.expireOnTime() }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { report(session.account, "Couldn’t remove expired messages.") }
-            }
+            run(session, "Delivery stopped. Reopen the preview to retry.") { deliverPending() }
+            run(session, "Couldn’t remove expired messages.") { expireOnTime() }
         }
     }
 
-    private fun write(accountId: String, action: suspend ChatStore.() -> Unit) {
-        val session = sessions.getValue(accountId)
-        viewModelScope.launch {
-            try { session.write(action) }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { report(session.account, "Couldn’t save changes on this device.") }
-        }
-    }
+    private fun write(accountId: String, action: suspend ChatStore.() -> Unit) =
+        run(sessions.getValue(accountId), "Couldn’t save changes on this device.") { write(action) }
+
+    // Timers pause while the device sleeps, so check again whenever the app returns.
+    fun expireDue() = sessions.values.forEach { run(it, "Couldn’t remove expired messages.") { expireDue() } }
 
     fun history(key: ThreadKey, limit: Int): Flow<List<Message>> {
         val session = sessions.getValue(key.accountId)
@@ -126,14 +122,11 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun simulateIncoming(account: Account) {
-        val session = sessions.getValue(account.id)
         val message = Message("compose", UUID.randomUUID().toString(), SystemClock.now(),
             if (account.id == "work") "The new build is ready to try." else "Shall we meet at the entrance?",
             "Grace Hopper", Delivery.Incoming)
-        viewModelScope.launch {
-            try { session.receive(listOf(ChatEvent.Received(message, "Compose Developers", groupChat = true))) }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { report(account, "Couldn’t save changes on this device.") }
+        run(sessions.getValue(account.id), "Couldn’t save changes on this device.") {
+            receive(listOf(ChatEvent.Received(message, "Compose Developers", groupChat = true)))
         }
     }
 

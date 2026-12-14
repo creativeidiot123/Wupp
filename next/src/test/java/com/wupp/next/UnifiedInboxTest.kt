@@ -90,7 +90,8 @@ class UnifiedInboxTest {
         db.append(latest, unread = true)
         db.append(latest.copy(id = "older", time = 11000000, text = "Old"), unread = true)
         assertEquals(2, db.find(group)?.unread)
-        assertEquals("Ada: New", db.find(group)?.preview)
+        val summary = db.summaries().first().single { it.chat.id == group }
+        assertEquals("Ada" to "New", summary.lastAuthor to summary.lastText)
         db.markRead(group)
         db.togglePin(group)
         assertEquals(0, db.find(group)?.unread)

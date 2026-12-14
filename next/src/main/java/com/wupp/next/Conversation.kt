@@ -40,7 +40,9 @@ import kotlinx.coroutines.launch
 fun Conversation(model: InboxModel, state: AccountState, chat: Chat, back: () -> Unit, picker: () -> Unit) {
     val key = ThreadKey(state.account.id, chat.id)
     var limit by remember { mutableIntStateOf(50) }
-    val history by remember(key, limit) { model.history(key, limit) }.collectAsStateWithLifecycle(emptyList())
+    // Null until the first page arrives, so "not loaded" never looks like "not found".
+    val loaded by remember(key, limit) { model.history(key, limit) }.collectAsStateWithLifecycle(null)
+    val history = loaded.orEmpty()
     val colors = MaterialTheme.colorScheme
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -63,6 +65,12 @@ fun Conversation(model: InboxModel, state: AccountState, chat: Chat, back: () ->
     var reply by remember { mutableStateOf(chat.replyTo) }
     var saving by remember { mutableStateOf(false) }
     val quoted = history.find { it.id == reply }
+    // Drop a reply whose message was deleted, or expired while the whole chat is loaded.
+    LaunchedEffect(loaded, reply) {
+        val all = loaded ?: return@LaunchedEffect
+        val target = all.find { it.id == reply }
+        if (reply != null && (target?.revoked == true || (target == null && all.size < limit))) reply = null
+    }
     // Keep typing local. Flush on navigation or backgrounding even inside the debounce window.
     var lastDraft by remember { mutableStateOf(chat.draft to chat.replyTo) }
     fun flushDraft() {

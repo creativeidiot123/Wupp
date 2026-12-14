@@ -238,7 +238,9 @@ private fun ChatRow(
     row: InboxRow, selected: Boolean, openInPane: Boolean, modifier: Modifier,
     open: () -> Unit, select: () -> Unit
 ) {
-    val (account, chat, online, delivery) = row
+    val (account, summary, online) = row
+    val chat = summary.chat
+    val delivery = summary.latestDelivery
     val scheme = MaterialTheme.colorScheme
     val unread = chat.unread > 0
     val interaction = remember { MutableInteractionSource() }
@@ -294,7 +296,7 @@ private fun ChatRow(
                     if (delivery == Delivery.Failed) {
                         Icon(Icons.Rounded.ErrorOutline, "Failed", Modifier.size(16.dp), tint = scheme.error)
                     } else {
-                        ReceiptGlyph(receiptLevelOf(delivery!!.name), scheme.onSurfaceVariant, delivery.name)
+                        ReceiptGlyph(receiptLevelOf(delivery.name), scheme.onSurfaceVariant, delivery.name)
                     }
                     Spacer(Modifier.width(4.dp))
                 }
@@ -302,7 +304,10 @@ private fun ChatRow(
                     if (draft) {
                         withStyle(SpanStyle(color = scheme.primary, fontWeight = FontWeight.Medium)) { append("Draft: ") }
                         append(chat.draft)
-                    } else append(if (outgoing) chat.preview.removePrefix("You: ") else chat.preview)
+                    } else {
+                        if (chat.groupChat && !outgoing && summary.lastAuthor != null) append(summary.lastAuthor + ": ")
+                        append(summary.lastText.orEmpty())
+                    }
                 }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, color = if (unread && !draft) scheme.onSurface else scheme.onSurfaceVariant)
                 if (!online) Icon(Icons.Rounded.CloudOff, "Offline", Modifier.size(15.dp))
