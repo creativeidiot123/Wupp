@@ -33,7 +33,7 @@ data class InboxRow(val account: Account, val summary: ChatSummary, val online: 
     val key get() = ThreadKey(account.id, chat.id)
 }
 
-enum class Delivery { Incoming, Pending, Sent, Failed }
+enum class Delivery { Incoming, Pending, Unconfirmed, Sent, Failed }
 
 @Entity(
     primaryKeys = ["chatId", "id"],
@@ -77,7 +77,7 @@ data class Status(
 // What a transport hands over, in batches. A batch commits in one transaction.
 sealed interface ChatEvent {
     data class Received(val message: Message, val title: String, val groupChat: Boolean) : ChatEvent
-    data class Revoked(val chatId: String, val id: String, val time: Long) : ChatEvent
+    data class Revoked(val chatId: String, val id: String, val time: Long, val groupChat: Boolean = false) : ChatEvent
     data class StatusPosted(val status: Status) : ChatEvent
     data class StatusRevoked(val id: String, val time: Long) : ChatEvent
 }
@@ -158,6 +158,22 @@ abstract class ChatStore {
     @Query("UPDATE Message SET delivery = :result WHERE chatId = :chatId AND id = :id AND delivery = 'Pending'")
     abstract suspend fun finish(chatId: String, id: String, result: Delivery)
 
+    // Reserve the intent before crossing JNI. A crash or uncertain result must not replay it.
+    @Transaction
+    open suspend fun claimWebText(chatId: String, id: String): Message? {
+        val item = message(chatId, id) ?: return null
+        if (item.delivery != Delivery.Pending || item.revoked || item.quoteId != null ||
+            item.expiresAt != null) return null
+        finish(chatId, id, Delivery.Unconfirmed)
+        return item
+    }
+
+    @Query("""
+        UPDATE Message SET delivery = :result WHERE chatId = :chatId AND id = :id
+        AND delivery = 'Unconfirmed' AND NOT revoked AND text = :text
+    """)
+    abstract suspend fun resolveWebText(chatId: String, id: String, text: String, result: Delivery)
+
     @Query("UPDATE Message SET delivery = 'Pending' WHERE chatId = :chatId AND id = :id AND delivery = 'Failed' AND NOT revoked")
     abstract suspend fun retry(chatId: String, id: String)
 
@@ -197,12 +213,16 @@ abstract class ChatStore {
             is ChatEvent.Received -> {
                 val message = event.message
                 if (message.expiresAt != null && message.expiresAt <= now) continue
+                if (message.delivery == Delivery.Sent) {
+                    resolveWebText(message.chatId, message.id, message.text, Delivery.Sent)
+                }
                 insertChat(Chat(message.chatId, event.title, event.groupChat))
                 append(message, unread = true)
             }
             is ChatEvent.Revoked -> {
                 if (clear(event.chatId, event.id) == 0) {
-                    if (find(event.chatId) == null) continue
+                    // A delete can be the first event for a chat. Keep its replay marker.
+                    insertChat(Chat(event.chatId, event.chatId, event.groupChat))
                     insertMessage(Message(event.chatId, event.id, event.time, "", "", Delivery.Incoming,
                         revoked = true))
                 }

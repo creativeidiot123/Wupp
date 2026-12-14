@@ -2,6 +2,8 @@ package com.wupp.next
 
 import android.database.sqlite.SQLiteDatabase
 import java.io.File
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import org.json.JSONObject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -87,6 +89,19 @@ class ChatEventsTest {
     }
 
     @Test
+    fun deletionBeforeFirstGroupMessageSurvivesReplay() = runBlocking {
+        val store = store(work)
+        val chat = "123@g.us"
+        val original = Message(chat, "late", start, "removed", "Sam", Delivery.Incoming)
+        store.receive(listOf(ChatEvent.Revoked(chat, original.id, start + 1, groupChat = true)), start + 2)
+        store.receive(listOf(ChatEvent.Received(original, chat, groupChat = true)), start + 3)
+        assertTrue(store.find(chat)!!.groupChat)
+        assertEquals(0, store.find(chat)!!.unread)
+        assertTrue(store.message(chat, original.id)!!.revoked)
+        assertNull(store.last(chat).lastText)
+    }
+
+    @Test
     fun deletionBeforeTheOriginalArrivesKeepsItDeleted() = runBlocking {
         val store = store(work)
         store.receive(listOf(ChatEvent.Revoked(group, "late", start + 1_000)), start + 1_000)
@@ -142,6 +157,27 @@ class ChatEventsTest {
         val sent = store.nextPending().first()!!
         assertNull(sent.quote)
         assertNull(sent.quoteId)
+    }
+
+    @Test
+    fun onlyOneWebSendCanClaimARowAndOnlyItsEchoConfirmsIt() = runBlocking {
+        val store = store(work)
+        val item = Message(group, "web-id", start, "hello", "me", Delivery.Pending)
+        store.append(item)
+        val attempts = List(2) { async { store.claimWebText(group, item.id) } }.awaitAll()
+        assertEquals(listOf(item), attempts.filterNotNull())
+
+        databases.remove(work)!!.close()
+        val reopened = store(work)
+        assertNull(reopened.nextPending().first())
+        assertNull(reopened.claimWebText(group, item.id))
+        val echo = item.copy(delivery = Delivery.Sent)
+        reopened.receive(listOf(ChatEvent.Received(echo.copy(text = "different"), group, true)), start)
+        assertEquals(Delivery.Unconfirmed, reopened.message(group, item.id)!!.delivery)
+        reopened.receive(listOf(ChatEvent.Received(echo, group, true)), start)
+        reopened.resolveWebText(group, item.id, item.text, Delivery.Pending)
+        assertEquals(Delivery.Sent, reopened.message(group, item.id)!!.delivery)
+        assertNull(reopened.nextPending().first())
     }
 
     @Test

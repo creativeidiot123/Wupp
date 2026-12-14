@@ -27,4 +27,28 @@ The output is `next/build/outputs/apk/debug/next-debug.apk`. This module does no
 
 ## Boundaries
 
-Each preview account has a separate Room database, pending queue, connection state and delivery coroutine. The inbox combines summaries using account and chat IDs. The simulator exercises process restarts and independent delivery. A live adapter still needs session isolation, explicit acknowledgement and error handling, deletion and expiry support, and lifecycle testing before any real linking. No calls, attachments or background notifications are implemented in this preview.
+Each preview account has a separate Room database, pending queue, connection state and delivery coroutine. The inbox combines summaries using account and chat IDs. The simulator exercises process restarts and independent delivery. No calls, attachments or background notifications are implemented in this preview.
+
+## Phase 3 offline Web adapter
+
+The [Web engine](../engine) uses the pinned Rust Web client. The debug bridge is separate from the sample inbox. The app has no Internet permission and no linking screen. The instrumentation tests use temporary stores without starting a socket. Never reuse an installed account or the original app's session files.
+
+On Windows, install the Android NDK and the matching Rust target. For an x86_64 emulator run these commands from the repository root.
+
+```powershell
+.\engine\build-android.ps1 -Abi x86_64
+.\gradlew.bat :next:assembleDebug :next:assembleDebugAndroidTest --no-daemon --console=plain
+adb install -r next/build/outputs/apk/debug/next-debug.apk
+adb install -r next/build/outputs/apk/androidTest/debug/next-debug-androidTest.apk
+adb shell am instrument -w -e class com.wupp.next.WebSessionTest com.wupp.app.preview.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+The script stages only `libwupp_web.so` for the selected ABI under `next/src/debug/jniLibs`. For an ARM64 phone use `-Abi arm64-v8a` with the `aarch64-linux-android` Rust target. Rebuild the library after changing Rust. The normal simulator works without native libraries.
+
+- `WebSession.use` scopes one Room database and one native handle to a block. Opening constructs a local client. Starting the connection is explicit. Rust owns four independent slots and a separate SQLite store per slot under Android's no-backup directory. Handles change on every open.
+- Supported incoming text and revokes go through the SDK durability hook. Rust combines whole batches for up to 8 ms, with a limit of 256 records and 1 MiB of record data. A failed Room transaction fails the hook. Redelivery is not guaranteed. History import, status and media are outside this adapter.
+- Room marks a pending text unconfirmed before submission. Only a rejection before dispatch puts it back in the queue. A matching outgoing echo confirms it. An uncertain send stays unconfirmed across restarts without automatic retry. Replies and disappearing sends are rejected.
+- Restrictions persist across reopen. A local unlink blocks reopening the slot and keeps its files. Only a confirmed server response counts as remote logout. Account recovery and secure removal still need a user-facing flow.
+- Shutdown waits for the SDK to release the store and the batch worker to finish. If this fails or takes over 30 seconds, the slot stays unavailable for the rest of the process.
+
+Live QR linking, linked-session restoration, message exchange and server logout require separate testing with authorized accounts. Never enable the connection on a sample queue.
