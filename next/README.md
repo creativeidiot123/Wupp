@@ -12,7 +12,7 @@ A separate Material 3 Android app for testing the [unified inbox rebuild](../doc
 4. Close and reopen the preview. Check the pending Work reply and the Personal draft.
 5. Turn Work back on. The simulated send completes for Work alone. Use **Receive** to add an incoming group message to either online account.
 
-Tap a selected filter again to clear it. **Groups** and **People** can be combined with an account filter. Enable **Unread** in **Edit filters**. Long-press a chat and use the pin action to pin or unpin it. Inbox search checks titles, previews and drafts. Conversation search filters loaded messages. Swipe horizontally between **Chats** and **You**, or tap the floating navigation bar. The list and conversation appear side by side in wide windows.
+Tap a selected filter again to clear it. **Groups** and **People** can be combined with an account filter. Enable **Unread** in **Edit filters**. Long-press a chat and use the pin action to pin or unpin it. Inbox search checks titles, previews and drafts. Conversation search filters loaded messages. Swipe horizontally between **Chats**, **Updates** and **You**, or tap the floating navigation bar. **Updates** shows sample text statuses for both accounts; tap one to view it, and use **Update** in the Accounts sheet to add a new one. The list and conversation appear side by side in wide windows.
 
 ## Build and verify
 

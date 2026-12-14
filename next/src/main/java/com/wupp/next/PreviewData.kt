@@ -41,3 +41,17 @@ fun sampleChats(account: Account, now: Long): List<Pair<Chat, List<Message>>> {
         thread(Chat("weekend", "Weekend Walks", true), 61, "Maya" to "Let’s take the trail along the lake.")
     )
 }
+
+// Text statuses from people who also appear in the sample chats. Ada posts in both accounts.
+fun sampleStatuses(account: Account, now: Long): List<Status> {
+    fun status(id: String, author: String, minutesAgo: Int, text: String, background: Long, seen: Boolean = false) =
+        (now - minutesAgo * 60_000L).let { Status(id, author, text, background.toInt(), it, it + STATUS_LIFETIME, seen) }
+    return if (account.id == "work") listOf(
+        status("s1", "Grace Hopper", 95, "Two-pane layout is live on the test tablet 🎉", 0xFF00695C),
+        status("s2", "Grace Hopper", 20, "Retro notes are in the shared folder.", 0xFF4527A0),
+        status("s3", "Ada Lovelace", 240, "Workshop slides are ready.", 0xFFAD1457, seen = true),
+    ) else listOf(
+        status("s1", "Ada Lovelace", 35, "Found the best coffee in town ☕", 0xFF6D4C41),
+        status("s2", "Maya", 300, "Sunday lunch menu: lasagne!", 0xFF2E7D32),
+    )
+}

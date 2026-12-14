@@ -13,10 +13,26 @@ enum class Filter(val label: String) { All("All chats"), Groups("Groups"), Peopl
 data class AccountState(
     val account: Account,
     val online: Boolean,
-    val summaries: List<ChatSummary>
+    val summaries: List<ChatSummary>,
+    val statuses: List<Status> = emptyList(),
 ) {
     val unread get() = summaries.sumOf { it.chat.unread }
 }
+
+// One person's updates in one account. The same person in two accounts stays two threads.
+data class StatusThread(val account: Account, val author: String, val items: List<Status>) {
+    val key get() = ThreadKey(account.id, author)
+    val unseen get() = items.any { !it.seen }
+    val latest get() = items.last().time
+    // Open at the first unseen update, or replay from the start when all are seen.
+    val startIndex get() = items.indexOfFirst { !it.seen }.coerceAtLeast(0)
+}
+
+fun statusThreads(states: List<AccountState>): List<StatusThread> =
+    states.flatMap { state ->
+        state.statuses.groupBy { it.author }.map { (author, items) -> StatusThread(state.account, author, items) }
+    }.sortedWith(compareByDescending<StatusThread> { it.unseen }.thenByDescending { it.latest }
+        .thenBy { it.account.id }.thenBy { it.author })
 
 fun inbox(states: List<AccountState>, selected: String?): List<InboxRow> =
     states.asSequence().filter { selected == null || it.account.id == selected }
@@ -58,7 +74,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     private val now = SystemClock.now()
     val accounts = combine(sessions.values.map { session ->
         session.state.onStart {
-            session.store.initialize(sampleChats(session.account, now))
+            session.store.initialize(sampleChats(session.account, now), sampleStatuses(session.account, now))
         }.catch {
             report(session.account, "Couldn’t load chats. Reopen the preview to retry.")
             emit(AccountState(session.account, false, emptyList()))
@@ -95,6 +111,8 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun markRead(key: ThreadKey) = write(key.accountId) { markRead(key.chatId) }
+    // Local only in the preview. The live adapter will send WhatsApp's normal viewed receipt.
+    fun seeStatus(account: Account, id: String) = write(account.id) { markStatusSeen(id) }
     fun pin(key: ThreadKey) = write(key.accountId) { togglePin(key.chatId) }
     fun retry(key: ThreadKey, id: String) = write(key.accountId) { retry(key.chatId, id) }
     fun draft(key: ThreadKey, text: String, reply: String?) = write(key.accountId) {
@@ -127,6 +145,16 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
             "Grace Hopper", Delivery.Incoming)
         run(sessions.getValue(account.id), "Couldn’t save changes on this device.") {
             receive(listOf(ChatEvent.Received(message, "Compose Developers", groupChat = true)))
+        }
+    }
+
+    fun simulateStatus(account: Account) {
+        val now = SystemClock.now()
+        val status = Status(UUID.randomUUID().toString(), if (account.id == "work") "Linus Torvalds" else "Maya",
+            if (account.id == "work") "Release candidate is up for testing." else "Look at this sunset 🌅",
+            0xFF1565C0.toInt(), now, now + STATUS_LIFETIME)
+        run(sessions.getValue(account.id), "Couldn’t save changes on this device.") {
+            receive(listOf(ChatEvent.StatusPosted(status)))
         }
     }
 

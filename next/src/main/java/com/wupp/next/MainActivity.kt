@@ -66,6 +66,13 @@ fun PreviewApp(model: InboxModel = viewModel()) {
     }
     var active by rememberSaveable(stateSaver = threadSaver) { mutableStateOf<ThreadKey?>(null) }
     var picker by rememberSaveable { mutableStateOf(false) }
+    var viewing by rememberSaveable(stateSaver = threadSaver) { mutableStateOf<ThreadKey?>(null) }
+    val updates = remember(accounts) { statusThreads(accounts) }
+    val story = updates.find { it.key == viewing }
+    // Forget a viewer whose updates all expired, so a later post can't reopen it by surprise.
+    LaunchedEffect(story == null, accounts.isEmpty()) {
+        if (story == null && accounts.isNotEmpty()) viewing = null
+    }
     val account = accounts.find { it.account.id == active?.accountId }
     val chat = account?.summaries?.find { it.chat.id == active?.chatId }?.chat
     val back = { active = null }
@@ -86,8 +93,8 @@ fun PreviewApp(model: InboxModel = viewModel()) {
                         if (wide || chat == null) {
                             Box(if (wide) Modifier.width(inboxWidth) else Modifier.fillMaxWidth()) {
                                 inboxState.SaveableStateProvider("inbox") {
-                                    HomePager(accounts, selected, { selected = it }, { picker = true },
-                                        model::pin, active) { active = it }
+                                    HomePager(accounts, updates, selected, { selected = it }, { picker = true },
+                                        model::pin, active, { active = it }) { viewing = it.key }
                                 }
                             }
                         }
@@ -104,7 +111,8 @@ fun PreviewApp(model: InboxModel = viewModel()) {
                     }
                 }
                 if (picker) {
-                    AccountPicker(accounts, selected, model::online, model::simulateIncoming, { picker = false }) {
+                    AccountPicker(accounts, selected, model::online, model::simulateIncoming, model::simulateStatus,
+                        { picker = false }) {
                         selected = it
                         back()
                         picker = false
@@ -115,6 +123,12 @@ fun PreviewApp(model: InboxModel = viewModel()) {
                         action = { TextButton(model::dismissError) { Text("Dismiss") } }) { Text(error.orEmpty()) }
                 }
             }
+            // Drawn over the whole window, behind no system-bar padding, like a full-screen story.
+            if (story != null) {
+                key(story.key) {
+                    StatusViewer(story, accounts.size > 1, { model.seeStatus(story.account, it.id) }) { viewing = null }
+                }
+            }
         }
     }
 }
@@ -123,7 +137,7 @@ fun PreviewApp(model: InboxModel = viewModel()) {
 @Composable
 private fun AccountPicker(
     accounts: List<AccountState>, selected: String?,
-    online: (Account, Boolean) -> Unit, incoming: (Account) -> Unit,
+    online: (Account, Boolean) -> Unit, incoming: (Account) -> Unit, status: (Account) -> Unit,
     dismiss: () -> Unit, choose: (String?) -> Unit
 ) {
     val sheet = rememberBottomSheetState(
@@ -152,12 +166,13 @@ private fun AccountPicker(
             HorizontalDivider()
             Spacer(Modifier.height(16.dp))
             Text("Local preview", style = MaterialTheme.typography.titleMedium)
-            Text("These are sample accounts. Pause a connection to queue replies, or simulate a new group message.",
+            Text("These are sample accounts. Pause a connection to queue replies, or simulate a new group message or status update.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             accounts.forEach { state ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(state.account.label, Modifier.weight(1f))
                     TextButton({ incoming(state.account) }, enabled = state.online) { Text("Receive") }
+                    TextButton({ status(state.account) }, enabled = state.online) { Text("Update") }
                     Spacer(Modifier.width(8.dp))
                     Text(if (state.online) "Online" else "Offline", style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.width(8.dp))
