@@ -158,19 +158,23 @@ pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeLogoutCl
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeLogoutSessionAtDir<'a>(
+pub extern "system" fn Java_com_wa_bridge_whatsbridge_Whatsbridge_nativeTryLogoutSessionAtDir<'a>(
     mut env: JNIEnv<'a>,
     _cls: JClass<'a>,
     session_dir: JString<'a>,
-) -> jboolean {
-    let Some(rt) = BridgeRuntime::get() else {
-        return JNI_FALSE;
-    };
+) -> jlong {
+    let Some(rt) = get_rt(&mut env) else { return -1 };
     let dir = jstr(&mut env, &session_dir);
-    if rt.rt.block_on(client::logout_session_at_dir(&rt, dir)) {
-        JNI_TRUE
-    } else {
-        JNI_FALSE
+    match rt.rt.block_on(client::logout_session_at_dir(&rt, dir)) {
+        Ok(client::BackendLogout::Deferred(wait)) => {
+            i64::try_from(wait.as_millis()).unwrap_or(i64::MAX)
+        }
+        Ok(client::BackendLogout::Finished(true)) => 0,
+        Ok(client::BackendLogout::Finished(false)) => -1,
+        Err(reason) => {
+            throw_rt(&mut env, &reason);
+            -1
+        }
     }
 }
 

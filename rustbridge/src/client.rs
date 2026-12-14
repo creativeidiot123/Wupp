@@ -313,38 +313,46 @@ pub async fn logout_client(runtime: &BridgeRuntime) {
 /// briefly connects, sends WhatsApp's `RemoveCompanionDevice` logout IQ so the old device slot is
 /// deregistered on WhatsApp's backend, and shuts the temporary client down without touching the
 /// active `BridgeRuntime` client or emitting any UI events.
-pub async fn logout_session_at_dir(runtime: &BridgeRuntime, session_dir: String) -> bool {
+pub async fn logout_session_at_dir(
+    runtime: &BridgeRuntime,
+    session_dir: String,
+) -> Result<BackendLogout, String> {
     let trimmed = session_dir.trim();
     if trimmed.is_empty() {
-        return true;
+        return Err("missing logout directory".into());
     }
     let db_path = Path::new(trimmed).join("wa_rust.db");
-    if !db_path.exists() {
-        return true;
+    if !db_path.try_exists().map_err(|_| "cannot inspect logout session")? {
+        return Ok(BackendLogout::Finished(true));
     }
-    let db_url = db_path.to_string_lossy().into_owned();
-    let db = match SqliteDatabase::open(
-        &db_url,
+    let db = SqliteDatabase::open(
+        &db_path.to_string_lossy(),
         SqliteDatabaseConfig::default().with_read_pool_size(1),
     )
     .await
-    {
-        Ok(db) => db,
-        Err(e) => {
-            runtime.emit_log(format!(
-                "[DIAG] BACKEND_LOGOUT open_failed err={e}"
-            ));
-            return false;
-        }
-    };
+    .map_err(|_| "cannot open logout session")?;
+    let cooldown = Arc::new(ReconnectCooldown::load(db.store(1).shared()).await?);
+    let wait = cooldown.remaining(now_millis());
+    if !wait.is_zero() {
+        // Release SQLite and the JNI thread. Android owns the cancellable wait.
+        return Ok(BackendLogout::Deferred(wait));
+    }
+    let result = logout_ready_session(runtime, trimmed, db, cooldown).await;
+    Ok(BackendLogout::Finished(result))
+}
+
+pub enum BackendLogout {
+    Deferred(Duration),
+    Finished(bool),
+}
+
+async fn logout_ready_session(
+    runtime: &BridgeRuntime,
+    trimmed: &str,
+    db: SqliteDatabase,
+    cooldown: Arc<ReconnectCooldown>,
+) -> bool {
     let android_companion = load_android_companion_config(trimmed);
-    let cooldown = match ReconnectCooldown::load(db.store(1).shared()).await {
-        Ok(gate) => Arc::new(gate),
-        Err(_) => {
-            runtime.emit_log("[DIAG] BACKEND_LOGOUT cooldown_read_failed");
-            return false;
-        }
-    };
     let builder = Bot::builder().with_connect_admission_arc(cooldown.clone());
 
     enum TempReady {
