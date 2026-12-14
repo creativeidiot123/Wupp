@@ -6,7 +6,7 @@
 
 ## What stays familiar
 
-Use the [current Wupp UI source](../app/src/main/java/com/wa/beastclient/ui) as the reference for appearance and gestures. The showcase image predates the current UI. Compare the two builds using the same synthetic data, device, palette, font scale and motion settings. Keep the floating bar and horizontal paging with **Chats** and **You**. Omit Updates, Communities and Calls.
+Use the [current Wupp UI source](../app/src/main/java/com/wa/beastclient/ui) as the reference for appearance and gestures. The showcase image predates the current UI. Compare the two builds using the same synthetic data, device, palette, font scale and motion settings. Keep the floating bar and horizontal paging with **Chats**, **Updates** and **You**. Omit Communities and Calls.
 
 | Surface | Keep | Simplify |
 | --- | --- | --- |
@@ -39,6 +39,8 @@ Three dependencies make a straight copy especially expensive.
 ## Release scope
 
 **First working build** — Link accounts individually by QR, restore both sessions, combine direct and group conversations in one inbox, page through history, send and receive plain text, reply, save independent drafts and unlink one account while the other stays online. Include offline sends, failure recovery and ordinary deletion and expiry from the beginning. A build with fake transport must support the same screens and failure states without signing in.
+
+**Status (view only)** — The Updates tab lists contacts' text statuses from every linked account. The same person in two accounts stays two rows. Viewing marks an update seen and sends WhatsApp's normal viewed receipt, which follows the account's own read-receipt privacy setting. Updates vanish after 24 hours or when their author deletes them, and a replay never restores them. No posting, replies, reactions or hidden viewing.
 
 **Before replacing the current app** — Add search, unread counts, mentions, reactions, mute, archive, pin, normal receipts and typing, edit and delete, notifications, photos, documents, video attachments, voice notes and local app lock. Start with system pickers, tap-to-download and bounded caches. Use the official app for calls, unsupported content and unsupported new-chat flows. Show an honest placeholder if there is no direct handoff.
 
