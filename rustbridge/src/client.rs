@@ -22,7 +22,8 @@ use crate::mobile_companion::{
     load_android_companion_config, prepare_mobile_companion_session, CompanionPrepareOutcome,
     WHATSAPP_MOBILE_TCP_HOST, WHATSAPP_MOBILE_TCP_PORT_FALLBACK, WHATSAPP_MOBILE_TCP_PORT_PRIMARY,
 };
-use crate::runtime::{now_millis, now_secs, BridgeRuntime, ConnectionMode};
+use crate::reconnect::ReconnectCooldown;
+use crate::runtime::{now_millis, BridgeRuntime, ConnectionMode};
 use crate::voip_net::ResilientRelayDialer;
 
 /// Opens `filesDir/wa_rust.db`, initializes bridge metadata tables, builds either the Standard
@@ -49,13 +50,23 @@ pub async fn init_client(runtime: Arc<BridgeRuntime>, files_dir: String) -> Resu
     let use_android_http = android_companion.is_some() && runtime.has_http_bridge_class();
     let rt_events = Arc::clone(&runtime);
     let mut prepare_outcome: Option<CompanionPrepareOutcome> = None;
+    let shared = db.store(1).shared();
+    init_storage(&files_dir, &shared).await?;
+    let cooldown = Arc::new(ReconnectCooldown::load(shared.clone()).await?);
+    *runtime.shared_db.write().unwrap_or_else(|e| e.into_inner()) = Some(shared);
+    let event_cooldown = Arc::clone(&cooldown);
+    let builder = Bot::builder()
+        .with_connect_admission_arc(cooldown.clone())
+        .with_presence_policy(PresencePolicy::Manual)
+        .on_event(move |event, client| {
+            let rt = Arc::clone(&rt_events);
+            let gate = Arc::clone(&event_cooldown);
+            async move { handle_sdk_event(rt, event, client, &gate).await }
+        });
 
     let bot = if let Some(ref cfg) = android_companion {
         let clock: Arc<dyn Clock> = Arc::new(GlobalClock);
         let backend = Arc::new(db.store(1).with_clock(Arc::clone(&clock)));
-        let shared = backend.shared();
-        init_storage(&files_dir, &shared).await?;
-        *runtime.shared_db.write().unwrap_or_else(|e| e.into_inner()) = Some(shared);
 
         let (session, outcome) =
             prepare_mobile_companion_session(Arc::clone(&backend), cfg, &*clock).await?;
@@ -67,41 +78,25 @@ pub async fn init_client(runtime: Arc<BridgeRuntime>, files_dir: String) -> Resu
         ));
         let tcp_factory = cfg.build_tcp_transport_factory(Arc::clone(&clocked_runtime))?;
 
-        let base_builder = Bot::builder()
+        let base_builder = builder
             .with_backend_arc(backend)
             .with_runtime_arc(clocked_runtime)
-            .with_presence_policy(PresencePolicy::Manual)
             .with_mobile_companion_session(session, tcp_factory);
 
         if use_android_http {
             base_builder
                 .with_http_client(AndroidNativeHttpClient::new(Arc::clone(&runtime)))
-                .on_event(move |event, client| {
-                    let rt_clone = Arc::clone(&rt_events);
-                    async move {
-                        handle_sdk_event(rt_clone, event, client).await;
-                    }
-                })
                 .build()
                 .await
                 .map_err(|e| format!("failed to build Android companion bot: {e}"))?
         } else {
             base_builder
-                .on_event(move |event, client| {
-                    let rt_clone = Arc::clone(&rt_events);
-                    async move {
-                        handle_sdk_event(rt_clone, event, client).await;
-                    }
-                })
                 .build()
                 .await
                 .map_err(|e| format!("failed to build Android companion bot: {e}"))?
         }
     } else {
         let backend = db.store(1);
-        let shared = backend.shared();
-        init_storage(&files_dir, &shared).await?;
-        *runtime.shared_db.write().unwrap_or_else(|e| e.into_inner()) = Some(shared);
 
         if let Some(shared_arc) = runtime.shared_db_arc()
             && let Ok(true) = reset_stale_web_version_cache(&shared_arc, false).await
@@ -113,21 +108,14 @@ pub async fn init_client(runtime: Arc<BridgeRuntime>, files_dir: String) -> Resu
         device_os_ver.primary = Some(10);
         device_os_ver.secondary = Some(0);
         device_os_ver.tertiary = Some(0);
-        Bot::builder()
+        builder
             .with_backend(backend)
-            .with_presence_policy(PresencePolicy::Manual)
             .with_device_props(
                 DevicePropsOverride::new()
                     .with_os("Windows")
                     .with_version(device_os_ver)
                     .with_platform_type(PlatformType::CHROME),
             )
-            .on_event(move |event, client| {
-                let rt_clone = Arc::clone(&rt_events);
-                async move {
-                    handle_sdk_event(rt_clone, event, client).await;
-                }
-            })
             .build()
             .await
             .map_err(|e| format!("failed to build whatsapp bot: {e}"))?
@@ -217,6 +205,10 @@ pub async fn init_client(runtime: Arc<BridgeRuntime>, files_dir: String) -> Resu
 
     runtime.terminal_stop.store(false, Ordering::SeqCst);
     runtime.rate_limit_until_unix.store(0, Ordering::SeqCst);
+    *runtime
+        .reconnect_cooldown
+        .write()
+        .unwrap_or_else(|e| e.into_inner()) = Some(cooldown.clone());
     runtime.shutting_down.store(false, Ordering::SeqCst);
     runtime.bump_session_gen();
     runtime.runner_alive.store(true, Ordering::SeqCst);
@@ -246,6 +238,21 @@ pub async fn init_client(runtime: Arc<BridgeRuntime>, files_dir: String) -> Resu
             "isAndroidCompanion": is_android_mode,
         }),
     );
+    // Project the remaining wait to Android's watchdog without creating a second retry job.
+    let remaining = cooldown.remaining(now_millis());
+    if let Some(code) = cooldown.restored_code
+        && !remaining.is_zero()
+    {
+        runtime.emit_json(
+            "CONNECTION_STATE",
+            serde_json::json!({
+                "state": "RATE_LIMITED",
+                "reason": code.to_string(),
+                "backoffSecs": remaining.as_millis().div_ceil(1000),
+                "isLoggedIn": is_logged_in,
+            }),
+        );
+    }
     runtime.emit_log("Rust whatsapp-rust client initialized");
     Ok(())
 }
@@ -254,8 +261,7 @@ pub async fn connect_client(runtime: &BridgeRuntime) -> Result<(), String> {
     if runtime.terminal_stop.load(Ordering::Acquire) {
         return Err("session halted by server verdict — re-link or update client".into());
     }
-    let until = runtime.rate_limit_until_unix.load(Ordering::Acquire);
-    if until > 0 && now_secs() < until {
+    if runtime.is_rate_limited() {
         return Err("rate limited — waiting out server backoff".into());
     }
     if !runtime.runner_alive.load(Ordering::Acquire) {
@@ -307,31 +313,47 @@ pub async fn logout_client(runtime: &BridgeRuntime) {
 /// briefly connects, sends WhatsApp's `RemoveCompanionDevice` logout IQ so the old device slot is
 /// deregistered on WhatsApp's backend, and shuts the temporary client down without touching the
 /// active `BridgeRuntime` client or emitting any UI events.
-pub async fn logout_session_at_dir(runtime: &BridgeRuntime, session_dir: String) -> bool {
+pub async fn logout_session_at_dir(
+    runtime: &BridgeRuntime,
+    session_dir: String,
+) -> Result<BackendLogout, String> {
     let trimmed = session_dir.trim();
     if trimmed.is_empty() {
-        return true;
+        return Err("missing logout directory".into());
     }
     let db_path = Path::new(trimmed).join("wa_rust.db");
-    if !db_path.exists() {
-        return true;
+    if !db_path.try_exists().map_err(|_| "cannot inspect logout session")? {
+        return Ok(BackendLogout::Finished(true));
     }
-    let db_url = db_path.to_string_lossy().into_owned();
-    let db = match SqliteDatabase::open(
-        &db_url,
+    let db = SqliteDatabase::open(
+        &db_path.to_string_lossy(),
         SqliteDatabaseConfig::default().with_read_pool_size(1),
     )
     .await
-    {
-        Ok(db) => db,
-        Err(e) => {
-            runtime.emit_log(format!(
-                "[DIAG] BACKEND_LOGOUT open_failed err={e}"
-            ));
-            return false;
-        }
-    };
+    .map_err(|_| "cannot open logout session")?;
+    let cooldown = Arc::new(ReconnectCooldown::load(db.store(1).shared()).await?);
+    let wait = cooldown.remaining(now_millis());
+    if !wait.is_zero() {
+        // Release SQLite and the JNI thread. Android owns the cancellable wait.
+        return Ok(BackendLogout::Deferred(wait));
+    }
+    let result = logout_ready_session(runtime, trimmed, db, cooldown).await;
+    Ok(BackendLogout::Finished(result))
+}
+
+pub enum BackendLogout {
+    Deferred(Duration),
+    Finished(bool),
+}
+
+async fn logout_ready_session(
+    runtime: &BridgeRuntime,
+    trimmed: &str,
+    db: SqliteDatabase,
+    cooldown: Arc<ReconnectCooldown>,
+) -> bool {
     let android_companion = load_android_companion_config(trimmed);
+    let builder = Bot::builder().with_connect_admission_arc(cooldown.clone());
 
     enum TempReady {
         Connected,
@@ -343,8 +365,13 @@ pub async fn logout_session_at_dir(runtime: &BridgeRuntime, session_dir: String)
     let on_temp_event = move |event: Arc<whatsapp_rust::types::events::Event>,
                               _client: Arc<whatsapp_rust::client::Client>| {
         let tx_arc = Arc::clone(&ready_tx);
+        let gate = Arc::clone(&cooldown);
         async move {
+            if gate.record(&event, now_millis()).await.is_err() {
+                log::warn!("Failed to save backend logout cooldown");
+            }
             let signal = match &*event {
+                whatsapp_rust::types::events::Event::TemporaryBan(_) => Some(TempReady::Failed),
                 whatsapp_rust::types::events::Event::Connected(_) => Some(TempReady::Connected),
                 whatsapp_rust::types::events::Event::LoggedOut(_) => {
                     Some(TempReady::AlreadyLoggedOut)
@@ -404,7 +431,7 @@ pub async fn logout_session_at_dir(runtime: &BridgeRuntime, session_dir: String)
                 return false;
             }
         };
-        Bot::builder()
+        builder
             .with_backend_arc(backend)
             .with_runtime_arc(clocked_runtime)
             .with_presence_policy(PresencePolicy::Manual)
@@ -418,7 +445,7 @@ pub async fn logout_session_at_dir(runtime: &BridgeRuntime, session_dir: String)
         device_os_ver.primary = Some(10);
         device_os_ver.secondary = Some(0);
         device_os_ver.tertiary = Some(0);
-        Bot::builder()
+        builder
             .with_backend(backend)
             .with_presence_policy(PresencePolicy::Manual)
             .with_device_props(
@@ -543,6 +570,10 @@ pub async fn shutdown_client(runtime: &BridgeRuntime) {
     runtime.logged_in.store(false, Ordering::SeqCst);
     runtime.terminal_stop.store(false, Ordering::SeqCst);
     runtime.rate_limit_until_unix.store(0, Ordering::SeqCst);
+    *runtime
+        .reconnect_cooldown
+        .write()
+        .unwrap_or_else(|e| e.into_inner()) = None;
     runtime.contact_sync_active.store(false, Ordering::SeqCst);
     runtime.last_sync_unix.store(0, Ordering::SeqCst);
     runtime.last_verify_unix.store(0, Ordering::SeqCst);
@@ -579,8 +610,7 @@ pub async fn reset_socket(runtime: &BridgeRuntime) {
     {
         return;
     }
-    let until = runtime.rate_limit_until_unix.load(Ordering::Acquire);
-    if until > 0 && now_secs() < until {
+    if runtime.is_rate_limited() {
         return;
     }
     let elapsed_since_init = now_millis().saturating_sub(runtime.last_init_ms.load(Ordering::Acquire));
@@ -709,8 +739,10 @@ pub async fn pair_with_phone_number(runtime: &BridgeRuntime, phone: &str) -> Res
                 .to_string(),
         );
     }
+    if runtime.is_rate_limited() {
+        return Err("rate limited — waiting out server backoff".into());
+    }
     runtime.terminal_stop.store(false, Ordering::SeqCst);
-    runtime.rate_limit_until_unix.store(0, Ordering::SeqCst);
     let client = runtime
         .client_arc()
         .ok_or_else(|| "client not initialized".to_string())?;

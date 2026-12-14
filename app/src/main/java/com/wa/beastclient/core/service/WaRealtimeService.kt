@@ -84,6 +84,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -99,6 +100,23 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+
+internal suspend fun finishPendingLogout(directory: File, tryLogout: (String) -> Long) {
+    while (currentCoroutineContext().isActive) {
+        val waitMs = tryLogout(directory.absolutePath)
+        if (waitMs <= 0L) {
+            // A completed attempt keeps the existing cleanup policy, including failed sign-outs.
+            if (!directory.deleteRecursively()) Log.w("WaRealtimeService", "Pending logout cleanup failed")
+            return
+        }
+        delay(waitMs)
+    }
+}
+
+internal fun reconnectDeadlineMs(nowMs: Long, seconds: Long): Long {
+    val wait = if (seconds > 0) seconds else 180L
+    return nowMs + wait.coerceAtMost((Long.MAX_VALUE - nowMs) / 1000L) * 1000L
+}
 
 data class BridgeStatus(
     val engineReady: Boolean = false,
@@ -1036,7 +1054,7 @@ open class WaRealtimeService : Service() {
                 )
                 initializeGoBridgeLocked()
                 if (logoutDir != null) {
-                    launchBackgroundBackendLogout(appCtx, logoutDir)
+                    launchBackgroundBackendLogout(logoutDir)
                 }
                 true
             }
@@ -1089,7 +1107,7 @@ open class WaRealtimeService : Service() {
                 )
                 initializeGoBridgeLocked()
                 if (logoutDir != null) {
-                    launchBackgroundBackendLogout(appCtx, logoutDir)
+                    launchBackgroundBackendLogout(logoutDir)
                 }
                 true
             }
@@ -1715,8 +1733,9 @@ open class WaRealtimeService : Service() {
                         }
                     }
                     "RATE_LIMITED" -> {
-                        val backoffSec = json.optLong("backoffSecs", 180L).coerceAtLeast(30L)
-                        rateLimitedUntilElapsedMs = SystemClock.elapsedRealtime() + (backoffSec * 1000L)
+                        rateLimitedUntilElapsedMs = reconnectDeadlineMs(
+                            SystemClock.elapsedRealtime(), json.optLong("backoffSecs", 180L)
+                        )
                     }
                 }
                 // Keep `isLoggedIn = false` across `PAIRED` and the subsequent `515` restart
@@ -4512,6 +4531,8 @@ open class WaRealtimeService : Service() {
                     prefs.edit().remove(KEY_PENDING_STAGING_DIR).apply()
                 }
             }
+            // All account processes share filesDir. Only the main process resumes old sign-outs.
+            if (ProcessSlot.isSlot) return
             val pendingLogoutDirs = appCtx.filesDir
                 ?.listFiles { f -> f.isDirectory && f.name.startsWith(BACKEND_LOGOUT_DIR_PREFIX) }
                 ?.toList()
@@ -4521,7 +4542,7 @@ open class WaRealtimeService : Service() {
                 if (!dbFile.exists()) {
                     runCatching { dir.deleteRecursively() }
                 } else {
-                    launchBackgroundBackendLogout(appCtx, dir, initialDelayMs = 5_000L)
+                    launchBackgroundBackendLogout(dir, initialDelayMs = 5_000L)
                 }
             }
         }
@@ -4630,24 +4651,19 @@ open class WaRealtimeService : Service() {
         }
 
         private fun launchBackgroundBackendLogout(
-            appCtx: Context,
             logoutDir: File,
             initialDelayMs: Long = 1_500L
         ) {
-            val scope = instance?.serviceScope
-            val runner: suspend () -> Unit = {
+            val scope = instance?.serviceScope ?: companionScope
+            scope.launch(Dispatchers.IO) {
                 if (initialDelayMs > 0L) delay(initialDelayMs)
-                runCatching {
-                    Whatsbridge.logoutSessionAtDir(logoutDir.absolutePath)
-                }.onFailure { err ->
-                    Log.w(TAG, "Background backend logout warning: ${err.message}")
+                try {
+                    finishPendingLogout(logoutDir, Whatsbridge::tryLogoutSessionAtDir)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: RuntimeException) {
+                    Log.w(TAG, "Pending logout unavailable, keeping session for startup")
                 }
-                runCatching { logoutDir.deleteRecursively() }
-            }
-            if (scope != null) {
-                scope.launch(Dispatchers.IO) { runner() }
-            } else {
-                kotlinx.coroutines.CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { runner() }
             }
         }
 

@@ -117,8 +117,9 @@ object Whatsbridge {
     @JvmStatic
     fun logoutClient() = nativeLogoutClient()
 
+    /** Positive values defer the attempt by that many ms. Zero means done, -1 means attempted and failed. */
     @JvmStatic
-    fun logoutSessionAtDir(sessionDir: String): Boolean = nativeLogoutSessionAtDir(sessionDir)
+    fun tryLogoutSessionAtDir(sessionDir: String): Long = nativeTryLogoutSessionAtDir(sessionDir)
 
     @JvmStatic
     fun resetSocket() = nativeResetSocket()
@@ -578,7 +579,7 @@ object Whatsbridge {
     private external fun nativeDisconnectClient()
     private external fun nativeShutdownClient()
     private external fun nativeLogoutClient()
-    private external fun nativeLogoutSessionAtDir(sessionDir: String): Boolean
+    private external fun nativeTryLogoutSessionAtDir(sessionDir: String): Long
     private external fun nativeResetSocket()
     private external fun nativeReconnectAfterNetworkSwitch(): Boolean
     private external fun nativeIsLoggedIn(): Boolean

@@ -9,6 +9,7 @@ mod messaging;
 mod meta_db;
 mod mobile_companion;
 mod polls;
+mod reconnect;
 mod runtime;
 mod scheduled;
 mod status_post;

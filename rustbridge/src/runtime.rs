@@ -11,6 +11,7 @@ use tokio::sync::{mpsc, Semaphore};
 use whatsapp_rust::client::Client;
 use whatsapp_rust_sqlite_storage::SharedSqlite;
 
+use crate::reconnect::ReconnectCooldown;
 use crate::voip::VoipRegistry;
 
 static BRIDGE: OnceLock<Arc<BridgeRuntime>> = OnceLock::new();
@@ -43,6 +44,8 @@ pub struct BridgeRuntime {
     pub connected: AtomicBool,
     pub logged_in: AtomicBool,
     pub terminal_stop: AtomicBool,
+    pub reconnect_cooldown: RwLock<Option<Arc<ReconnectCooldown>>>,
+    /// Short, local lookup throttles are independent of stream-level reconnect limits.
     pub rate_limit_until_unix: AtomicI64,
 
     pub ghost_presence: AtomicBool,
@@ -109,6 +112,7 @@ impl BridgeRuntime {
             connected: AtomicBool::new(false),
             logged_in: AtomicBool::new(false),
             terminal_stop: AtomicBool::new(false),
+            reconnect_cooldown: RwLock::new(None),
             rate_limit_until_unix: AtomicI64::new(0),
             ghost_presence: AtomicBool::new(false),
             allow_photo: AtomicBool::new(true),
@@ -507,6 +511,12 @@ impl BridgeRuntime {
 
     pub fn is_rate_limited(&self) -> bool {
         self.rate_limit_until_unix.load(Ordering::Relaxed) > now_secs()
+            || self
+                .reconnect_cooldown
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_ref()
+                .is_some_and(|gate| !gate.remaining(now_millis()).is_zero())
     }
 
     pub fn trip_rate_limit(&self, cooldown_secs: i64) {
