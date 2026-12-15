@@ -98,15 +98,34 @@ class WebSessionTest {
             assertEquals(4, callbacks.mapNotNull { it.owner }.toSet().size)
             assertEquals(0L, open(0))
             assertEquals(0, WebNative.close(0, handles[1], true))
+            assertEquals(0, WebNative.network(0, handles[1], 2))
+            assertNull(WebNative.alias(0, handles[1], "12025550101@s.whatsapp.net"))
+            assertEquals(0, WebNative.network(1, handles[1], 1))
             assertEquals(0, WebNative.send(1, handles[1], "123@g.us", "x", "offline"))
             assertEquals(2, WebNative.close(0, handles[0], true))
-            handles[0] = 0
-            assertEquals(0L, open(0))
+            val retired = callbacks[0].owner
+            val replacement = WebCallbacks()
+            handles[0] = WebNative.open(0, root.absolutePath, replacement)
+            assertTrue(handles[0] > 0)
+            assertNotEquals(retired, replacement.owner)
+            assertSame(WebState.Fresh, replacement.state.value)
             val old = handles[1]
             assertEquals(1, WebNative.close(1, old, false))
+            handles[1] = 0
+            assertEquals(0, WebNative.retire(1, root.absolutePath))
+            File(root, "web-1/blocked").writeText(Long.MAX_VALUE.toString())
+            assertEquals(-1L, open(1))
+            assertEquals(1, WebNative.retire(1, root.absolutePath))
+            assertEquals(0, WebNative.retire(1, root.absolutePath))
             handles[1] = open(1)
             assertTrue(handles[1] > 0 && handles[1] != old)
             assertEquals(0, WebNative.close(1, old, true))
+            // A persisted wait keeps the real driver offline until shutdown.
+            assertEquals(1, WebNative.close(2, handles[2], false))
+            File(root, "web-2/blocked").writeText((SystemClock.now() + 600000).toString())
+            handles[2] = open(2)
+            assertEquals(1, WebNative.start(2, handles[2]))
+            assertTrue(callbacks[2].state.value is WebState.Cooling)
         } finally {
             handles.forEachIndexed { index, handle ->
                 if (handle > 0) assertEquals(1, WebNative.close(index, handle, false))

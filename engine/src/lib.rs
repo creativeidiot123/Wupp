@@ -11,10 +11,13 @@ use std::time::Duration;
 use tokio::sync::Mutex;
 use tokio::time::timeout;
 use whatsapp_rust::DeregistrationOutcome;
-use whatsapp_rust::bot::{Bot, BotHandle};
+use whatsapp_rust::bot::Bot;
+use whatsapp_rust::client::Client;
+use whatsapp_rust::features::PresencePolicy;
 use whatsapp_rust::prelude::MessageBuilderExt;
 use whatsapp_rust::send::{SendOptions, SendRequest};
 use whatsapp_rust::store::{SqliteDatabase, SqliteDatabaseConfig};
+use whatsapp_rust::types::events::EventKind;
 use whatsapp_rust::wacore::types::message_ref::MessageId;
 use whatsapp_rust::wacore_binary::{Jid, JidExt};
 use whatsapp_rust::waproto::whatsapp::Message;
@@ -26,35 +29,32 @@ trait Sink: Send + Sync + 'static {
 
 enum Driver {
     Ready(Bot),
-    Running(BotHandle),
+    Running(Arc<Client>, tokio::task::JoinSet<()>),
 }
 
 impl Driver {
     async fn stop(self, unlink: bool) -> Result<bool, ()> {
         let client = match &self {
             Self::Ready(bot) => bot.client(),
-            Self::Running(run) => run.client(),
+            Self::Running(client, _) => client.clone(),
         };
         let release = client.store_release();
         let (clean, confirmed) = if unlink {
             let report = client.logout().await;
-            match self {
-                Self::Running(run) => {
-                    let _ = run.await;
-                }
-                Self::Ready(bot) => drop(bot),
-            }
             (
                 report.shutdown.is_clean(),
                 matches!(report.deregistration, DeregistrationOutcome::Confirmed),
             )
         } else {
-            let clean = match self {
-                Self::Running(run) => run.shutdown().await.is_clean(),
-                Self::Ready(bot) => bot.client().shutdown().await.is_clean(),
-            };
-            (clean, false)
+            (client.shutdown().await.is_clean(), false)
         };
+        match self {
+            Self::Running(held, mut supervisor) => {
+                drop(held);
+                supervisor.join_next().await.ok_or(())?.map_err(|_| ())?;
+            }
+            Self::Ready(bot) => drop(bot),
+        }
         drop(client);
         release.wait().await;
         if clean { Ok(confirmed) } else { Err(()) }
@@ -63,6 +63,7 @@ impl Driver {
 
 struct Session {
     handle: i64,
+    dir: std::path::PathBuf,
     driver: Driver,
     policy: Arc<Policy>,
     drain: tokio::task::JoinHandle<()>,
@@ -94,7 +95,7 @@ async fn open(index: i32, root: &Path, sink: Arc<dyn Sink>) -> Result<i64, ()> {
     let dir = root.join(format!("web-{index}"));
     std::fs::create_dir_all(&dir).map_err(|_| ())?;
     let policy = Policy::load(dir.join("blocked"), sink.clone())?;
-    if policy.blocked() {
+    if policy.permanent() {
         return Err(());
     }
     let path = dir.join("session.db");
@@ -105,7 +106,18 @@ async fn open(index: i32, root: &Path, sink: Arc<dyn Sink>) -> Result<i64, ()> {
     .await
     .map_err(|_| ())?;
     let (incoming, drain) = Incoming::start(sink.clone());
+    let receipts = incoming.clone();
     let result = Bot::builder()
+        .with_presence_policy(PresencePolicy::Manual)
+        .on_event_for(
+            &[EventKind::ServerAck, EventKind::Receipt],
+            move |event, client| {
+                let receipts = receipts.clone();
+                async move {
+                    receipts.progress(&client, &event).await;
+                }
+            },
+        )
         .with_backend(db.store(1))
         .with_connect_admission_arc(policy.clone())
         .with_inbound_durability_hook(incoming)
@@ -129,11 +141,35 @@ async fn open(index: i32, root: &Path, sink: Arc<dyn Sink>) -> Result<i64, ()> {
     sink.state(i32::from(restored), 0, &owner);
     *slot = Slot::Active(Box::new(Session {
         handle,
+        dir,
         driver: Driver::Ready(bot),
         policy,
         drain,
     }));
     Ok(handle)
+}
+
+/// Whether a slot's store may never connect again (logout, takeover).
+fn blocked_for_good(index: i32, root: &Path) -> bool {
+    policy::read(&root.join(format!("web-{index}")).join("blocked")) == Ok(i64::MAX)
+}
+
+/// Moves a permanently blocked store aside so the slot can link a new account.
+/// Its credentials are never opened again; usable sessions must unlink instead.
+async fn retire(index: i32, root: &Path) -> Result<(), ()> {
+    let slot = slot(index)?.lock().await;
+    let dir = root.join(format!("web-{index}"));
+    if !matches!(*slot, Slot::Free)
+        || !root.is_absolute()
+        || policy::read(&dir.join("blocked"))? != i64::MAX
+    {
+        return Err(());
+    }
+    let archive = dir.with_extension(format!("retired-blocked-{}", policy::now()));
+    if archive.try_exists().map_err(|_| ())? {
+        return Err(());
+    }
+    std::fs::rename(dir, archive).map_err(|_| ())
 }
 
 impl Slot {
@@ -153,12 +189,21 @@ impl Slot {
     }
 
     fn start(&mut self, handle: i64) -> Result<(), ()> {
-        if self.active(handle)?.policy.blocked() {
+        if self.active(handle)?.policy.permanent() {
             return Err(());
         }
         let mut session = self.take(handle)?;
         if let Driver::Ready(bot) = session.driver {
-            session.driver = Driver::Running(bot.spawn());
+            let policy = session.policy.clone();
+            policy.announce_wait();
+            let runner = bot.spawn();
+            let client = runner.client();
+            let mut supervisor = tokio::task::JoinSet::new();
+            supervisor.spawn(async move {
+                let _ = runner.await;
+                policy.exited();
+            });
+            session.driver = Driver::Running(client, supervisor);
         }
         *self = Self::Active(session);
         Ok(())
@@ -166,11 +211,15 @@ impl Slot {
 
     async fn close(&mut self, handle: i64, unlink: bool) -> Result<i32, ()> {
         let session = self.take(handle)?;
+        let reusable = unlink && !session.policy.blocked();
         let recorded = !unlink || session.policy.restrict(None);
         // Shutdown can wait on SDK flushes. Never reassign a store after an
         // incomplete shutdown or leave its batch worker waiting for new input.
         let Session {
-            driver, mut drain, ..
+            driver,
+            dir,
+            mut drain,
+            ..
         } = *session;
         let shutdown = async {
             let confirmed = driver.stop(unlink).await?;
@@ -184,16 +233,24 @@ impl Slot {
         if !recorded {
             return Err(());
         }
+        // Keep all old credentials isolated. The blocked marker survives an interrupted move.
+        if reusable {
+            let archive = dir.with_extension(format!("retired-{handle}-{}", policy::now()));
+            if archive.exists() {
+                return Err(());
+            }
+            std::fs::rename(dir, archive).map_err(|_| ())?;
+        }
         *self = Slot::Free;
         Ok(if !unlink || confirmed { 1 } else { 2 })
     }
 
     async fn send(&self, handle: i64, chat: &str, id: &str, text: &str) -> Result<i32, ()> {
         let session = self.active(handle)?;
-        let Driver::Running(run) = &session.driver else {
+        let Driver::Running(client, _) = &session.driver else {
             return Err(());
         };
-        let client = run.client();
+
         if session.policy.blocked()
             || !client.is_logged_in()
             || !client.is_socket_connected()

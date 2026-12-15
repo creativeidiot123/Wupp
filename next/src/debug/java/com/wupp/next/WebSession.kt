@@ -19,9 +19,15 @@ internal object WebNative {
 
     external fun open(slot: Int, root: String, callbacks: WebCallbacks): Long
     external fun start(slot: Int, handle: Long): Int
+    external fun network(slot: Int, handle: Long, action: Int): Int
+    external fun alias(slot: Int, handle: Long, chat: String): String?
     external fun close(slot: Int, handle: Long, unlink: Boolean): Int
     external fun send(slot: Int, handle: Long, chat: String, id: String, text: String): Int
+    external fun retire(slot: Int, root: String): Int
 }
+
+// The slot's store was logged out or taken over. It never connects again; only retiring frees the slot.
+internal class SlotBlocked : Exception()
 
 internal sealed interface WebState {
     object Fresh : WebState
@@ -33,6 +39,9 @@ internal sealed interface WebState {
     object Online : WebState
     object Offline : WebState
     class Restricted(val until: Long) : WebState
+    class Cooling(val until: Long, val paired: Boolean) : WebState
+    class Exited(val until: Long) : WebState
+    object Outdated : WebState
     object StorageFailure : WebState
     object Closed : WebState
 }
@@ -58,25 +67,25 @@ internal class WebCallbacks(store: ChatStore? = null) {
     fun update(code: Int, deadline: Long, payload: String) {
         val previous = current.value
         if (previous == WebState.Closed || previous == WebState.StorageFailure ||
-            previous is WebState.Restricted || previous == WebState.PairFailed) return
+            previous is WebState.Restricted || previous == WebState.PairFailed ||
+            previous == WebState.Outdated || previous is WebState.Exited) return
+        val unpaired = previous == WebState.Fresh || previous == WebState.Waiting ||
+            previous is WebState.Pairing || (previous is WebState.Cooling && !previous.paired)
         if (code == 0 || code == 1) {
             owner = payload.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
         }
         current.value = when (code) {
             0 -> WebState.Fresh
             1 -> WebState.Restored
-            2 -> when (previous) {
-                WebState.Fresh, WebState.Waiting, is WebState.Pairing -> WebState.Pairing(payload, deadline)
-                else -> WebState.PairFailed
-            }
+            2 -> if (unpaired) WebState.Pairing(payload, deadline) else WebState.PairFailed
             3 -> WebState.Online
-            4 -> when (previous) {
-                WebState.Fresh, WebState.Waiting, is WebState.Pairing -> WebState.Waiting
-                else -> WebState.Offline
-            }
-            5 -> WebState.Restricted(deadline)
+            4 -> if (unpaired) WebState.Waiting else WebState.Offline
+            5 -> if (deadline in 1 until Long.MAX_VALUE) WebState.Cooling(deadline, !unpaired)
+                else WebState.Restricted(deadline)
             7 -> WebState.Restored
             8 -> WebState.PairFailed
+            9 -> WebState.Exited(deadline)
+            10 -> WebState.Outdated
             else -> WebState.StorageFailure
         }
     }
@@ -105,6 +114,8 @@ internal interface WebConnection {
     val store: ChatStore
     val state: kotlinx.coroutines.flow.StateFlow<WebState>
     suspend fun start(): Boolean
+    suspend fun network(action: Int): Boolean
+    suspend fun alias(chat: String): String?
     suspend fun submit(key: ThreadKey, id: String): Submission
     suspend fun unlink(): Shutdown
 }
@@ -122,6 +133,14 @@ internal class WebSession private constructor(
 
     override suspend fun start() = withContext(Dispatchers.IO) {
         commands.withLock { shutdown == null && WebNative.start(slot, handle) == 1 }
+    }
+
+    override suspend fun network(action: Int) = withContext(Dispatchers.IO) {
+        state.value == WebState.Online && WebNative.network(slot, handle, action) == 1
+    }
+
+    override suspend fun alias(chat: String) = withContext(Dispatchers.IO) {
+        WebNative.alias(slot, handle, chat)?.takeIf { validPair(chat, it) }
     }
 
     // The preview's simulator treats any return as sent. Never connect this API to that queue.
@@ -168,6 +187,7 @@ internal class WebSession private constructor(
                 // or accepting callbacks. Leave old slot-only files intact for recovery.
                 val callbacks = WebCallbacks()
                 val handle = WebNative.open(slot, app.noBackupFilesDir.absolutePath, callbacks)
+                if (handle == -1L) throw SlotBlocked()
                 check(handle > 0)
                 var session: WebSession? = null
                 var database: AccountDatabase? = null

@@ -4,7 +4,9 @@ use std::path::Path;
 use std::sync::{Arc, LazyLock};
 use tokio::runtime::{Builder, Runtime};
 
-use crate::{Sink, open, slot};
+use crate::Driver;
+use crate::{Sink, blocked_for_good, open, retire, slot};
+use whatsapp_rust::features::PresenceStatus;
 
 static RUNTIME: LazyLock<std::io::Result<Runtime>> = LazyLock::new(|| {
     Builder::new_multi_thread()
@@ -65,6 +67,86 @@ fn string(env: &mut JNIEnv, value: &JString) -> Option<String> {
     env.get_string(value).ok().map(Into::into)
 }
 
+// SAFETY: matches WebNative.network(int, long, int). Never wait on IO under the slot lock.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wupp_next_WebNative_network(
+    _: JNIEnv,
+    _: JObject,
+    index: i32,
+    handle: i64,
+    action: i32,
+) -> i32 {
+    let (Ok(rt), Ok(slot)) = (RUNTIME.as_ref(), slot(index)) else {
+        return 0;
+    };
+    rt.block_on(async {
+        let client = {
+            let guard = slot.lock().await;
+            let Ok(session) = guard.active(handle) else {
+                return 0;
+            };
+            let Driver::Running(client, _) = &session.driver else {
+                return 0;
+            };
+            if session.policy.blocked() || !client.is_logged_in() || !client.is_socket_connected() {
+                return 0;
+            }
+            client.clone()
+        };
+        match action {
+            0 | 1 => {
+                let presence = if action == 1 {
+                    PresenceStatus::Available
+                } else {
+                    PresenceStatus::Unavailable
+                };
+                i32::from(matches!(
+                    tokio::time::timeout(
+                        std::time::Duration::from_secs(10),
+                        client.presence().set(presence)
+                    )
+                    .await,
+                    Ok(Ok(_))
+                ))
+            }
+            2 => {
+                client.reconnect_immediately().await;
+                1
+            }
+            _ => 0,
+        }
+    })
+}
+
+// SAFETY: matches WebNative.alias(int, long, String). Only consult local SDK storage.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wupp_next_WebNative_alias(
+    mut env: JNIEnv,
+    _: JObject,
+    index: i32,
+    handle: i64,
+    chat: JString,
+) -> jni::sys::jstring {
+    let none = std::ptr::null_mut();
+    let (Ok(rt), Ok(slot), Some(chat)) = (RUNTIME.as_ref(), slot(index), string(&mut env, &chat))
+    else {
+        return none;
+    };
+    let mapped = rt.block_on(async {
+        let client = {
+            let guard = slot.lock().await;
+            let Driver::Running(client, _) = &guard.active(handle).ok()?.driver else {
+                return None;
+            };
+            client.clone()
+        };
+        crate::incoming::alias(&client, &chat.parse().ok()?).await
+    });
+    mapped
+        .and_then(|s| env.new_string(s).ok())
+        .map_or(none, |s| s.into_raw())
+}
+
 // SAFETY: the exported names and JVM descriptors match WebNative in the debug APK.
 // JNI references stay in their call frame except the per-session GlobalRef.
 #[unsafe(no_mangle)]
@@ -84,12 +166,27 @@ pub extern "system" fn Java_com_wupp_next_WebNative_open(
     let (Ok(vm), Ok(target)) = (env.get_java_vm(), env.new_global_ref(callback)) else {
         return 0;
     };
-    rt.block_on(open(
-        index,
-        Path::new(&root),
-        Arc::new(Android { vm, target }),
-    ))
-    .unwrap_or(0)
+    let root = Path::new(&root);
+    match rt.block_on(open(index, root, Arc::new(Android { vm, target }))) {
+        Ok(handle) => handle,
+        // Distinct from a failure: the store must be retired before the slot is reused.
+        Err(()) if blocked_for_good(index, root) => -1,
+        Err(()) => 0,
+    }
+}
+
+// SAFETY: matches WebNative.retire(int, String). Only renames a blocked store.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_wupp_next_WebNative_retire(
+    mut env: JNIEnv,
+    _: JObject,
+    index: i32,
+    root: JString,
+) -> i32 {
+    let (Ok(rt), Some(root)) = (RUNTIME.as_ref(), string(&mut env, &root)) else {
+        return 0;
+    };
+    i32::from(rt.block_on(retire(index, Path::new(&root))).is_ok())
 }
 
 // SAFETY: matches WebNative.start(int, long).

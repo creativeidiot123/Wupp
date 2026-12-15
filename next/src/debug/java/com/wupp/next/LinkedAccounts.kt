@@ -6,31 +6,39 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 internal enum class LinkPhase {
-    Empty, Opening, Pairing, Online, Offline, Stopping, Unlinked, LocalOnly, Blocked, Failed, Unavailable
+    Empty, Opening, Pairing, Online, Offline, Cooling, Outdated, Stopping, Unlinked, LocalOnly, Blocked, Failed, Unavailable
 }
 
 // No credentials in the projection. QR material exists only until the next SDK event or expiry.
 internal class LinkStatus(val phase: LinkPhase, val qr: WebState.Pairing? = null)
 
-internal class LinkedAccounts(private val app: Application, private val scope: CoroutineScope) {
-    private val slots = List(4) { LinkSlot(app, it, scope) }
+internal class LinkedAccounts(app: Application, scope: CoroutineScope, val host: WebHost) {
+    private val slots = List(4) { LinkSlot(app, it, scope, host) }
     val accounts = combine(slots.map { it.inbox }) { states -> states.filterNotNull() }
     val links = combine(slots.map { it.status }) { it.toList() }
         .stateIn(scope, SharingStarted.Eagerly, slots.map { it.status.value })
 
-    init { slots.forEach { it.open(restoreOnly = true) } }
+    init {
+        host.watch(accounts)
+        slots.forEach { it.open(restoreOnly = true) }
+    }
 
     fun find(id: String) = slots.firstNotNullOfOrNull { it.writer?.takeIf { w -> w.account.id == id } }
     fun connect(index: Int) = slots[index].open(restoreOnly = false)
     fun cancel(index: Int) = slots[index].stop(unlink = false)
     fun unlink(index: Int) = slots[index].stop(unlink = true)
+    fun remove(index: Int) = slots[index].remove()
 }
 
-// Slot commands run on the ViewModel's main dispatcher. WebSession owns IO and shutdown.
+// The application runs slot commands on Main. WebSession owns IO and shutdown.
 internal class LinkSlot(
     private val app: Application,
     private val index: Int,
     private val scope: CoroutineScope,
+    private val host: WebHost? = null,
+    private val retire: suspend () -> Boolean = {
+        withContext(Dispatchers.IO) { WebNative.retire(index, app.noBackupFilesDir.absolutePath) == 1 }
+    },
     private val useSession: suspend (suspend (WebConnection) -> Unit) -> Unit = { block ->
         WebSession.use(app, index) { web -> withContext(Dispatchers.Main.immediate) { block(web) } }
     },
@@ -44,7 +52,7 @@ internal class LinkSlot(
 
     fun open(restoreOnly: Boolean) {
         if (job?.isCompleted == false || status.value.phase !in
-            listOf(LinkPhase.Empty, LinkPhase.Failed, LinkPhase.Blocked)) return
+            listOf(LinkPhase.Empty, LinkPhase.Failed, LinkPhase.Unlinked, LinkPhase.LocalOnly)) return
         status.value = LinkStatus(LinkPhase.Opening)
         stop = CompletableDeferred()
         job = scope.launch {
@@ -53,13 +61,27 @@ internal class LinkSlot(
                 if (restoreOnly && !withContext(Dispatchers.IO) {
                         File(app.noBackupFilesDir, "web-$index/session.db").isFile
                     }) return@launch
-                useSession { web ->
-                    if (!stop.isCompleted && (!restoreOnly || web.state.value == WebState.Restored)) {
-                        outcome = runSession(web)
+                // If the SDK ended the driver for a timed restriction, hand back to its
+                // admission gate exactly once. Never start a new pairing on recovery.
+                var resume = false
+                do {
+                    var endedDuringWait = false
+                    useSession { web ->
+                        if (!stop.isCompleted && (!(restoreOnly || resume) || web.state.value == WebState.Restored)) {
+                            outcome = runSession(web)
+                            val exit = web.state.value as? WebState.Exited
+                            endedDuringWait = exit != null && exit.until > SystemClock.now() &&
+                                exit.until != Long.MAX_VALUE
+                        }
                     }
-                }
+                    if (resume || !endedDuringWait) break
+                    resume = true
+                    stop = CompletableDeferred()
+                } while (true)
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: SlotBlocked) {
+                outcome = LinkPhase.Blocked
             } catch (_: LinkageError) {
                 outcome = LinkPhase.Unavailable
             } catch (_: Exception) {
@@ -80,13 +102,22 @@ internal class LinkSlot(
                 when (state) {
                     WebState.Fresh, WebState.Waiting -> status.value = LinkStatus(LinkPhase.Opening)
                     is WebState.Pairing -> status.value = LinkStatus(LinkPhase.Pairing, state)
-                    WebState.Online, WebState.Restored, WebState.Offline -> {
+                    WebState.Online, WebState.Restored, WebState.Offline, is WebState.Cooling -> {
+                        if (state is WebState.Cooling && !state.paired) {
+                            status.value = LinkStatus(LinkPhase.Cooling)
+                            return@collect
+                        }
                         if (writer == null) {
-                            writer = AccountWriter(account, web.store, SystemClock)
+                            writer = AccountWriter(account, web.store, SystemClock, web::alias)
                             launch { web.deliverTexts() }
                             launch { observeInbox(web, account) }
+                            host?.let { launch { it.observe(web) } }
                         }
-                        status.value = LinkStatus(if (state == WebState.Online) LinkPhase.Online else LinkPhase.Offline)
+                        status.value = LinkStatus(when (state) {
+                            WebState.Online -> LinkPhase.Online
+                            is WebState.Cooling -> LinkPhase.Cooling
+                            else -> LinkPhase.Offline
+                        })
                     }
                     else -> stop.complete(false)
                 }
@@ -97,7 +128,8 @@ internal class LinkSlot(
         observer.cancelAndJoin()
         if (!unlink) return@coroutineScope when (web.state.value) {
             is WebState.Restricted -> LinkPhase.Blocked
-            WebState.StorageFailure, WebState.PairFailed, WebState.Closed -> LinkPhase.Failed
+            WebState.Outdated -> LinkPhase.Outdated
+            WebState.StorageFailure, WebState.PairFailed, WebState.Closed, is WebState.Exited -> LinkPhase.Failed
             else -> LinkPhase.Empty
         }
         when (web.unlink()) {
@@ -119,6 +151,24 @@ internal class LinkSlot(
         inbox.value = null
     }
 
+    // A logged-out store can't be unlinked or reopened. Retiring it lets this slot link again.
+    fun remove() {
+        if (job?.isCompleted == false || status.value.phase != LinkPhase.Blocked) return
+        status.value = LinkStatus(LinkPhase.Stopping)
+        job = scope.launch {
+            var removed = false
+            try {
+                removed = retire()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: LinkageError) {
+            } catch (_: Exception) {
+            } finally {
+                status.value = LinkStatus(if (removed) LinkPhase.Empty else LinkPhase.Blocked)
+            }
+        }
+    }
+
     fun stop(unlink: Boolean) {
         if (job?.isActive != true || stop.isCompleted || unlink != (writer != null)) return
         status.value = LinkStatus(LinkPhase.Stopping)
@@ -133,7 +183,8 @@ internal suspend fun WebConnection.deliverTexts() {
         state.first { it == WebState.Online }
         val item = store.nextPending().filterNotNull().first()
         if (state.value != WebState.Online) continue
-        if (submit(ThreadKey(accountId, item.chatId), item.id) == Submission.Rejected) {
+        if (submit(ThreadKey(accountId, item.chatId), item.id) == Submission.Rejected &&
+            state.value == WebState.Online) {
             store.finish(item.chatId, item.id, Delivery.Failed)
         }
     }

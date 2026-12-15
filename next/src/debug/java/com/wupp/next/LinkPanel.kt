@@ -27,9 +27,11 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun LinkPanel(linked: LinkedAccounts) {
     val slots by linked.links.collectAsStateWithLifecycle()
+    val limited by linked.host.limited.collectAsStateWithLifecycle()
+    if (limited) Text(stringResource(R.string.link_limited), style = MaterialTheme.typography.bodySmall)
     var selected by remember { mutableStateOf<Int?>(null) }
     var connecting by remember { mutableStateOf(false) }
-    val empty = slots.indexOfFirst { it.phase == LinkPhase.Empty }
+    val empty = slots.indexOfFirst { it.phase in listOf(LinkPhase.Empty, LinkPhase.Unlinked, LinkPhase.LocalOnly) }
     if (empty >= 0) {
         FilledTonalButton({ selected = empty }, Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.link_title))
@@ -43,9 +45,12 @@ internal fun LinkPanel(linked: LinkedAccounts) {
                 Text(stringResource(when (status.phase) {
                     LinkPhase.Online -> R.string.link_online
                     LinkPhase.Offline -> R.string.home_offline
+                    LinkPhase.Cooling -> R.string.link_wait
+                    LinkPhase.Outdated -> R.string.link_outdated
                     LinkPhase.Unlinked -> R.string.link_removed
                     LinkPhase.LocalOnly -> R.string.link_local_only
-                    LinkPhase.Blocked, LinkPhase.Failed -> R.string.link_error
+                    LinkPhase.Blocked -> R.string.link_signed_out
+                    LinkPhase.Failed -> R.string.link_error
                     LinkPhase.Unavailable -> R.string.link_unavailable
                     else -> R.string.account_loading
                 }), style = MaterialTheme.typography.bodySmall)
@@ -54,8 +59,11 @@ internal fun LinkPanel(linked: LinkedAccounts) {
                 LinkPhase.Online, LinkPhase.Offline -> TextButton({ selected = index }) {
                     Text(stringResource(R.string.link_unlink))
                 }
-                LinkPhase.Blocked, LinkPhase.Failed -> TextButton({ selected = index }) {
+                LinkPhase.Failed -> TextButton({ selected = index }) {
                     Text(stringResource(R.string.link_retry))
+                }
+                LinkPhase.Blocked -> TextButton({ linked.remove(index) }) {
+                    Text(stringResource(R.string.link_remove))
                 }
                 else -> Unit
             }
@@ -94,6 +102,7 @@ internal fun LinkPanel(linked: LinkedAccounts) {
                     unlink -> Text(stringResource(R.string.link_confirm))
                     else -> {
                         Text(stringResource(R.string.link_warning))
+                        Text(stringResource(R.string.link_background))
                         Text(stringResource(R.string.link_scope))
                     }
                 }

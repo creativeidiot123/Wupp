@@ -29,6 +29,7 @@ open class AccountWriter(
     val account: Account,
     val store: ChatStore,
     protected val clock: Clock,
+    private val alias: suspend (String) -> String? = { null },
 ) {
     private val writes = Mutex()
 
@@ -39,8 +40,8 @@ open class AccountWriter(
         require(account.live)
         val phone = requireNotNull(internationalNumber(number))
         val chat = Chat(phone.drop(1) + "@s.whatsapp.net", phone)
-        write { insertChat(chat) }
-        return ThreadKey(account.id, chat.id)
+        val other = alias(chat.id)
+        return ThreadKey(account.id, writes.withLock { store.openDirect(chat, other) })
     }
 
     suspend fun send(key: ThreadKey, text: String, reply: String?) {

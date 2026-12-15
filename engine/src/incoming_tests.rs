@@ -15,7 +15,7 @@ fn info() -> MessageInfo {
 fn text() -> Batch {
     let mut batch = Batch::default();
     batch
-        .push(&info(), &Message::text("hello 👋"), Some(60))
+        .push(&info(), &Message::text("hello 👋"), Some(60), "")
         .unwrap();
     batch
 }
@@ -43,10 +43,22 @@ async fn failed_transaction_rejects_all_waiters_then_replay_can_commit() {
     worker.await.unwrap();
     let batches = receiver.0.lock().unwrap();
     assert_eq!(batches.len(), 2);
-    assert_eq!(&batches[0][..8], &[0, 0, 0, 1, 0, 0, 0, 2]);
+    assert_eq!(&batches[0][..8], &[0, 0, 0, 2, 0, 0, 0, 2]);
     assert_eq!(&batches[1][8..10], &[0, 1]);
     assert_eq!(&batches[1][18..26], &61000_i64.to_be_bytes());
     assert!(batches[1].ends_with("hello 👋".as_bytes()));
+}
+
+#[test]
+fn linked_device_messages_use_the_account_address() {
+    let mut device = info();
+    device.source.chat = "12025550101:3@s.whatsapp.net".parse().unwrap();
+    let mut batch = Batch::default();
+    batch
+        .push(&device, &Message::text("hello"), None, "456@lid")
+        .unwrap();
+    let address = b"12025550101@s.whatsapp.net";
+    assert_eq!(&batch.bytes[22..22 + address.len()], address);
 }
 
 #[test]
@@ -55,11 +67,11 @@ fn rejects_oversized_input_and_skips_view_once() {
     msg.view_once_message =
         whatsapp_rust::waproto::protobuf::MessageField::some(Default::default());
     let mut batch = Batch::default();
-    batch.push(&info(), &msg, None).unwrap();
+    batch.push(&info(), &msg, None, "").unwrap();
     assert!(batch.bytes.is_empty());
     assert!(
         batch
-            .push(&info(), &Message::text("x".repeat(MAX_BYTES)), None)
+            .push(&info(), &Message::text("x".repeat(MAX_BYTES)), None, "")
             .is_err()
     );
 }

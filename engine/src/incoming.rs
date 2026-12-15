@@ -5,8 +5,10 @@ use tokio::sync::{mpsc, oneshot};
 use whatsapp_rust::client::Client;
 use whatsapp_rust::prelude::InboundMessage;
 use whatsapp_rust::proto_helpers::MessageExt;
+use whatsapp_rust::types::events::Event;
 use whatsapp_rust::types::message::MessageInfo;
-use whatsapp_rust::wacore_binary::JidExt;
+use whatsapp_rust::wacore::types::presence::ReceiptType;
+use whatsapp_rust::wacore_binary::{Jid, JidExt};
 use whatsapp_rust::waproto::whatsapp::{Message, message::protocol_message::Type};
 use whatsapp_rust::{HookResult, InboundDurabilityHook};
 
@@ -30,7 +32,13 @@ impl Batch {
         Ok(())
     }
 
-    fn push(&mut self, info: &MessageInfo, msg: &Message, timer: Option<u32>) -> HookResult {
+    fn push(
+        &mut self,
+        info: &MessageInfo,
+        msg: &Message,
+        timer: Option<u32>,
+        alias: &str,
+    ) -> HookResult {
         let source = &info.source;
         let chat = &source.chat;
         if info.is_status_stanza
@@ -71,9 +79,10 @@ impl Batch {
         self.bytes.push(u8::from(chat.is_group()));
         self.bytes.extend(time.to_be_bytes());
         self.bytes.extend(expires_at.to_be_bytes());
-        self.field(&chat.to_string())?;
+        self.field(&chat.to_non_ad_string())?;
+        self.field(alias)?;
         self.field(&id)?;
-        self.field(&source.sender.to_string())?;
+        self.field(&source.sender.to_non_ad_string())?;
         self.field(body)?;
         self.count += 1;
         Ok(())
@@ -81,7 +90,7 @@ impl Batch {
 
     fn encode(self) -> Vec<u8> {
         let mut bytes = Vec::with_capacity(self.bytes.len() + 8);
-        bytes.extend(1u32.to_be_bytes());
+        bytes.extend(2u32.to_be_bytes());
         bytes.extend(self.count.to_be_bytes());
         bytes.extend(self.bytes);
         bytes
@@ -93,12 +102,89 @@ struct Pending {
     done: oneshot::Sender<bool>,
 }
 
+// Use only the account's own current, bidirectional SDK mapping. Never query the network.
+pub(crate) async fn alias(client: &Client, jid: &Jid) -> Option<String> {
+    if !jid.is_lid() && !jid.is_pn() {
+        return None;
+    }
+    let jid = jid.to_non_ad();
+    let entry = client.get_lid_pn_entry(&jid).await.ok()??;
+    if entry.lid.is_empty() || entry.phone_number.is_empty() {
+        return None;
+    }
+    let pn = format!("{}@s.whatsapp.net", entry.phone_number);
+    let lid = format!("{}@lid", entry.lid);
+    let address = jid.to_string();
+    let other = if address == pn {
+        lid
+    } else if address == lid {
+        pn
+    } else {
+        return None;
+    };
+    let reverse = client.get_lid_pn_entry(&other.parse().ok()?).await.ok()??;
+    (reverse.phone_number == entry.phone_number && reverse.lid == entry.lid).then_some(other)
+}
+
+#[derive(Clone)]
 pub struct Incoming(mpsc::Sender<Pending>);
 
 impl Incoming {
     pub fn start(sink: Arc<dyn Sink>) -> (Self, tokio::task::JoinHandle<()>) {
         let (tx, rx) = mpsc::channel(8);
         (Self(tx), tokio::spawn(drain(rx, sink)))
+    }
+
+    pub async fn progress(&self, client: &Client, event: &Event) {
+        let (chat, kind, ids) = match event {
+            Event::ServerAck(a) if a.class.as_deref() == Some("message") => {
+                let Some(chat) = &a.from else { return };
+                (
+                    chat,
+                    if a.error.is_some() { 6 } else { 3 },
+                    vec![a.id.clone()],
+                )
+            }
+            Event::Receipt(r) if !r.source.is_from_me => {
+                let level = match r.r#type {
+                    ReceiptType::Delivered => 4,
+                    ReceiptType::Read => 5,
+                    _ => return,
+                };
+                // One group member's receipt cannot establish delivery to the entire group.
+                (
+                    &r.source.chat,
+                    if r.source.chat.is_group() { 3 } else { level },
+                    r.message_ids.iter().map(ToString::to_string).collect(),
+                )
+            }
+            _ => return,
+        };
+        if !(chat.is_group() || chat.is_lid() || chat.is_pn()) {
+            return;
+        }
+        let alternate = alias(client, chat).await.unwrap_or_default();
+        let address = chat.to_non_ad_string();
+        for chunk in ids.chunks(MAX_RECORDS as usize) {
+            let mut batch = Batch::default();
+            for id in chunk {
+                if id.is_empty() {
+                    continue;
+                }
+                batch.bytes.push(kind);
+                batch.bytes.push(u8::from(chat.is_group()));
+                batch.bytes.extend([0; 16]);
+                for value in [address.as_str(), &alternate, id, "", ""] {
+                    if batch.field(value).is_err() {
+                        return;
+                    }
+                }
+                batch.count += 1;
+            }
+            if self.commit(batch).await.is_err() {
+                return;
+            }
+        }
     }
 
     async fn commit(&self, batch: Batch) -> HookResult {
@@ -120,10 +206,18 @@ impl Incoming {
 
 #[async_trait::async_trait]
 impl InboundDurabilityHook for Incoming {
-    async fn on_messages(&self, _: Arc<Client>, messages: &[InboundMessage]) -> HookResult {
+    async fn on_messages(&self, client: Arc<Client>, messages: &[InboundMessage]) -> HookResult {
         let mut batch = Batch::default();
         for item in messages {
-            batch.push(&item.info, &item.message, item.ephemeral_expiration)?;
+            let alternate = alias(&client, &item.info.source.chat)
+                .await
+                .unwrap_or_default();
+            batch.push(
+                &item.info,
+                &item.message,
+                item.ephemeral_expiration,
+                &alternate,
+            )?;
         }
         self.commit(batch).await
     }

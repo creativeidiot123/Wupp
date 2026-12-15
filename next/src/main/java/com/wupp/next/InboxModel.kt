@@ -74,7 +74,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
 
     // One observer per database. A broken account must not cancel the other inboxes.
     private val now = SystemClock.now()
-    internal val linked = LinkedAccounts(app, viewModelScope)
+    internal val linked = linkedAccounts(app)
     private val samples = combine(sessions.values.map { session ->
         session.state.onStart {
             // A slow database must not delay the first emission from the other accounts.

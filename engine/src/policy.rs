@@ -1,12 +1,12 @@
 use crate::Sink;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use whatsapp_rust::ConnectAdmission;
-use whatsapp_rust::types::events::{Event, EventHandler};
+use whatsapp_rust::types::events::{ConnectFailure, ConnectFailureReason, Event, EventHandler};
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
@@ -14,25 +14,37 @@ fn now() -> i64 {
         .unwrap_or(0)
 }
 
+/// A ban whose length the server did not state. Long enough not to probe it.
+const UNKNOWN_BAN: Duration = Duration::from_secs(24 * 3600);
+/// A refusal that is neither a logout nor a ban. The engine has already stopped
+/// this run; the credentials may still be valid, so wait instead of retiring them.
+const REFUSED: Duration = Duration::from_secs(3600);
+
 pub struct Policy {
     file: PathBuf,
     until: Mutex<i64>,
     sink: Arc<dyn Sink>,
 }
 
+/// The saved deadline: 0 when none, `i64::MAX` when the session must never reconnect.
+pub(crate) fn read(file: &Path) -> Result<i64, ()> {
+    if file.with_extension("tmp").try_exists().map_err(|_| ())? {
+        return Err(());
+    }
+    let until = match fs::read_to_string(file) {
+        Ok(raw) => raw.parse::<i64>().map_err(|_| ())?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(_) => return Err(()),
+    };
+    if until < 0 {
+        return Err(());
+    }
+    Ok(until)
+}
+
 impl Policy {
     pub fn load(file: PathBuf, sink: Arc<dyn Sink>) -> Result<Arc<Self>, ()> {
-        if file.with_extension("tmp").try_exists().map_err(|_| ())? {
-            return Err(());
-        }
-        let until = match fs::read_to_string(&file) {
-            Ok(raw) => raw.parse::<i64>().map_err(|_| ())?,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
-            Err(_) => return Err(()),
-        };
-        if until < 0 {
-            return Err(());
-        }
+        let until = read(&file)?;
         Ok(Arc::new(Self {
             file,
             until: Mutex::new(until),
@@ -42,6 +54,22 @@ impl Policy {
 
     pub fn blocked(&self) -> bool {
         !self.delay().is_zero()
+    }
+
+    pub fn permanent(&self) -> bool {
+        self.until.lock().map_or(true, |v| *v == i64::MAX)
+    }
+
+    pub fn announce_wait(&self) {
+        let deadline = self.until.lock().map_or(i64::MAX, |v| *v);
+        if deadline > now() {
+            self.sink.state(5, deadline, "");
+        }
+    }
+
+    pub fn exited(&self) {
+        let deadline = self.until.lock().map_or(i64::MAX, |v| *v);
+        self.sink.state(9, deadline, "");
     }
 
     pub fn restrict(&self, duration: Option<Duration>) -> bool {
@@ -86,17 +114,46 @@ impl EventHandler for Events {
         let policy = &self.0;
         match &*event {
             Event::TemporaryBan(ban) => {
-                policy.restrict(Some(ban.expire));
+                let wait = if ban.expire.is_zero() {
+                    UNKNOWN_BAN
+                } else {
+                    ban.expire
+                };
+                policy.restrict(Some(wait));
             }
-            Event::LoggedOut(_) | Event::StreamReplaced(_) | Event::ClientOutdated(_) => {
+            Event::ClientOutdated(_)
+            | Event::ConnectFailure(ConnectFailure {
+                reason: ConnectFailureReason::ClientOutdated,
+                ..
+            }) => {
+                // Stop this driver. A newer build must still be able to open the store.
+                if let Ok(mut until) = policy.until.lock() {
+                    *until = i64::MAX;
+                }
+                policy.sink.state(10, 0, "");
+            }
+            Event::LoggedOut(_) | Event::StreamReplaced(_) => {
+                policy.restrict(None);
+            }
+            Event::ConnectFailure(failure) if failure.reason.is_logged_out() => {
                 policy.restrict(None);
             }
             Event::ConnectFailure(failure) if !failure.reason.should_reconnect() => {
-                policy.restrict(None);
+                let wait = if failure.reason == ConnectFailureReason::TempBanned {
+                    UNKNOWN_BAN
+                } else {
+                    REFUSED
+                };
+                policy.restrict(Some(wait));
             }
             Event::StreamError(error) if matches!(error.code.as_str(), "429" | "503") => {
                 let seconds = if error.code == "429" { 180 } else { 60 };
                 policy.restrict(Some(Duration::from_secs(seconds)));
+            }
+            Event::ConnectFailure(failure)
+                if failure.reason == ConnectFailureReason::ServiceUnavailable =>
+            {
+                policy.restrict(Some(Duration::from_secs(60)));
             }
             _ if policy.blocked() => {}
             Event::PairingQrCode(qr) => {

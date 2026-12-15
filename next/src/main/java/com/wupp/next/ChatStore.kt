@@ -37,7 +37,7 @@ data class InboxRow(val account: Account, val summary: ChatSummary, val online: 
     val key get() = ThreadKey(account.id, chat.id)
 }
 
-enum class Delivery { Incoming, Pending, Unconfirmed, Sent, Failed }
+enum class Delivery { Incoming, Pending, Unconfirmed, Sent, Failed, Delivered, Read }
 
 @Entity(
     primaryKeys = ["chatId", "id"],
@@ -80,8 +80,9 @@ data class Status(
 
 // What a transport hands over, in batches. A batch commits in one transaction.
 sealed interface ChatEvent {
-    data class Received(val message: Message, val title: String, val groupChat: Boolean) : ChatEvent
-    data class Revoked(val chatId: String, val id: String, val time: Long, val groupChat: Boolean = false) : ChatEvent
+    data class Received(val message: Message, val title: String, val groupChat: Boolean, val alias: String? = null) : ChatEvent
+    data class Revoked(val chatId: String, val id: String, val time: Long, val groupChat: Boolean = false, val alias: String? = null) : ChatEvent
+    data class Progress(val chatId: String, val alias: String?, val id: String, val level: Delivery) : ChatEvent
     data class StatusPosted(val status: Status) : ChatEvent
     data class StatusRevoked(val id: String, val time: Long) : ChatEvent
 }
@@ -151,6 +152,25 @@ abstract class ChatStore {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     internal abstract suspend fun insertChat(chat: Chat)
 
+    // The SDK supplies a verified PN/LID pair. Preserve the existing storage and send key.
+    // Never merge or overwrite two independently populated histories.
+    @Query("SELECT id FROM Chat WHERE id IN (:phone, :lid) ORDER BY id = :phone DESC LIMIT 1")
+    protected abstract suspend fun existingThread(phone: String, lid: String): String?
+
+    private suspend fun thread(id: String, alias: String?): String {
+        if (alias == null) return id
+        val phone = if (id.endsWith("@s.whatsapp.net")) id else alias
+        val lid = if (phone == id) alias else id
+        return existingThread(phone, lid) ?: phone
+    }
+
+    @Transaction
+    open suspend fun openDirect(chat: Chat, alias: String?): String {
+        val id = thread(chat.id, alias)
+        insertChat(chat.copy(id = id))
+        return id
+    }
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun insertMessage(message: Message): Long
 
@@ -186,6 +206,16 @@ abstract class ChatStore {
         AND delivery = 'Unconfirmed' AND NOT revoked AND text = :text
     """)
     abstract suspend fun resolveWebText(chatId: String, id: String, text: String, result: Delivery)
+
+    // Late acknowledgements cannot downgrade a receipt, confirm a queued item or revive a revoke.
+    @Query("""
+        UPDATE Message SET delivery = :level
+        WHERE (chatId = :chat OR chatId = :alias) AND id = :id AND NOT revoked AND (
+            (delivery = 'Unconfirmed' AND :level IN ('Sent', 'Delivered', 'Read', 'Failed')) OR
+            (delivery = 'Sent' AND :level IN ('Delivered', 'Read')) OR
+            (delivery = 'Delivered' AND :level = 'Read'))
+    """)
+    protected abstract suspend fun progress(chat: String, alias: String?, id: String, level: Delivery)
 
     @Query("UPDATE Message SET delivery = 'Pending' WHERE chatId = :chatId AND id = :id AND delivery = 'Failed' AND NOT revoked")
     abstract suspend fun retry(chatId: String, id: String)
@@ -223,23 +253,30 @@ abstract class ChatStore {
     @Transaction
     open suspend fun receive(events: List<ChatEvent>, now: Long) {
         for (event in events) when (event) {
+            is ChatEvent.Progress -> progress(event.chatId, event.alias, event.id, event.level)
             is ChatEvent.Received -> {
-                val message = event.message
+                val key = thread(event.message.chatId, event.alias)
+                val message = if (key == event.message.chatId) event.message else event.message.copy(chatId = key)
                 if (message.expiresAt != null && message.expiresAt <= now) continue
                 if (message.delivery == Delivery.Sent) {
                     resolveWebText(message.chatId, message.id, message.text, Delivery.Sent)
                 }
-                insertChat(Chat(message.chatId, event.title, event.groupChat))
+                insertChat(Chat(message.chatId, if (event.alias == null) event.title else key, event.groupChat))
                 append(message, unread = true)
             }
             is ChatEvent.Revoked -> {
-                if (clear(event.chatId, event.id) == 0) {
+                val key = thread(event.chatId, event.alias)
+                if (clear(key, event.id) == 0) {
                     // A delete can be the first event for a chat. Keep its replay marker.
-                    insertChat(Chat(event.chatId, event.chatId, event.groupChat))
-                    insertMessage(Message(event.chatId, event.id, event.time, "", "", Delivery.Incoming,
+                    insertChat(Chat(key, key, event.groupChat))
+                    insertMessage(Message(key, event.id, event.time, "", "", Delivery.Incoming,
                         revoked = true))
                 }
-                forget(event.chatId, event.id)
+                forget(key, event.id)
+                event.alias?.let {
+                    val other = if (key == it) event.chatId else it
+                    if (clear(other, event.id) != 0) forget(other, event.id)
+                }
             }
             is ChatEvent.StatusPosted -> if (event.status.expiresAt > now) insertStatus(event.status)
             is ChatEvent.StatusRevoked -> if (clearStatus(event.id) == 0) {
