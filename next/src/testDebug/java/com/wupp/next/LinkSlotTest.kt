@@ -92,6 +92,28 @@ class LinkSlotTest {
         assertEquals(listOf(1, 1), web.presence)
     }
 
+    @Test fun hidingWhileAvailableIsInFlightStillSendsAway() = runBlocking {
+        val web = Fake(0)
+        val slow = object : WebConnection by web {
+            override suspend fun network(action: Int): Boolean {
+                web.network(action)
+                if (action == 1) awaitCancellation()
+                return true
+            }
+        }
+        val visible = MutableStateFlow(false)
+        val follower = launch { slow.followVisibility(visible, awayAfterMs = 0) }
+        withTimeout(5000) {
+            while (web.presence.size < 1) delay(10)
+            visible.value = true
+            while (web.presence.size < 2) delay(10)
+            visible.value = false
+            while (web.presence.size < 3) delay(10)
+        }
+        follower.cancelAndJoin()
+        assertEquals(listOf(0, 1, 0), web.presence)
+    }
+
     @Test fun awayWaitsAndAQuickReturnSendsNothing() = runBlocking {
         val web = Fake(0)
         val visible = MutableStateFlow(true)

@@ -116,6 +116,9 @@ internal suspend fun WebConnection.followVisibility(visible: Flow<Boolean>, away
     visible.collectLatest { shown ->
         if (shown == sent) return@collectLatest
         if (!shown) delay(awayAfterMs)
+        // A cancelled JNI call may already have reached the server. The next
+        // visibility change must correct it even if we never saw the result.
+        sent = null
         if (network(if (shown) 1 else 0)) sent = shown
     }
 }
