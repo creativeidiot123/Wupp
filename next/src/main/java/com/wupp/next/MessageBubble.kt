@@ -19,10 +19,11 @@ import androidx.compose.ui.unit.*
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Bubble(
     message: Message, group: Boolean, first: Boolean, last: Boolean,
-    onRetry: () -> Unit, onReply: () -> Unit
+    onRetry: () -> Unit, onReply: () -> Unit, onQuote: (String) -> Unit
 ) {
     val theme = LocalWaColors.current
     val scheme = MaterialTheme.colorScheme
@@ -37,27 +38,35 @@ internal fun Bubble(
     val colors = remember(tint, theme) { tint?.let { theme.insideVividBubble(it) } ?: theme }
     val fill = if (message.mine) colors.outgoingBubble else colors.incomingBubble
     var actions by remember { mutableStateOf(false) }
+    val outline by androidx.compose.animation.core.animateFloatAsState(
+        if (actions) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec(), label = "bubble_selection")
     val clipboard = androidx.compose.ui.platform.LocalContext.current
         .getSystemService(android.content.ClipboardManager::class.java)
     // A deleted message has nothing left to quote or copy.
     SwipeToReplyBox(if (message.revoked) ({}) else onReply) {
         Row(Modifier.fillMaxWidth().padding(
-            top = if (first) 8.dp else 2.dp, start = if (message.mine) 44.dp else 0.dp,
+            top = if (first) 10.dp else 2.dp, start = if (message.mine) 44.dp else 0.dp,
             end = when { message.mine -> 0.dp; sender -> 28.dp; else -> 40.dp }
         ), horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start,
             verticalAlignment = Alignment.Bottom) {
             if (sender) {
-                if (last) Avatar(message.author, 28, scheme = tint?.scheme) else Spacer(Modifier.width(28.dp))
+                if (last) SenderAvatar(message.author, tint!!.scheme) else Spacer(Modifier.width(28.dp))
                 Spacer(Modifier.width(6.dp))
             }
             Column(Modifier.widthIn(max = 340.dp)) {
                 if (sender && first) Text(message.author, Modifier.padding(start = 8.dp, bottom = 3.dp),
                     color = tint!!.label, fontWeight = FontWeight.SemiBold, fontSize = WuppTextSize.BodySmall)
-                Column(Modifier.clip(expressiveBubbleCorners(message.mine, first, last).toShape())
-                    .background(fill).combinedClickable(onClick = {}, onLongClick = { actions = !message.revoked })
+                val shape = expressiveBubbleCorners(message.mine, first, last).toShape()
+                val border = if (outline > 0f) Modifier.border(2.dp,
+                    (tint?.accent ?: scheme.primary).copy(alpha = outline), shape) else Modifier
+                Column(Modifier.clip(shape).background(fill).then(border)
+                    .combinedClickable(enabled = !message.revoked, onClick = {}, onLongClick = { actions = true })
                     .padding(horizontal = 12.dp, vertical = 6.dp)) {
                     message.quote?.let {
-                        Quote(it.substringBefore(" · "), it.substringAfter(" · "), colors)
+                        val id = message.quoteId
+                        Box(if (id == null) Modifier else Modifier.clickable { onQuote(id) }) {
+                            Quote(it.substringBefore(" · "), it.substringAfter(" · "), colors)
+                        }
                         Spacer(Modifier.height(5.dp))
                     }
                     MessageText(message, colors)
@@ -66,8 +75,8 @@ internal fun Bubble(
                     }
                 }
                 DropdownMenu(actions, { actions = false }) {
-                    DropdownMenuItem({ Text("Reply") }, { actions = false; onReply() })
-                    DropdownMenuItem({ Text("Copy") }, {
+                    DropdownMenuItem({ Text(stringResource(R.string.ui_full_screen_media_viewer_reply)) }, { actions = false; onReply() })
+                    DropdownMenuItem({ Text(stringResource(R.string.ui_git_hub_copy)) }, {
                         clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Message", message.text))
                         actions = false
                     })
@@ -77,11 +86,25 @@ internal fun Bubble(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun Quote(author: String, body: String, colors: WaColors) {
-    Row(Modifier.height(IntrinsicSize.Min).clip(RoundedCornerShape(WuppRadius.Medium)).background(colors.quotedBg)) {
-        Spacer(Modifier.width(3.5.dp).fillMaxHeight().background(colors.brightGreen))
-        Column(Modifier.padding(start = 9.dp, end = 28.dp, top = 6.dp, bottom = 6.dp),
+private fun SenderAvatar(name: String, scheme: ColorScheme) {
+    val shape = remember(name) {
+        when (Math.floorMod(name.hashCode(), 4)) {
+            0 -> MaterialShapes.Cookie9Sided
+            1 -> MaterialShapes.Sunny
+            2 -> MaterialShapes.Clover4Leaf
+            else -> MaterialShapes.SoftBurst
+        }
+    }.toShape()
+    GeneratedAvatarPlaceholder(name, AvatarPlaceholderGlyph.PERSON, 28.dp, Modifier.clip(shape), scheme)
+}
+
+@Composable
+internal fun Quote(author: String, body: String, colors: WaColors, composer: Boolean = false) {
+    Row((if (composer) Modifier.fillMaxWidth() else Modifier.widthIn(min = 148.dp)).height(IntrinsicSize.Min).clip(RoundedCornerShape(WuppRadius.Medium)).background(colors.quotedBg)) {
+        Spacer(Modifier.width(if (composer) 3.5.dp else 3.dp).fillMaxHeight().background(colors.brightGreen))
+        Column(Modifier.padding(start = 9.dp, end = if (composer) 28.dp else 9.dp, top = 6.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(author, color = colors.brightGreen, style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

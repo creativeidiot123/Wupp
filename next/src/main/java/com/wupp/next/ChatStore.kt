@@ -5,7 +5,11 @@ import androidx.room.*
 import androidx.room.migration.AutoMigrationSpec
 import kotlinx.coroutines.flow.Flow
 
-data class Account(val id: String, val label: String)
+data class Account(val id: String, val label: String, val color: Int? = null)
+
+// Each database belongs to one account. A null color uses its default, zero hides the accent.
+@Entity
+data class AccountAppearance(@PrimaryKey val id: Int = 1, val label: String, val color: Int?)
 data class ThreadKey(val accountId: String, val chatId: String)
 
 @Entity
@@ -89,6 +93,15 @@ data class Connection(@PrimaryKey val id: Int = 1, val online: Boolean = true)
 
 @Dao
 abstract class ChatStore {
+    @Query("SELECT * FROM AccountAppearance WHERE id = 1")
+    abstract fun appearance(): Flow<AccountAppearance?>
+
+    @Upsert
+    abstract suspend fun saveAppearance(value: AccountAppearance)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM Chat) OR EXISTS(SELECT 1 FROM Status) OR EXISTS(SELECT 1 FROM AccountAppearance)")
+    abstract suspend fun hasAccountData(): Boolean
+
     // Ordering is applied once, after merging the account summaries.
     @Query("""
         SELECT Chat.*, m.author AS lastAuthor, m.text AS lastText, m.delivery AS latestDelivery
@@ -271,8 +284,11 @@ abstract class ChatStore {
 @DeleteColumn(tableName = "Chat", columnName = "preview")
 class DropStoredPreview : AutoMigrationSpec
 
-@Database(entities = [Chat::class, Message::class, Connection::class, Status::class], version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2, spec = DropStoredPreview::class)])
+@Database(entities = [Chat::class, Message::class, Connection::class, Status::class, AccountAppearance::class],
+    version = 3, autoMigrations = [
+        AutoMigration(from = 1, to = 2, spec = DropStoredPreview::class),
+        AutoMigration(from = 2, to = 3)
+    ])
 abstract class AccountDatabase : RoomDatabase() {
     abstract fun store(): ChatStore
 

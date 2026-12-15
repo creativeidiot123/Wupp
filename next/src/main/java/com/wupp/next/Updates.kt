@@ -74,7 +74,7 @@ private fun StatusRow(thread: StatusThread, showAccount: Boolean, modifier: Modi
     }
     val news = if (fresh > 0) pluralStringResource(R.plurals.updates_new, fresh, fresh) else null
     Row(modifier.fillMaxWidth().padding(horizontal = 4.dp).clip(RoundedCornerShape(WuppRadius.Large))
-        .let { if (showAccount) it.accountEdgeStripe(accountColor(thread.account)) else it }
+        .let { if (showAccount) it.accountAccent(thread.account) else it }
         .clickable(onClick = open)
         .semantics(mergeDescendants = true) { if (news != null) stateDescription = news }
         .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -222,11 +222,15 @@ class ChatEventsTest {
         assertEquals(personalPreview, personalStore.last(group).lastText)
     }
 
-    // Builds the shipped version 1 file from its exported schema, then lets Room open it.
-    // Room runs the migration and fails to open if the result differs from the version 2 schema.
+    // Build both previously shipped databases, then let Room validate the full upgrade.
     @Test
-    fun version1DatabaseUpgradesWithoutLosingMessages() = runBlocking {
-        val schema = JSONObject(File("schemas/com.wupp.next.AccountDatabase/1.json").readText())
+    fun version1DatabaseUpgradesWithoutLosingMessages() = verifyUpgrade(1)
+
+    @Test
+    fun version2DatabaseUpgradesWithoutLosingMessages() = verifyUpgrade(2)
+
+    private fun verifyUpgrade(version: Int) = runBlocking {
+        val schema = JSONObject(File("schemas/com.wupp.next.AccountDatabase/$version.json").readText())
             .getJSONObject("database")
         val file = context.getDatabasePath("preview-${work.id}.db").apply { parentFile!!.mkdirs() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
@@ -244,11 +248,13 @@ class ChatEventsTest {
             val setup = schema.getJSONArray("setupQueries")
             for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
             db.execSQL("INSERT INTO Connection (id, online) VALUES (1, 1)")
-            db.execSQL("INSERT INTO Chat (id, title, groupChat, pinned, unread, preview, updated, draft, replyTo) " +
+            if (version == 1) db.execSQL("INSERT INTO Chat (id, title, groupChat, pinned, unread, preview, updated, draft, replyTo) " +
                 "VALUES ('c', 'Chat', 0, 0, 1, 'hi', 5, 'draft', NULL)")
+            else db.execSQL("INSERT INTO Chat (id, title, groupChat, pinned, unread, updated, draft, replyTo) " +
+                "VALUES ('c', 'Chat', 0, 0, 1, 5, 'draft', NULL)")
             db.execSQL("INSERT INTO Message (chatId, id, time, text, author, delivery, quote) " +
                 "VALUES ('c', 'm', 5, 'hi', 'Ada', 'Incoming', NULL)")
-            db.version = 1
+            db.version = version
         }
 
         val store = store(work)
@@ -257,6 +263,7 @@ class ChatEventsTest {
         assertFalse(upgraded.revoked)
         assertNull(upgraded.expiresAt)
         assertEquals("draft", store.find("c")!!.draft)
+        assertNull(store.appearance().first())
         assertNull(store.nextExpiry().first())
     }
 }

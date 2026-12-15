@@ -18,8 +18,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.Lifecycle
@@ -35,23 +36,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-fun accountColor(account: Account) =
-    if (account.id == "personal") Color(0xFF1E88E5) else Color(0xFFE53935)
-
 @Composable
 fun Avatar(name: String, size: Int, group: Boolean = false, scheme: ColorScheme? = null) {
     Box(Modifier.size(size.dp).clip(CircleShape)) {
         GeneratedAvatarPlaceholder(name, if (group) AvatarPlaceholderGlyph.GROUP else AvatarPlaceholderGlyph.PERSON,
             size.dp, personalScheme = scheme)
     }
-}
-
-@Composable
-fun RoundAction(icon: ImageVector, label: String, action: () -> Unit) {
-    FilledTonalIconButton(onClick = action, colors = IconButtonDefaults.filledTonalIconButtonColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface
-    )) { Icon(icon, label, Modifier.size(21.dp)) }
 }
 
 @Composable
@@ -70,8 +60,9 @@ fun PreviewApp(model: InboxModel = viewModel()) {
     val updates = remember(accounts) { statusThreads(accounts) }
     val story = updates.find { it.key == viewing }
     // Forget a viewer whose updates all expired, so a later post can't reopen it by surprise.
-    LaunchedEffect(story == null, accounts.isEmpty()) {
-        if (story == null && accounts.isNotEmpty()) viewing = null
+    val viewerReady = accounts.any { it.account.id == viewing?.accountId && !it.loading }
+    LaunchedEffect(story == null, viewerReady) {
+        if (story == null && viewerReady) viewing = null
     }
     val account = accounts.find { it.account.id == active?.accountId }
     val chat = account?.summaries?.find { it.chat.id == active?.chatId }?.chat
@@ -85,33 +76,44 @@ fun PreviewApp(model: InboxModel = viewModel()) {
             BoxWithConstraints(Modifier.safeDrawingPadding().imePadding()) {
                 val wide = maxWidth >= 600.dp
                 BackHandler(enabled = chat != null && !picker, onBack = back)
-                if (accounts.isEmpty()) {
+                if (accounts.all { it.loading }) {
                     CircularProgressIndicator(Modifier.align(Alignment.Center))
                 } else {
                     val inboxWidth = (maxWidth * .42f).coerceIn(300.dp, 400.dp)
-                    Row(Modifier.fillMaxSize()) {
-                        if (wide || chat == null) {
-                            Box(if (wide) Modifier.width(inboxWidth) else Modifier.fillMaxWidth()) {
-                                inboxState.SaveableStateProvider("inbox") {
-                                    HomePager(accounts, updates, selected, { selected = it }, { picker = true },
-                                        model::pin, active, { active = it }) { viewing = it.key }
+                    ThreadTransition(wide, active.takeIf { chat != null }) { thread ->
+                        Row(Modifier.fillMaxSize()) {
+                            if (wide || thread == null) {
+                                Box(if (wide) Modifier.width(inboxWidth) else Modifier.fillMaxWidth()) {
+                                    inboxState.SaveableStateProvider("inbox") {
+                                        HomePager(accounts, updates, selected, { id ->
+                                            selected = id
+                                            if (id != null && id != active?.accountId) back()
+                                        }, { picker = true },
+                                            model::pin, active, { active = it }) { viewing = it.key }
+                                    }
                                 }
                             }
-                        }
-                        if (wide) VerticalDivider()
-                        if (account != null && chat != null) {
-                            key(account.account.id, chat.id) {
-                                Conversation(model, account, chat, back, { picker = true })
-                            }
-                        } else if (wide) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text("Choose a chat", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (wide) VerticalDivider()
+                            val owner = accounts.find { it.account.id == thread?.accountId }
+                            val current = owner?.summaries?.find { it.chat.id == thread?.chatId }?.chat
+                            if (owner != null && current != null) {
+                                key(thread) {
+                                    val unread = accounts.sumOf { source ->
+                                        source.summaries.count { it.chat.unread > 0 &&
+                                            (source.account.id != owner.account.id || it.chat.id != current.id) }
+                                    }
+                                    Conversation(model, owner, current, unread, thread == active, back, { picker = true })
+                                }
+                            } else if (wide) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("Choose a chat", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
                 }
                 if (picker) {
-                    AccountPicker(accounts, selected, model::online, model::simulateIncoming, model::simulateStatus,
+                    AccountPicker(accounts, selected, model::editAccount, model::online, model::simulateIncoming, model::simulateStatus,
                         { picker = false }) {
                         selected = it
                         back()
@@ -137,30 +139,46 @@ fun PreviewApp(model: InboxModel = viewModel()) {
 @Composable
 private fun AccountPicker(
     accounts: List<AccountState>, selected: String?,
+    edit: (String, String, Int?) -> Unit,
     online: (Account, Boolean) -> Unit, incoming: (Account) -> Unit, status: (Account) -> Unit,
     dismiss: () -> Unit, choose: (String?) -> Unit
 ) {
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val sheet = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
     )
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheet, containerColor = LocalWaColors.current.elevatedBar) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-            Text("Accounts", style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.ui_home_accounts), style = MaterialTheme.typography.headlineSmall)
             for (state in listOf(null) + accounts) {
                 val account = state?.account
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .clickable { choose(account?.id) }.padding(vertical = 12.dp, horizontal = 6.dp),
+                    .clickable(enabled = state?.loading != true) { choose(account?.id) }
+                    .heightIn(min = 64.dp).padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     if (account == null) Icon(Icons.Rounded.Inbox, null, Modifier.size(40.dp).padding(7.dp))
-                    else Box(Modifier.size(40.dp).background(accountColor(account), CircleShape), contentAlignment = Alignment.Center) {
-                        Text(account.label.take(1), color = accountColor(account).contrastingContentColor())
+                    else {
+                        val tint = accountColor(account) ?: MaterialTheme.colorScheme.surfaceContainerHighest
+                        Box(Modifier.size(40.dp).background(tint, CircleShape), contentAlignment = Alignment.Center) {
+                            Text(account.label.substring(0, account.label.offsetByCodePoints(0, 1)),
+                                color = tint.contrastingContentColor())
+                        }
                     }
                     Spacer(Modifier.width(14.dp))
-                    Text(account?.label ?: "All accounts", Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                    Text("${state?.unread ?: accounts.sumOf { it.unread }} unread", style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.width(10.dp))
-                    if (selected == account?.id) Icon(Icons.Rounded.Check, "Selected", tint = MaterialTheme.colorScheme.primary)
+                    Column(Modifier.weight(1f)) {
+                        Text(account?.label ?: stringResource(R.string.account_all), fontWeight = FontWeight.Medium,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val count = state?.unread ?: accounts.sumOf { it.unread }
+                        Text(if (state?.loading == true) stringResource(R.string.account_loading)
+                            else pluralStringResource(R.plurals.chat_unread, count, count),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (selected == account?.id) Icon(Icons.Rounded.Check, stringResource(R.string.home_appearance_selected),
+                        tint = MaterialTheme.colorScheme.primary)
+                    if (account != null) IconButton({ editing = account.id }, enabled = !state.loading) {
+                        Icon(Icons.Rounded.Edit, stringResource(R.string.account_edit_named, account.label))
+                    }
                 }
             }
             HorizontalDivider()
@@ -170,16 +188,22 @@ private fun AccountPicker(
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             accounts.forEach { state ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(state.account.label, Modifier.weight(1f))
+                    Text(state.account.label, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     TextButton({ incoming(state.account) }, enabled = state.online) { Text("Receive") }
                     TextButton({ status(state.account) }, enabled = state.online) { Text("Update") }
                     Spacer(Modifier.width(8.dp))
                     Text(if (state.online) "Online" else "Offline", style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.width(8.dp))
-                    Switch(state.online, { online(state.account, it) })
+                    Switch(state.online, { online(state.account, it) }, enabled = !state.loading)
                 }
             }
             Spacer(Modifier.height(22.dp))
+        }
+        accounts.firstOrNull { it.account.id == editing && !it.loading }?.account?.let { account ->
+            AccountEditor(account, { editing = null }) { name, color ->
+                edit(account.id, name, color)
+                editing = null
+            }
         }
     }
 }

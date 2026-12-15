@@ -36,8 +36,10 @@ class AccountSession(
     // Keep foreground commands in order within this account. Never hold the lock during delivery.
     suspend fun write(action: suspend ChatStore.() -> Unit) = writes.withLock { store.action() }
 
-    val state = combine(store.connection().filterNotNull(), store.summaries(), store.statuses()) {
-        connection, summaries, statuses -> AccountState(account, connection.online, summaries, statuses)
+    val state = combine(store.connection().filterNotNull(), store.summaries(), store.statuses(), store.appearance()) {
+        connection, summaries, statuses, appearance ->
+        val display = appearance?.let { account.copy(label = it.label, color = it.color) } ?: account
+        AccountState(display, connection.online, summaries, statuses)
     }
 
     suspend fun deliverPending() {

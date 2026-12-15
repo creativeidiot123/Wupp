@@ -2003,6 +2003,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "jni",
+ "ring",
  "tokio",
  "whatsapp-rust",
 ]

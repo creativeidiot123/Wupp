@@ -15,6 +15,35 @@ class WebSessionTest {
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
+    fun freshDeviceCannotClaimPreviousSlotOutbox() = runBlocking {
+        val root = File.createTempFile("outbox", ".tmp", app.cacheDir).apply {
+            check(delete() && mkdir())
+        }
+        val context = object : ContextWrapper(app) {
+            override fun getApplicationContext() = this
+            override fun getNoBackupFilesDir() = root
+            override fun getDatabasePath(name: String) = File(root, name)
+        }
+        val old = Account("web-0", "")
+        val item = Message("123@g.us", "x", 1000, "old owner", "You", Delivery.Pending)
+        try {
+            val previous = AccountDatabase.open(context, old)
+            try {
+                previous.store().initialize(listOf(Chat(item.chatId, "Chat") to listOf(item)))
+            } finally { previous.close() }
+            WebSession.use(context, 0) { session ->
+                assertSame(WebState.Fresh, session.state.value)
+                assertNull(session.store.claimWebText(item.chatId, item.id))
+                assertNull(session.store.find(item.chatId))
+            }
+            val untouched = AccountDatabase.open(context, old)
+            try {
+                assertEquals(item, untouched.store().message(item.chatId, item.id))
+            } finally { untouched.close() }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
     fun cancellationReleasesTheSlotWithoutStartingTheSocket() = runBlocking {
         val root = File.createTempFile("cancel", ".tmp", app.cacheDir).apply {
             check(delete() && mkdir())
@@ -66,6 +95,7 @@ class WebSessionTest {
                 assertTrue(File(root, "web-$i/session.db").isFile)
             }
             assertEquals(4, handles.toSet().size)
+            assertEquals(4, callbacks.mapNotNull { it.owner }.toSet().size)
             assertEquals(0L, open(0))
             assertEquals(0, WebNative.close(0, handles[1], true))
             assertEquals(0, WebNative.send(1, handles[1], "123@g.us", "x", "offline"))

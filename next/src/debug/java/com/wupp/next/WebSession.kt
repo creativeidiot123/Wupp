@@ -38,7 +38,16 @@ internal sealed interface WebState {
 // Each generation has a fresh callback object. Native delivery runs on a blocking worker.
 // The worker reports success to the SDK only after the Room transaction returns.
 @Keep
-internal class WebCallbacks(private val store: ChatStore) {
+internal class WebCallbacks(store: ChatStore? = null) {
+    @Volatile private var target = store
+    @Volatile var owner: String? = null
+        private set
+
+    fun attach(store: ChatStore) {
+        check(target == null)
+        target = store
+    }
+
     private val current = MutableStateFlow<WebState>(WebState.Offline)
     val state = current.asStateFlow()
     private val commits = Mutex()
@@ -46,6 +55,9 @@ internal class WebCallbacks(private val store: ChatStore) {
     @Synchronized
     fun update(code: Int, deadline: Long, payload: String) {
         if (current.value == WebState.Closed) return
+        if (code == 0 || code == 1) {
+            owner = payload.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+        }
         current.value = when (code) {
             0 -> WebState.Fresh
             1 -> WebState.Restored
@@ -61,6 +73,7 @@ internal class WebCallbacks(private val store: ChatStore) {
         commits.withLock {
             if (state.value == WebState.Closed) return@withLock false
             val events = decodeBatch(bytes) ?: return@withLock false
+            val store = target ?: return@withLock false
             store.receive(events, SystemClock.now())
             true
         }
@@ -68,6 +81,7 @@ internal class WebCallbacks(private val store: ChatStore) {
 
     suspend fun retire() = commits.withLock {
         synchronized(this) { current.value = WebState.Closed }
+        target = null
     }
 }
 
@@ -127,26 +141,41 @@ internal class WebSession private constructor(
             withContext(Dispatchers.IO) {
                 require(slot in 0..3)
                 val app = context.applicationContext
-                val db = AccountDatabase.open(app, Account("web-$slot", ""))
+                // Open does not start the socket. Resolve ownership before exposing a DAO
+                // or accepting callbacks. Leave old slot-only files intact for recovery.
+                val callbacks = WebCallbacks()
+                val handle = WebNative.open(slot, app.noBackupFilesDir.absolutePath, callbacks)
+                check(handle > 0)
+                var session: WebSession? = null
+                var database: AccountDatabase? = null
                 try {
+                    val owner = checkNotNull(callbacks.owner)
+                    val db = AccountDatabase.open(app, Account("web-$slot-$owner", ""))
+                    database = db
                     val store = db.store()
-                    val callbacks = WebCallbacks(store)
-                    val handle = WebNative.open(slot, app.noBackupFilesDir.absolutePath, callbacks)
-                    check(handle > 0)
-                    val session = WebSession(slot, handle, store, callbacks)
-                    try {
-                        store.expire(SystemClock.now())
-                        coroutineScope {
-                            val expiry = launch {
-                                store.watchExpiry(SystemClock) { store.expire(SystemClock.now()) }
-                            }
-                            try { action(session) } finally { expiry.cancel() }
+                    check(callbacks.state.value == WebState.Restored || !store.hasAccountData())
+                    callbacks.attach(store)
+                    val active = WebSession(slot, handle, store, callbacks)
+                    session = active
+                    store.expire(SystemClock.now())
+                    coroutineScope {
+                        val expiry = launch {
+                            store.watchExpiry(SystemClock) { store.expire(SystemClock.now()) }
                         }
-                    } finally {
-                        check(session.close(unlink = false) != Shutdown.Failed)
+                        try { action(active) } finally { expiry.cancel() }
                     }
                 } finally {
-                    db.close()
+                    try {
+                        val active = session
+                        if (active == null) {
+                            withContext(NonCancellable) {
+                                callbacks.retire()
+                                check(WebNative.close(slot, handle, false) == 1)
+                            }
+                        } else check(active.close(unlink = false) != Shutdown.Failed)
+                    } finally {
+                        database?.close()
+                    }
                 }
             }
     }

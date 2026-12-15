@@ -38,7 +38,7 @@ fun HomePager(
     fun navigate(page: Int) { scope.launch { pager.animateScrollToPage(page) } }
     BackHandler(pager.currentPage != 0 && active == null) { navigate(0) }
     Box(Modifier.fillMaxSize()) {
-        HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
             if (page == 0) {
                 Inbox(accounts, selected, select, picker, pin, active, { navigate(2) }, open)
             } else if (page == 1) {
@@ -47,14 +47,14 @@ fun HomePager(
                 Column(Modifier.fillMaxSize()) {
                     Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp)) {
                         Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.End, Alignment.CenterVertically) {
-                            HomeHeaderButton(picker, "Accounts") { Icon(Icons.Rounded.ManageAccounts, null) }
+                            HomeHeaderButton(picker, stringResource(R.string.ui_home_accounts)) { Icon(Icons.Rounded.ManageAccounts, null) }
                         }
-                        Text("You", style = MaterialTheme.typography.displaySmallEmphasized)
+                        Text(stringResource(R.string.nav_you), style = MaterialTheme.typography.displaySmallEmphasized)
                     }
                     Column(Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                         .background(MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState())
                         .padding(16.dp).padding(bottom = 100.dp)) {
-                        Text("Accounts", style = MaterialTheme.typography.titleMediumEmphasized)
+                        Text(stringResource(R.string.ui_home_accounts), style = MaterialTheme.typography.titleMediumEmphasized)
                         Spacer(Modifier.height(12.dp))
                         accounts.forEach { state ->
                             ListItem(headlineContent = { Text(state.account.label) },
@@ -74,18 +74,18 @@ fun HomePager(
             }
         }
         val tabs = listOf(
-            NavTab("Chats", Icons.Rounded.ChatBubble, MaterialTheme.colorScheme.primaryContainer, unread),
-            NavTab(stringResource(R.string.updates), Icons.Rounded.DonutLarge,
-                MaterialTheme.colorScheme.secondaryContainer, unseen),
-            NavTab("You", Icons.Rounded.AccountCircle, MaterialTheme.colorScheme.tertiaryContainer, 0),
+            NavTab(stringResource(R.string.nav_chats), Icons.Rounded.ChatBubble, MaterialTheme.colorScheme.primaryContainer, unread),
+            NavTab(stringResource(R.string.updates), Icons.Rounded.DataUsage,
+                MaterialTheme.colorScheme.tertiaryContainer, unseen),
+            NavTab(stringResource(R.string.nav_you), Icons.Rounded.AccountCircle, MaterialTheme.colorScheme.tertiaryContainer, 0),
         )
-        FloatingNavBar(tabs, pager.currentPage, ::navigate, Modifier.align(Alignment.BottomCenter))
+        FloatingNavBar(tabs, if (pager.isScrollInProgress) pager.targetPage else pager.currentPage, ::navigate, Modifier.align(Alignment.BottomCenter))
     }
 }
 
 private data class NavTab(val label: String, val icon: ImageVector, val tone: Color, val badge: Int)
 
-// Wupp's MaterialFloatingNavBar with the two destinations supported by this preview.
+// Wupp's MaterialFloatingNavBar with the destinations supported by this preview.
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FloatingNavBar(tabs: List<NavTab>, current: Int, navigate: (Int) -> Unit, modifier: Modifier) {

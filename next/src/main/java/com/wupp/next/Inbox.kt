@@ -36,6 +36,10 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalConfiguration
+import java.time.LocalDate
+import java.time.format.FormatStyle
 import androidx.compose.ui.text.*
 import kotlin.math.roundToInt
 import java.time.Instant
@@ -53,12 +57,26 @@ fun clock(time: Long): String {
 }
 
 @Composable
-fun SearchBar(query: androidx.compose.foundation.text.input.TextFieldState, close: () -> Unit) {
+private fun inboxTime(time: Long): String {
+    if (time <= 0) return ""
+    val day = time.localDate(ZoneId.systemDefault())
+    val locale = LocalConfiguration.current.locales[0]
+    return when (LocalDate.now().toEpochDay() - day.toEpochDay()) {
+        0L -> clock(time)
+        1L -> stringResource(R.string.chat_yesterday)
+        in 2L..6L -> day.format(DateTimeFormatter.ofPattern("EEEE", locale))
+        else -> day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale))
+    }
+}
+
+@Composable
+private fun SearchBar(query: androidx.compose.foundation.text.input.TextFieldState, close: () -> Unit) {
+    val label = stringResource(R.string.ui_home_appearance_search)
     val focus = remember { FocusRequester() }
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp).height(64.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        HomeHeaderButton(close, "Close search") {
+        HomeHeaderButton(close, stringResource(R.string.full_screen_status_viewer_back)) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, Modifier.size(22.dp))
         }
         Row(Modifier.weight(1f).padding(8.dp).height(56.dp).clip(CircleShape)
@@ -67,19 +85,20 @@ fun SearchBar(query: androidx.compose.foundation.text.input.TextFieldState, clos
             Icon(painterResource(R.drawable.ic_search), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
             Spacer(Modifier.width(16.dp))
             BasicTextField(query, Modifier.weight(1f).focusRequester(focus)
-                .semantics { contentDescription = "Search" }, lineLimits = TextFieldLineLimits.SingleLine,
+                .semantics { contentDescription = label }, lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
                 cursorBrush = SolidColor(colors.primary),
                 decorator = { field ->
                     Box {
-                        if (query.text.isEmpty()) Text("Search", color = colors.onSurfaceVariant)
+                        if (query.text.isEmpty()) Text(stringResource(R.string.home_search_placeholder), maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
                         field()
                     }
                 })
-            if (query.text.isNotEmpty()) Box(Modifier.size(20.dp).clip(CircleShape)
+            if (query.text.isNotEmpty()) Box(Modifier.minimumInteractiveComponentSize().size(20.dp).clip(CircleShape)
                 .background(colors.onSurfaceVariant.copy(alpha = .28f))
                 .clickable { query.edit { replace(0, length, "") } }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Close, "Clear search", Modifier.size(13.dp), tint = colors.surface)
+                Icon(Icons.Rounded.Close, stringResource(R.string.ui_home_clear_search), Modifier.size(13.dp), tint = colors.surface)
             }
         }
     }
@@ -103,28 +122,33 @@ fun Inbox(
     var edit by rememberSaveable { mutableStateOf(false) }
     var newChat by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
-    var selection by remember { mutableStateOf<InboxRow?>(null) }
+    var selectedKey by remember(selected, filter, query) { mutableStateOf<ThreadKey?>(null) }
     val rows = remember(accounts, selected) { inbox(accounts, selected) }
     val visible = remember(rows, query, filter) { filterRows(rows, filter, query) }
+    val selection = visible.find { it.key == selectedKey }
+    LaunchedEffect(selection?.key) { if (selection == null) selectedKey = null }
     val list = rememberLazyListState()
     val header = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var lastScope by rememberSaveable { mutableStateOf(selected) }
+    LaunchedEffect(query, filter) {
+        if (query.isNotBlank()) list.scrollToItem(0)
+    }
     LaunchedEffect(selected) {
         if (lastScope != selected) {
             lastScope = selected
             list.scrollToItem(0)
         }
     }
-    BackHandler(selection != null) { selection = null }
+    BackHandler(selection != null) { selectedKey = null }
     Column(Modifier.fillMaxSize().nestedScroll(header.nestedScrollConnection)) {
         val target = selection
         if (target != null) {
-            Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp),
+            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ selection = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Clear selection") }
-                Text("1 selected", Modifier.weight(1f), fontSize = WuppTextSize.Headline)
-                IconButton({ pin(target.key); selection = null }) {
-                    Icon(painterResource(R.drawable.ic_pin), if (target.chat.pinned) "Unpin" else "Pin")
+                IconButton({ selectedKey = null }, Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.chat_clear_selection)) }
+                Text(stringResource(R.string.ui_chat_1_selected), Modifier.weight(1f).padding(start = 18.dp), fontSize = WuppTextSize.Headline)
+                IconButton({ pin(target.key); selectedKey = null }) {
+                    Icon(painterResource(R.drawable.ic_pin), if (target.chat.pinned) stringResource(R.string.chat_action_unpin) else stringResource(R.string.chat_action_pin))
                 }
             }
         } else if (searching) {
@@ -133,31 +157,31 @@ fun Inbox(
             Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp)) {
                 Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp, Alignment.End),
                     Alignment.CenterVertically) {
-                    Text("Chats", Modifier.weight(1f).graphicsLayer {
+                    Text(stringResource(R.string.nav_chats), Modifier.weight(1f).graphicsLayer {
                         val fraction = header.state.collapsedFraction
                         alpha = ((fraction - .5f) * 2f).coerceIn(0f, 1f)
                         translationY = (1f - fraction) * 12.dp.toPx()
-                    }, style = MaterialTheme.typography.headlineSmallEmphasized)
-                    HomeHeaderButton({ searching = true }, "Search chats",
+                    }, style = MaterialTheme.typography.headlineSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    HomeHeaderButton({ searching = true }, stringResource(R.string.ui_home_appearance_search),
                         tone = colors.secondaryContainer to colors.onSecondaryContainer) {
                         Icon(painterResource(R.drawable.ic_search), null, Modifier.size(22.dp))
                     }
-                    HomeHeaderButton({ newChat = true }, "New chat", highlighted = true) {
+                    HomeHeaderButton({ newChat = true }, stringResource(R.string.home_new_chat), highlighted = true) {
                         Icon(Icons.Rounded.Add, null)
                     }
                     Box {
-                        HomeHeaderButton({ menu = true }, "Menu",
+                        HomeHeaderButton({ menu = true }, stringResource(R.string.home_menu),
                             tone = colors.tertiaryContainer to colors.onTertiaryContainer) {
                             Icon(Icons.Rounded.MoreVert, null)
                         }
                         DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem({ Text("New chat") }, { menu = false; newChat = true },
+                            DropdownMenuItem({ Text(stringResource(R.string.home_new_chat)) }, { menu = false; newChat = true },
                                 leadingIcon = { Icon(Icons.Rounded.ChatBubbleOutline, null) })
-                            DropdownMenuItem({ Text("Accounts") }, { menu = false; picker() },
+                            DropdownMenuItem({ Text(stringResource(R.string.ui_home_accounts)) }, { menu = false; picker() },
                                 leadingIcon = { Icon(Icons.Rounded.ManageAccounts, null) })
-                            DropdownMenuItem({ Text("Settings") }, { menu = false; settings() },
+                            DropdownMenuItem({ Text(stringResource(R.string.nav_settings)) }, { menu = false; settings() },
                                 leadingIcon = { Icon(Icons.Rounded.Settings, null) })
-                            DropdownMenuItem({ Text("Edit filters") }, { menu = false; edit = true },
+                            DropdownMenuItem({ Text(stringResource(R.string.edit_filters)) }, { menu = false; edit = true },
                                 leadingIcon = { Icon(Icons.Rounded.Tune, null) })
                         }
                     }
@@ -167,8 +191,8 @@ fun Inbox(
                     val height = (child.height + header.state.heightOffset).roundToInt().coerceIn(0, child.height)
                     layout(child.width, height) { child.place(0, height - child.height) }
                 }.graphicsLayer { alpha = (1f - header.state.collapsedFraction * 1.6f).coerceIn(0f, 1f) }) {
-                    Text("Chats", Modifier.onSizeChanged { header.state.heightOffsetLimit = -it.height.toFloat() },
-                        style = MaterialTheme.typography.displaySmallEmphasized)
+                    Text(stringResource(R.string.nav_chats), Modifier.onSizeChanged { header.state.heightOffsetLimit = -it.height.toFloat() },
+                        style = MaterialTheme.typography.displaySmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -179,7 +203,12 @@ fun Inbox(
                     for (option in listOf(Filter.Groups, Filter.People, Filter.Unread)) {
                         if (option == Filter.Unread && !showUnread) continue
                         val active = option == filter
-                        add(HomeFilterSegment(option.name, option.label, active,
+                        val label = stringResource(when (option) {
+                            Filter.Groups -> R.string.home_filter_groups
+                            Filter.People -> R.string.filter_people
+                            else -> R.string.home_filter_unread
+                        })
+                        add(HomeFilterSegment(option.name, label, active,
                             onClick = { filter = if (active) Filter.All else option },
                             hasNew = filterRows(rows, option, "").any { it.chat.unread > 0 },
                             tone = if (option == Filter.Unread) null else colors.tertiary to colors.onTertiary))
@@ -187,39 +216,41 @@ fun Inbox(
                     for (state in accounts) {
                         val account = state.account
                         val active = selected == account.id
-                        val tint = accountColor(account)
+                        val tone = accountColor(account)?.let { it to it.contrastingContentColor() }
                         add(HomeFilterSegment(account.id, account.label, active,
                             onClick = { select(if (active) null else account.id) },
-                            hasNew = state.unread > 0, tone = tint to tint.contrastingContentColor()))
+                            hasNew = state.unread > 0, tone = tone))
                     }
                 }
                 HomeFilterBar(segments, reducedMotion = false, onEditFilters = { edit = true })
             }
-            if (visible.isEmpty()) item("empty") {
-                Text(if (query.isNotBlank()) "No matching chats" else "No chats here",
+            if (accounts.any { it.loading && (selected == null || selected == it.account.id) }) item("loading") {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else if (visible.isEmpty()) item("empty") {
+                Text(if (query.isNotBlank()) stringResource(R.string.chat_lists_no_chats_found) else stringResource(R.string.home_empty_chats),
                     Modifier.padding(24.dp), color = colors.onSurfaceVariant)
             }
             items(visible, key = { it.account.id + "/" + it.chat.id }) { row ->
                 val active = selection?.key == row.key
                 ChatRow(row, active, activeThread == row.key,
                     Modifier.animateItem(), open = {
-                        if (selection == null) open(row.key) else selection = if (active) null else row
-                    }, select = { selection = if (active) null else row })
+                        if (selection == null) open(row.key) else selectedKey = if (active) null else row.key
+                    }, select = { selectedKey = if (active) null else row.key })
             }
         }
     }
     if (edit) ModalBottomSheet(onDismissRequest = { edit = false }) {
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
-            Text("Edit filters", style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.edit_filters), style = MaterialTheme.typography.headlineSmall)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Unread", Modifier.weight(1f))
+                Text(stringResource(R.string.home_filter_unread), Modifier.weight(1f))
                 Switch(showUnread, { showUnread = it; if (!it && filter == Filter.Unread) filter = Filter.All })
             }
-            TextButton({ edit = false; picker() }) { Text("Accounts") }
+            TextButton({ edit = false; picker() }) { Text(stringResource(R.string.ui_home_accounts)) }
         }
     }
     if (newChat) ModalBottomSheet(onDismissRequest = { newChat = false }) {
-        Text("New chat", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.home_new_chat), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.headlineSmall)
         LazyColumn {
             items(rows.filterNot { it.chat.groupChat }.sortedBy { it.chat.title }) { row ->
                 ListItem(headlineContent = { Text(row.chat.title) }, supportingContent = { Text(row.account.label) },
@@ -243,6 +274,7 @@ private fun ChatRow(
     val delivery = summary.latestDelivery
     val scheme = MaterialTheme.colorScheme
     val unread = chat.unread > 0
+    val offline = stringResource(R.string.home_offline)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val progress by androidx.compose.animation.core.animateFloatAsState(
@@ -260,10 +292,10 @@ private fun ChatRow(
             clip = true
             shape = RoundedCornerShape(if (selected || unread) WuppRadius.Large
                 else lerp(WuppRadius.XSmall, WuppRadius.Large, progress.coerceIn(0f, 1f)))
-        }.background(bg).accountEdgeStripe(accountColor(account))
-        .semantics { stateDescription = account.label + if (online) "" else " offline" }
-        .combinedClickable(interactionSource = interaction, indication = ripple(),
-            onClick = open, onLongClick = select, onLongClickLabel = "Select")
+        }.background(bg).accountAccent(account)
+        .semantics { stateDescription = account.label + if (online) "" else " · $offline" }
+        .combinedClickable(interactionSource = interaction, indication = LocalIndication.current,
+            onClick = open, onLongClick = select, onLongClickLabel = stringResource(R.string.chat_peek_select))
         .heightIn(min = 71.dp).padding(horizontal = 12.dp, vertical = 9.5.dp),
         verticalAlignment = Alignment.CenterVertically) {
         val kind = when {
@@ -275,18 +307,20 @@ private fun ChatRow(
         Box(Modifier.size(48.dp)) {
             GeneratedAvatarPlaceholder(chat.id, if (chat.groupChat) AvatarPlaceholderGlyph.GROUP else AvatarPlaceholderGlyph.PERSON,
                 48.dp, Modifier.clip(rememberChatAvatarShape(selected, kind)))
-            if (selected) Icon(Icons.Rounded.Check, "Selected",
+            if (selected) Icon(Icons.Rounded.Check, stringResource(R.string.home_appearance_selected),
                 Modifier.align(Alignment.BottomEnd).size(21.dp).background(scheme.primary, CircleShape)
                     .border(2.dp, scheme.secondaryContainer, CircleShape).padding(4.dp), tint = scheme.onPrimary)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (account.color == 0) Text(account.label, style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(chat.title, Modifier.weight(1f), style = if (unread)
                     MaterialTheme.typography.titleMediumEmphasized.copy(fontWeight = FontWeight.Bold)
                     else MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(12.dp))
-                Text(clock(chat.updated), style = if (unread) MaterialTheme.typography.labelMediumEmphasized
+                Text(inboxTime(chat.updated), style = if (unread) MaterialTheme.typography.labelMediumEmphasized
                     else MaterialTheme.typography.labelMedium, color = if (unread) scheme.primary else scheme.onSurfaceVariant)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -300,9 +334,10 @@ private fun ChatRow(
                     }
                     Spacer(Modifier.width(4.dp))
                 }
+                val draftPrefix = stringResource(R.string.home_draft)
                 Text(buildAnnotatedString {
                     if (draft) {
-                        withStyle(SpanStyle(color = scheme.primary, fontWeight = FontWeight.Medium)) { append("Draft: ") }
+                        withStyle(SpanStyle(color = scheme.primary, fontWeight = FontWeight.Medium)) { append(draftPrefix) }
                         append(chat.draft)
                     } else {
                         if (chat.groupChat && !outgoing && summary.lastAuthor != null) append(summary.lastAuthor + ": ")
@@ -310,8 +345,8 @@ private fun ChatRow(
                     }
                 }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, color = if (unread && !draft) scheme.onSurface else scheme.onSurfaceVariant)
-                if (!online) Icon(Icons.Rounded.CloudOff, "Offline", Modifier.size(15.dp))
-                if (chat.pinned) Icon(painterResource(R.drawable.ic_pin), "Pinned", Modifier.size(15.dp), tint = scheme.onSurfaceVariant)
+                if (!online) Icon(Icons.Rounded.CloudOff, offline, Modifier.size(15.dp))
+                if (chat.pinned) Icon(painterResource(R.drawable.ic_pin), stringResource(R.string.message_info_pinned), Modifier.size(15.dp), tint = scheme.onSurfaceVariant)
                 if (unread) {
                     Spacer(Modifier.width(6.dp))
                     Box(Modifier.defaultMinSize(20.dp, 20.dp).background(scheme.primary, CircleShape)

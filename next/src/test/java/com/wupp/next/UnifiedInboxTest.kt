@@ -36,6 +36,32 @@ class UnifiedInboxTest {
     }
 
     @Test
+    fun accountAppearanceSurvivesRestartWithoutChangingThreadOwnership() = runBlocking {
+        val custom = parseAccountColor("#123AbC")
+        assertEquals(0xFF123ABC.toInt(), custom)
+        assertEquals(0xFF000000.toInt(), parseAccountColor("000000"))
+        assertNull(parseAccountColor("#xyzxyz"))
+        assertNull(parseAccountColor("00000"))
+        assertEquals(4, (0..3).map { accountColor(Account("web-$it", "")) }.toSet().size)
+        val original = store(work).message(group, "m0")
+        store(work).saveAppearance(AccountAppearance(label = "Studio", color = custom))
+        store(personal).saveAppearance(AccountAppearance(label = "Home", color = 0))
+        restart()
+        suspend fun state(owner: Account) = AccountSession(owner, store(owner), PreviewTransport).state.first()
+        val w = state(work)
+        val p = state(personal)
+        assertEquals("Studio", w.account.label)
+        assertEquals(custom, w.account.color)
+        assertEquals("Home", p.account.label)
+        assertNull(accountColor(p.account))
+        assertEquals(original, store(work).message(group, "m0"))
+        assertEquals(setOf(ThreadKey(work.id, group), ThreadKey(personal.id, group)),
+            inbox(listOf(w, p), null).filter { it.chat.id == group }.map { it.key }.toSet())
+        store(work).saveAppearance(AccountAppearance(label = "Studio", color = null))
+        assertEquals(accountColor(work), accountColor(state(work).account))
+    }
+
+    @Test
     fun filtersPreserveDistinctThreadsWithTheSameId() = runBlocking {
         val accounts = previewAccounts.map { AccountState(it, true, store(it).summaries().first()) }
         val rows = inbox(accounts, null)

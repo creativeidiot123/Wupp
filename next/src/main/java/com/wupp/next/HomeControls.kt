@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.graphics.shapes.toPath
@@ -282,7 +283,7 @@ internal fun HomeFilterBar(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Tune,
-                contentDescription = "Edit filters",
+                contentDescription = stringResource(R.string.edit_filters),
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -368,7 +369,7 @@ internal fun HomeFilterButtonGroup(segments: List<HomeFilterSegment>, reducedMot
                         modifier = Modifier.widthIn(max = 160.dp)
                     )
                     if (segment.hasNew) {
-                        val newMessages = "New messages"
+                        val newMessages = stringResource(R.string.home_filter_new_messages)
                         Spacer(modifier = Modifier.width(6.dp))
                         Box(
                             modifier = Modifier

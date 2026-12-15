@@ -119,7 +119,14 @@ async fn open(index: i32, root: &Path, sink: Arc<dyn Sink>) -> Result<i64, ()> {
     };
     let snapshot = bot.client().persistence_manager().get_device_snapshot();
     let restored = snapshot.pn.is_some() || snapshot.lid.is_some();
-    sink.state(i32::from(restored), 0, "");
+    // A slot can be reused. Bind the local outbox to this linked device's
+    // persistent identity, without exposing keys or phone numbers to Room.
+    let owner = ring::digest::digest(
+        &ring::digest::SHA256,
+        snapshot.identity_key.public_key.public_key_bytes(),
+    );
+    let owner: String = owner.as_ref().iter().map(|b| format!("{b:02x}")).collect();
+    sink.state(i32::from(restored), 0, &owner);
     *slot = Slot::Active(Box::new(Session {
         handle,
         driver: Driver::Ready(bot),

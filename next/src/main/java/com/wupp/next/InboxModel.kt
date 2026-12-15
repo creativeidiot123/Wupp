@@ -15,6 +15,7 @@ data class AccountState(
     val online: Boolean,
     val summaries: List<ChatSummary>,
     val statuses: List<Status> = emptyList(),
+    val loading: Boolean = false,
 ) {
     val unread get() = summaries.sumOf { it.chat.unread }
 }
@@ -67,13 +68,16 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     fun dismissError() { _error.value = null }
 
     private fun report(account: Account, message: String) {
-        _error.value = account.label + " · " + message
+        val label = accounts.value.firstOrNull { it.account.id == account.id }?.account?.label ?: account.label
+        _error.value = label + " · " + message
     }
 
     // One observer per database. A broken account must not cancel the other inboxes.
     private val now = SystemClock.now()
     val accounts = combine(sessions.values.map { session ->
         session.state.onStart {
+            // A slow database must not delay the first emission from the other accounts.
+            emit(AccountState(session.account, false, emptyList(), loading = true))
             session.store.initialize(sampleChats(session.account, now), sampleStatuses(session.account, now))
         }.catch {
             report(session.account, "Couldn’t load chats. Reopen the preview to retry.")
@@ -137,6 +141,12 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
 
     fun online(account: Account, enabled: Boolean) = write(account.id) {
         setConnection(Connection(online = enabled))
+    }
+
+    fun editAccount(id: String, label: String, color: Int?) {
+        val name = label.trim()
+        if (name.isBlank() || name.length > ACCOUNT_NAME_LIMIT) return
+        write(id) { saveAppearance(AccountAppearance(label = name, color = color)) }
     }
 
     fun simulateIncoming(account: Account) {
