@@ -2,7 +2,16 @@
 
 A separate Material 3 Android app for testing the [unified inbox rebuild](../docs/WUPP_REBUILD_PLAN.md). Run the `next` configuration in Android Studio. The preview installs as `com.wupp.app.preview`, alongside `com.wupp.app`.
 
-**All messages are local.** Personal and Work are synthetic accounts. The preview does not link to WhatsApp, import the original app’s data, or request Internet access. Sent indicates acceptance by the local simulator. Use sample text only. The preview stores drafts and message history on the device.
+Personal and Work are sample accounts. Their messages stay on this device. The debug build can also link real accounts. It hides the samples while a real inbox is active. The release variant of this module remains offline. Neither variant imports data from the original app.
+
+## Test a real account in the debug build
+
+Wupp is unofficial. Linking can lead to temporary or permanent restrictions. Use an authorized test account. Build the matching native library first. A debug APK without it can only run the simulator.
+
+1. Open **Chats → Accounts → Link WhatsApp** on the test device. Read the warning before continuing. On your primary phone open **WhatsApp → Linked devices → Link a device** and scan the code. Closing the dialog cancels an unfinished request. Check Linked devices if the scan was already accepted.
+2. Receive a new direct or group text, or tap **New Chat**, enter an international number with + and choose a sending account. Opening the chat only saves a local row. Check the recipient before sending. The preview does not verify numbers, merge phone and LID addresses, import earlier chats or support quoted replies, media or status sync.
+3. Link a second account and restart the app. Each saved device reconnects independently while the inbox model is alive. There is no background delivery service. Test an offline send, then reconnect. An unconfirmed send must never be resubmitted automatically.
+4. Unlink one account and check the other still works. If logout is not confirmed, remove the device from the primary phone. Unlinking retains local files and blocks reuse of that slot. This build has four slots. Do not use production accounts or rely on it for message retention.
 
 ## Try the two-account flow
 
@@ -25,15 +34,15 @@ gradle :next:assembleDebug :next:testDebugUnitTest :next:lintDebug
 gradle :next:installDebug
 ```
 
-The output is `next/build/outputs/apk/debug/next-debug.apk`. This module does not require the Rust toolchain or the old native library. Production releases still target `:app`.
+The output is `next/build/outputs/apk/debug/next-debug.apk`. Only live linking requires the new Rust library. Production releases still target `:app`.
 
 ## Boundaries
 
 Each preview account has a separate Room database, pending queue, connection state and delivery coroutine. The inbox combines summaries using account and chat IDs. The simulator exercises process restarts and independent delivery. No calls, attachments or background notifications are implemented in this preview.
 
-## Phase 3 offline Web adapter
+## Build and test the Web adapter
 
-The [Web engine](../engine) uses the pinned Rust Web client. The debug bridge is separate from the sample inbox. The app has no Internet permission and no linking screen. The instrumentation tests use temporary stores without starting a socket. Never reuse an installed account or the original app's session files.
+The [Web engine](../engine) uses the pinned Rust Web client. Only the debug manifest requests Internet access. The instrumentation tests use temporary stores without starting a socket. Never reuse an installed account or the original app's session files.
 
 On Windows, install the Android NDK and the matching Rust target. For an x86_64 emulator run these commands from the repository root.
 

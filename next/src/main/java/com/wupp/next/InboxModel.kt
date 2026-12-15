@@ -74,7 +74,8 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
 
     // One observer per database. A broken account must not cancel the other inboxes.
     private val now = SystemClock.now()
-    val accounts = combine(sessions.values.map { session ->
+    internal val linked = LinkedAccounts(app, viewModelScope)
+    private val samples = combine(sessions.values.map { session ->
         session.state.onStart {
             // A slow database must not delay the first emission from the other accounts.
             emit(AccountState(session.account, false, emptyList(), loading = true))
@@ -83,10 +84,14 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
             report(session.account, "Couldn’t load chats. Reopen the preview to retry.")
             emit(AccountState(session.account, false, emptyList()))
         }
-    }) { it.toList() }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    }) { it.toList() }
+    val accounts = combine(samples, linked.accounts) { demo, live -> live.ifEmpty { demo } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private fun writer(id: String): AccountWriter? = sessions[id] ?: linked.find(id)
 
     // Every account's work runs in its own coroutine, so one failure only reports that account.
-    private fun run(session: AccountSession, failure: String, action: suspend AccountSession.() -> Unit) =
+    private fun <T : AccountWriter> run(session: T, failure: String, action: suspend T.() -> Unit) =
         viewModelScope.launch {
             try { session.action() }
             catch (cancelled: CancellationException) { throw cancelled }
@@ -100,14 +105,21 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun write(accountId: String, action: suspend ChatStore.() -> Unit) =
-        run(sessions.getValue(accountId), "Couldn’t save changes on this device.") { write(action) }
+    private fun write(accountId: String, action: suspend ChatStore.() -> Unit) {
+        val target = writer(accountId) ?: return
+        run(target, "Couldn’t save changes on this device.") { write(action) }
+    }
 
     // Timers pause while the device sleeps, so check again whenever the app returns.
-    fun expireDue() = sessions.values.forEach { run(it, "Couldn’t remove expired messages.") { expireDue() } }
+    fun expireDue() {
+        for (state in accounts.value) {
+            val target = writer(state.account.id) ?: continue
+            run(target, "Couldn’t remove expired messages.") { write { expire(SystemClock.now()) } }
+        }
+    }
 
     fun history(key: ThreadKey, limit: Int): Flow<List<Message>> {
-        val session = sessions.getValue(key.accountId)
+        val session = writer(key.accountId) ?: return flowOf(emptyList())
         return session.store.history(key.chatId, limit).catch {
             report(session.account, "Couldn’t load messages.")
             emit(emptyList())
@@ -115,6 +127,18 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun markRead(key: ThreadKey) = write(key.accountId) { markRead(key.chatId) }
+    internal suspend fun direct(id: String, number: String): ThreadKey? {
+        val target = linked.find(id) ?: return null
+        return try {
+            target.openDirect(number).takeIf { linked.find(id) === target }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            report(target.account, getApplication<Application>().getString(R.string.link_open_error))
+            null
+        }
+    }
+
     // Local only in the preview. The live adapter will send WhatsApp's normal viewed receipt.
     fun seeStatus(account: Account, id: String) = write(account.id) { markStatusSeen(id) }
     fun pin(key: ThreadKey) = write(key.accountId) { togglePin(key.chatId) }
@@ -124,7 +148,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun send(key: ThreadKey, text: String, reply: String?, onResult: (Boolean) -> Unit) {
-        val session = sessions.getValue(key.accountId)
+        val session = writer(key.accountId) ?: return onResult(false)
         viewModelScope.launch {
             try {
                 session.send(key, text, reply)

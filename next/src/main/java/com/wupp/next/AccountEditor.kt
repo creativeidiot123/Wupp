@@ -40,7 +40,7 @@ internal fun accountColor(account: Account): Color? {
     val index = when (account.id) {
         "personal" -> 0
         "work" -> 1
-        else -> account.id.removePrefix("web-").toIntOrNull() ?: account.id.hashCode()
+        else -> account.id.removePrefix("web-").substringBefore('-').toIntOrNull() ?: account.id.hashCode()
     }
     return Color(palette[Math.floorMod(index, palette.size)])
 }

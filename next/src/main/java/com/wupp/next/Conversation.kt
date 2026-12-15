@@ -73,7 +73,7 @@ fun Conversation(
     val members = remember(history) { history.filterNot { it.mine }.map { it.author }.distinct().take(5) }
     notice?.let { title ->
         AlertDialog(onDismissRequest = { notice = null }, title = { Text(stringResource(title)) },
-            text = { Text(stringResource(R.string.preview_text_only)) },
+            text = { Text(stringResource(if (state.account.live) R.string.link_scope else R.string.preview_text_only)) },
             confirmButton = { TextButton({ notice = null }) { Text(stringResource(R.string.common_ok)) } })
     }
     var searching by remember { mutableStateOf(false) }
@@ -174,7 +174,7 @@ fun Conversation(
                         if (showUnread) UnreadMessagesDividerPill(initialUnread)
                         Bubble(message, chat.groupChat, first, last,
                             onRetry = { model.retry(key, message.id) },
-                            onReply = { setReply(message.id) },
+                            onReply = if (state.account.live) null else ({ setReply(message.id) }),
                             onQuote = { id -> highlighted = id })
                     }
                 }

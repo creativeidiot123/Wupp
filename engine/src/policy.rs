@@ -104,10 +104,11 @@ impl EventHandler for Events {
                 policy.sink.state(2, now().saturating_add(ttl), &qr.code);
             }
             Event::Connected(_) => policy.sink.state(3, 0, ""),
-            Event::Disconnected(_)
-            | Event::PairingQrCodesExhausted(_)
-            | Event::PairError(_)
-            | Event::ConnectFailure(_) => policy.sink.state(4, 0, ""),
+            // Pairing normally hands off to a new connection. Only a terminal
+            // pairing event should end the QR flow during this transition.
+            Event::PairSuccess(_) => policy.sink.state(7, 0, ""),
+            Event::PairingQrCodesExhausted(_) | Event::PairError(_) => policy.sink.state(8, 0, ""),
+            Event::Disconnected(_) | Event::ConnectFailure(_) => policy.sink.state(4, 0, ""),
             _ => {}
         }
     }

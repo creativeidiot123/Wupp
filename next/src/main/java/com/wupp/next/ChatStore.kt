@@ -149,7 +149,7 @@ abstract class ChatStore {
     abstract suspend fun setConnection(value: Connection)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
-    protected abstract suspend fun insertChat(chat: Chat)
+    internal abstract suspend fun insertChat(chat: Chat)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun insertMessage(message: Message): Long

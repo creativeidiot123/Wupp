@@ -9,6 +9,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.ui.text.input.KeyboardType
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
@@ -30,6 +34,7 @@ import androidx.compose.ui.unit.lerp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -111,7 +116,7 @@ private fun SearchBar(query: androidx.compose.foundation.text.input.TextFieldSta
 fun Inbox(
     accounts: List<AccountState>, selected: String?, select: (String?) -> Unit,
     picker: () -> Unit, pin: (ThreadKey) -> Unit, activeThread: ThreadKey?, settings: () -> Unit,
-    open: (ThreadKey) -> Unit
+    open: (ThreadKey) -> Unit, direct: suspend (String, String) -> ThreadKey?
 ) {
     val colors = MaterialTheme.colorScheme
     val search = rememberTextFieldState()
@@ -227,7 +232,11 @@ fun Inbox(
             if (accounts.any { it.loading && (selected == null || selected == it.account.id) }) item("loading") {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             } else if (visible.isEmpty()) item("empty") {
-                Text(if (query.isNotBlank()) stringResource(R.string.chat_lists_no_chats_found) else stringResource(R.string.home_empty_chats),
+                Text(stringResource(when {
+                    query.isNotBlank() -> R.string.chat_lists_no_chats_found
+                    rows.isEmpty() && accounts.any { it.account.live } -> R.string.link_scope
+                    else -> R.string.home_empty_chats
+                }),
                     Modifier.padding(24.dp), color = colors.onSurfaceVariant)
             }
             items(visible, key = { it.account.id + "/" + it.chat.id }) { row ->
@@ -251,6 +260,11 @@ fun Inbox(
     }
     if (newChat) ModalBottomSheet(onDismissRequest = { newChat = false }) {
         Text(stringResource(R.string.home_new_chat), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.headlineSmall)
+        val live = accounts.filter { it.account.live && (selected == null || selected == it.account.id) }
+        if (live.isNotEmpty()) DirectChat(live, direct) {
+            newChat = false
+            open(it)
+        }
         LazyColumn {
             items(rows.filterNot { it.chat.groupChat }.sortedBy { it.chat.title }) { row ->
                 ListItem(headlineContent = { Text(row.chat.title) }, supportingContent = { Text(row.account.label) },
@@ -258,6 +272,35 @@ fun Inbox(
                         newChat = false
                         open(row.key)
                     })
+            }
+        }
+    }
+}
+
+@Composable
+private fun DirectChat(
+    accounts: List<AccountState>, direct: suspend (String, String) -> ThreadKey?, open: (ThreadKey) -> Unit
+) {
+    val number = remember { TextFieldState() }
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
+    val phone = internationalNumber(number.text.toString())
+    Column(Modifier.fillMaxWidth().padding(16.dp).imePadding()) {
+        OutlinedTextField(number, Modifier.fillMaxWidth(), readOnly = saving,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            lineLimits = TextFieldLineLimits.SingleLine,
+            label = { Text(stringResource(R.string.link_phone)) },
+            supportingText = { Text(stringResource(R.string.link_phone_hint)) })
+        accounts.forEach { state ->
+            TextButton(onClick = {
+                if (!saving && phone != null) {
+                    saving = true
+                    scope.launch {
+                        try { direct(state.account.id, phone)?.let(open) } finally { saving = false }
+                    }
+                }
+            }, enabled = phone != null && !saving) {
+                Text(stringResource(R.string.link_open_as, state.account.label))
             }
         }
     }
@@ -328,7 +371,9 @@ private fun ChatRow(
                 val outgoing = delivery != null && delivery != Delivery.Incoming
                 if (!draft && outgoing) {
                     if (delivery == Delivery.Failed) {
-                        Icon(Icons.Rounded.ErrorOutline, "Failed", Modifier.size(16.dp), tint = scheme.error)
+                        Icon(Icons.Rounded.ErrorOutline, stringResource(R.string.link_retry), Modifier.size(16.dp), tint = scheme.error)
+                    } else if (delivery == Delivery.Unconfirmed) {
+                        Icon(Icons.AutoMirrored.Rounded.HelpOutline, stringResource(R.string.link_uncertain), Modifier.size(16.dp))
                     } else {
                         ReceiptGlyph(receiptLevelOf(delivery.name), scheme.onSurfaceVariant, delivery.name)
                     }

@@ -30,6 +30,7 @@ kotlin {
 }
 
 dependencies {
+    debugImplementation("com.google.zxing:core:3.5.3")
     implementation(platform("androidx.compose:compose-bom:2026.11.01"))
     implementation("androidx.compose.material3:material3:1.6.0-alpha01")
     implementation("com.materialkolor:material-kolor-material3:6.1.0")

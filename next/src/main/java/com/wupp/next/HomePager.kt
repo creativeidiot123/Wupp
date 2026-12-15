@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 fun HomePager(
     accounts: List<AccountState>, updates: List<StatusThread>, selected: String?, select: (String?) -> Unit,
     picker: () -> Unit, pin: (ThreadKey) -> Unit, active: ThreadKey?, open: (ThreadKey) -> Unit,
-    openStatus: (StatusThread) -> Unit,
+    direct: suspend (String, String) -> ThreadKey?, openStatus: (StatusThread) -> Unit,
 ) {
     val pager = rememberPagerState { 3 }
     val scope = rememberCoroutineScope()
@@ -40,7 +40,7 @@ fun HomePager(
     Box(Modifier.fillMaxSize()) {
         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
             if (page == 0) {
-                Inbox(accounts, selected, select, picker, pin, active, { navigate(2) }, open)
+                Inbox(accounts, selected, select, picker, pin, active, { navigate(2) }, open, direct)
             } else if (page == 1) {
                 UpdatesPage(updates, accounts.size > 1, picker, openStatus)
             } else {
@@ -66,8 +66,9 @@ fun HomePager(
                                     .clickable(onClick = picker))
                         }
                         Spacer(Modifier.height(20.dp))
-                        Text("Wupp 2 · Local preview", style = MaterialTheme.typography.titleSmall)
-                        Text("Both accounts use sample messages. Replies stay on this device.",
+                        val live = accounts.any { it.account.live }
+                        Text(if (live) stringResource(R.string.link_title) else "Wupp 2 · Local preview", style = MaterialTheme.typography.titleSmall)
+                        Text(if (live) stringResource(R.string.link_scope) else "Both accounts use sample messages. Replies stay on this device.",
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

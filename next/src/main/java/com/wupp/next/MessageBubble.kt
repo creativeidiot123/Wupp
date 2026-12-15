@@ -23,7 +23,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun Bubble(
     message: Message, group: Boolean, first: Boolean, last: Boolean,
-    onRetry: () -> Unit, onReply: () -> Unit, onQuote: (String) -> Unit
+    onRetry: () -> Unit, onReply: (() -> Unit)?, onQuote: (String) -> Unit
 ) {
     val theme = LocalWaColors.current
     val scheme = MaterialTheme.colorScheme
@@ -43,7 +43,7 @@ internal fun Bubble(
     val clipboard = androidx.compose.ui.platform.LocalContext.current
         .getSystemService(android.content.ClipboardManager::class.java)
     // A deleted message has nothing left to quote or copy.
-    SwipeToReplyBox(if (message.revoked) ({}) else onReply) {
+    SwipeToReplyBox(if (message.revoked) null else onReply) {
         Row(Modifier.fillMaxWidth().padding(
             top = if (first) 10.dp else 2.dp, start = if (message.mine) 44.dp else 0.dp,
             end = when { message.mine -> 0.dp; sender -> 28.dp; else -> 40.dp }
@@ -71,11 +71,14 @@ internal fun Bubble(
                     }
                     MessageText(message, colors)
                     if (message.delivery == Delivery.Failed) {
-                        TextButton(onClick = onRetry) { Text("Failed · Retry", color = colors.textPrimary) }
+                        TextButton(onClick = onRetry) { Text(stringResource(R.string.link_retry), color = colors.textPrimary) }
+                    } else if (message.delivery == Delivery.Unconfirmed) {
+                        Text(stringResource(R.string.link_uncertain), style = MaterialTheme.typography.labelSmall,
+                            color = colors.textPrimary)
                     }
                 }
                 DropdownMenu(actions, { actions = false }) {
-                    DropdownMenuItem({ Text(stringResource(R.string.ui_full_screen_media_viewer_reply)) }, { actions = false; onReply() })
+                    if (onReply != null) DropdownMenuItem({ Text(stringResource(R.string.ui_full_screen_media_viewer_reply)) }, { actions = false; onReply() })
                     DropdownMenuItem({ Text(stringResource(R.string.ui_git_hub_copy)) }, {
                         clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Message", message.text))
                         actions = false

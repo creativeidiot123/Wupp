@@ -1,0 +1,20 @@
+<resources>
+    <string name="link_title">Vincular WhatsApp</string>
+    <string name="link_account">Cuenta %1$d</string>
+    <string name="link_online">En línea</string>
+    <string name="link_retry">Reintentar</string>
+    <string name="link_uncertain">Envío sin confirmar</string>
+    <string name="link_scope">Aquí aparecerán los mensajes de texto nuevos de chats individuales y grupos. No hay historial, archivos multimedia ni respuestas con cita.</string>
+    <string name="link_warning">Wupp no es oficial. Al vincular tu cuenta, podrían suspenderla temporalmente o para siempre. Usa una cuenta de prueba. Los mensajes y los datos de acceso se guardan en este dispositivo. Las cuentas guardadas se reconectan al abrir Wupp.</string>
+    <string name="link_scan">En tu teléfono principal, abre WhatsApp → Dispositivos vinculados → Vincular un dispositivo. Escanea este código.</string>
+    <string name="link_unlink">Desvincular</string>
+    <string name="link_confirm">¿Desconectar esta cuenta? Los archivos locales se conservarán en este dispositivo. No podrás reutilizar este espacio en esta versión de prueba.</string>
+    <string name="link_removed">Cuenta desvinculada</string>
+    <string name="link_local_only">Sesión cerrada aquí. Revisa Dispositivos vinculados en tu teléfono para terminar de cerrar la sesión.</string>
+    <string name="link_error">Conexión bloqueada o fallida. Revisa Dispositivos vinculados antes de reintentar.</string>
+    <string name="link_unavailable">Esta versión no permite vincular cuentas en este dispositivo.</string>
+    <string name="link_phone">Número de teléfono</string>
+    <string name="link_phone_hint">Incluye + y el código de país. Revisa el número antes de enviar.</string>
+    <string name="link_open_as">Abrir chat como %1$s</string>
+    <string name="link_open_error">No se pudo abrir el chat.</string>
+</resources>

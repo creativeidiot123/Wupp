@@ -25,6 +25,8 @@ internal object WebNative {
 
 internal sealed interface WebState {
     object Fresh : WebState
+    object Waiting : WebState
+    object PairFailed : WebState
     object Restored : WebState
     // Keep the QR payload out of generated toString(), logs and saved state.
     class Pairing(val code: String, val expiresAt: Long) : WebState
@@ -54,17 +56,27 @@ internal class WebCallbacks(store: ChatStore? = null) {
 
     @Synchronized
     fun update(code: Int, deadline: Long, payload: String) {
-        if (current.value == WebState.Closed) return
+        val previous = current.value
+        if (previous == WebState.Closed || previous == WebState.StorageFailure ||
+            previous is WebState.Restricted || previous == WebState.PairFailed) return
         if (code == 0 || code == 1) {
             owner = payload.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
         }
         current.value = when (code) {
             0 -> WebState.Fresh
             1 -> WebState.Restored
-            2 -> WebState.Pairing(payload, deadline)
+            2 -> when (previous) {
+                WebState.Fresh, WebState.Waiting, is WebState.Pairing -> WebState.Pairing(payload, deadline)
+                else -> WebState.PairFailed
+            }
             3 -> WebState.Online
-            4 -> WebState.Offline
+            4 -> when (previous) {
+                WebState.Fresh, WebState.Waiting, is WebState.Pairing -> WebState.Waiting
+                else -> WebState.Offline
+            }
             5 -> WebState.Restricted(deadline)
+            7 -> WebState.Restored
+            8 -> WebState.PairFailed
             else -> WebState.StorageFailure
         }
     }
@@ -88,24 +100,35 @@ internal class WebCallbacks(store: ChatStore? = null) {
 internal enum class Submission { Rejected, Submitted, Unknown }
 internal enum class Shutdown { Closed, LocalOnly, Failed }
 
+internal interface WebConnection {
+    val accountId: String
+    val store: ChatStore
+    val state: kotlinx.coroutines.flow.StateFlow<WebState>
+    suspend fun start(): Boolean
+    suspend fun submit(key: ThreadKey, id: String): Submission
+    suspend fun unlink(): Shutdown
+}
+
 internal class WebSession private constructor(
     private val slot: Int,
+    override val accountId: String,
     private val handle: Long,
-    val store: ChatStore,
+    override val store: ChatStore,
     private val callbacks: WebCallbacks,
-) {
-    val state = callbacks.state
+) : WebConnection {
+    override val state = callbacks.state
     private val commands = Mutex()
     private var shutdown: Shutdown? = null
 
-    suspend fun start() = withContext(Dispatchers.IO) {
+    override suspend fun start() = withContext(Dispatchers.IO) {
         commands.withLock { shutdown == null && WebNative.start(slot, handle) == 1 }
     }
 
     // The preview's simulator treats any return as sent. Never connect this API to that queue.
-    suspend fun submit(key: ThreadKey, id: String) = withContext(Dispatchers.IO) {
+    override suspend fun submit(key: ThreadKey, id: String) = withContext(Dispatchers.IO) {
         commands.withLock {
-            if (shutdown != null || key.accountId != "web-$slot") return@withLock Submission.Rejected
+            if (shutdown != null || key.accountId != accountId || state.value != WebState.Online)
+                return@withLock Submission.Rejected
             val message = store.claimWebText(key.chatId, id) ?: return@withLock Submission.Rejected
             when (WebNative.send(slot, handle, key.chatId, message.id, message.text)) {
                 1 -> Submission.Submitted
@@ -119,7 +142,7 @@ internal class WebSession private constructor(
         }
     }
 
-    suspend fun unlink() = close(unlink = true)
+    override suspend fun unlink() = close(unlink = true)
 
     private suspend fun close(unlink: Boolean): Shutdown = withContext(NonCancellable + Dispatchers.IO) {
         commands.withLock {
@@ -150,12 +173,13 @@ internal class WebSession private constructor(
                 var database: AccountDatabase? = null
                 try {
                     val owner = checkNotNull(callbacks.owner)
-                    val db = AccountDatabase.open(app, Account("web-$slot-$owner", ""))
+                    val accountId = "web-$slot-$owner"
+                    val db = AccountDatabase.open(app, Account(accountId, ""))
                     database = db
                     val store = db.store()
                     check(callbacks.state.value == WebState.Restored || !store.hasAccountData())
                     callbacks.attach(store)
-                    val active = WebSession(slot, handle, store, callbacks)
+                    val active = WebSession(slot, accountId, handle, store, callbacks)
                     session = active
                     store.expire(SystemClock.now())
                     coroutineScope {

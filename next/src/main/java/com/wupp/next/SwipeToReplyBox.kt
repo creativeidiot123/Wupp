@@ -46,10 +46,11 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun SwipeToReplyBox(
-    onReply: () -> Unit,
+    onReply: (() -> Unit)?,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    if (onReply == null) return content()
     val colors = LocalWaColors.current
     val latestReply by rememberUpdatedState(onReply)
     val haptic = LocalHapticFeedback.current

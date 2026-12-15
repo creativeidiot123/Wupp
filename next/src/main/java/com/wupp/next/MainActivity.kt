@@ -65,6 +65,12 @@ fun PreviewApp(model: InboxModel = viewModel()) {
         if (story == null && viewerReady) viewing = null
     }
     val account = accounts.find { it.account.id == active?.accountId }
+    LaunchedEffect(accounts.map { it.account.id }) {
+        if (accounts.isNotEmpty()) {
+            if (accounts.none { it.account.id == selected }) selected = null
+            if (account == null) active = null
+        }
+    }
     val chat = account?.summaries?.find { it.chat.id == active?.chatId }?.chat
     val back = { active = null }
     val error by model.error.collectAsStateWithLifecycle()
@@ -89,7 +95,7 @@ fun PreviewApp(model: InboxModel = viewModel()) {
                                             selected = id
                                             if (id != null && id != active?.accountId) back()
                                         }, { picker = true },
-                                            model::pin, active, { active = it }) { viewing = it.key }
+                                            model::pin, active, { active = it }, model::direct) { viewing = it.key }
                                     }
                                 }
                             }
@@ -113,7 +119,7 @@ fun PreviewApp(model: InboxModel = viewModel()) {
                     }
                 }
                 if (picker) {
-                    AccountPicker(accounts, selected, model::editAccount, model::online, model::simulateIncoming, model::simulateStatus,
+                    AccountPicker(accounts, selected, model.linked, model::editAccount, model::online, model::simulateIncoming, model::simulateStatus,
                         { picker = false }) {
                         selected = it
                         back()
@@ -138,7 +144,7 @@ fun PreviewApp(model: InboxModel = viewModel()) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AccountPicker(
-    accounts: List<AccountState>, selected: String?,
+    accounts: List<AccountState>, selected: String?, linked: LinkedAccounts,
     edit: (String, String, Int?) -> Unit,
     online: (Account, Boolean) -> Unit, incoming: (Account) -> Unit, status: (Account) -> Unit,
     dismiss: () -> Unit, choose: (String?) -> Unit
@@ -151,6 +157,7 @@ private fun AccountPicker(
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheet, containerColor = LocalWaColors.current.elevatedBar) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             Text(stringResource(R.string.ui_home_accounts), style = MaterialTheme.typography.headlineSmall)
+            LinkPanel(linked)
             for (state in listOf(null) + accounts) {
                 val account = state?.account
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
@@ -181,6 +188,7 @@ private fun AccountPicker(
                     }
                 }
             }
+            if (accounts.any { it.account.live }) return@Column
             HorizontalDivider()
             Spacer(Modifier.height(16.dp))
             Text("Local preview", style = MaterialTheme.typography.titleMedium)

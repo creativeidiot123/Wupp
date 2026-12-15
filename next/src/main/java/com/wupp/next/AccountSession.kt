@@ -25,16 +25,51 @@ object PreviewTransport : Transport {
     override suspend fun send(account: Account, message: Message) { delay(650) }
 }
 
-class AccountSession(
+open class AccountWriter(
     val account: Account,
     val store: ChatStore,
-    private val transport: Transport,
-    private val clock: Clock = SystemClock,
+    protected val clock: Clock,
 ) {
     private val writes = Mutex()
 
     // Keep foreground commands in order within this account. Never hold the lock during delivery.
     suspend fun write(action: suspend ChatStore.() -> Unit) = writes.withLock { store.action() }
+
+    suspend fun openDirect(number: String): ThreadKey {
+        require(account.live)
+        val phone = requireNotNull(internationalNumber(number))
+        val chat = Chat(phone.drop(1) + "@s.whatsapp.net", phone)
+        write { insertChat(chat) }
+        return ThreadKey(account.id, chat.id)
+    }
+
+    suspend fun send(key: ThreadKey, text: String, reply: String?) {
+        require(key.accountId == account.id)
+        require(text.isNotBlank())
+        val body = text.trim()
+        if (account.live) require(reply == null && body.encodeToByteArray().size <= 65536)
+        write {
+            val quote = reply?.let { message(key.chatId, it) }?.takeUnless { it.revoked }
+            append(Message(key.chatId, UUID.randomUUID().toString(), clock.now(),
+                body, "You", Delivery.Pending, quote?.let { it.author + " · " + it.text },
+                quote?.id))
+        }
+    }
+}
+
+internal val Account.live get() = id.startsWith("web-")
+
+private val international = Regex("""\+[1-9][0-9]{6,14}""")
+internal fun internationalNumber(input: String) =
+    input.trim().replace(" ", "").replace("-", "").takeIf(international::matches)
+
+class AccountSession(
+    account: Account,
+    store: ChatStore,
+    private val transport: Transport,
+    clock: Clock = SystemClock,
+) : AccountWriter(account, store, clock) {
+    init { require(!account.live) }
 
     val state = combine(store.connection().filterNotNull(), store.summaries(), store.statuses(), store.appearance()) {
         connection, summaries, statuses, appearance ->
@@ -70,16 +105,6 @@ class AccountSession(
 
     suspend fun expireOnTime() = store.watchExpiry(clock, ::expireDue)
 
-    suspend fun send(key: ThreadKey, text: String, reply: String?) {
-        require(key.accountId == account.id)
-        require(text.isNotBlank())
-        write {
-            val quote = reply?.let { message(key.chatId, it) }?.takeUnless { it.revoked }
-            append(Message(key.chatId, UUID.randomUUID().toString(), clock.now(),
-                text.trim(), "You", Delivery.Pending, quote?.let { it.author + " · " + it.text },
-                quote?.id))
-        }
-    }
 }
 
 // Re-arm after each removal and when a batch changes the next deadline.
