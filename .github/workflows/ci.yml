@@ -127,7 +127,7 @@ jobs:
           gradle-version: "9.6.1"
 
       - name: Build Debug APK
-        run: gradle assembleDebug -PWUPP_GITHUB_REPO=${{ github.repository }}
+        run: gradle :app:assembleDebug -PWUPP_GITHUB_REPO=${{ github.repository }}
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
@@ -163,14 +163,16 @@ jobs:
       # JVM tests (Robolectric + Roborazzi). Screenshots are recorded, not compared, so they
       # never fail the build; they're uploaded below for a visual check.
       - name: Run unit tests
-        run: gradle testDebugUnitTest -Proborazzi.record=true -PWUPP_GITHUB_REPO=${{ github.repository }}
+        run: gradle :app:testDebugUnitTest :next:testDebugUnitTest :next:assembleDebug -Proborazzi.record=true -PWUPP_GITHUB_REPO=${{ github.repository }}
 
       - name: Upload test report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-report
-          path: app/build/reports/tests/testDebugUnitTest
+          path: |
+            app/build/reports/tests/testDebugUnitTest
+            next/build/reports/tests/testDebugUnitTest
           retention-days: 7
 
       - name: Upload screenshots

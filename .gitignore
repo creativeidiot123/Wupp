@@ -32,6 +32,7 @@ app/schemas/*.json.tmp
 
 # Native Rust build outputs (built from source in CI and local build scripts)
 rustbridge/target/
+engine/target/
 app/src/main/jniLibs/
 *.so
 *.exe
